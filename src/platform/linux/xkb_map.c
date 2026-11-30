@@ -432,8 +432,8 @@ static int kde_layout(char *layout, size_t lcap, char *variant, size_t vcap) {
       continue;
     }
     if (!in_layout) continue;
-    if (!strncmp(line, "LayoutList=", 11)) snprintf(list, sizeof(list), "%s", line + 11);
-    else if (!strncmp(line, "VariantList=", 12)) snprintf(vlist, sizeof(vlist), "%s", line + 12);
+    if (!strncmp(line, "LayoutList=", 11)) snprintf(list, sizeof(list), "%.250s", line + 11);
+    else if (!strncmp(line, "VariantList=", 12)) snprintf(vlist, sizeof(vlist), "%.250s", line + 12);
     else if (!strcmp(line, "Use=false")) use = 0;
   }
   fclose(f);

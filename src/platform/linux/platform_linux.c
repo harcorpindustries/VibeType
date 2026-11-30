@@ -297,7 +297,7 @@ static void load_layout(vt_platform *p) {
   }
   vt_xkb_map_free(p->xkb);
   p->xkb = m;
-  snprintf(p->layout_desc, sizeof(p->layout_desc), "%s%s%s%s (from %s)", layout,
+  snprintf(p->layout_desc, sizeof(p->layout_desc), "%.40s%s%.40s%s (from %.40s)", layout,
            variant[0] ? "(" : "", variant, variant[0] ? ")" : "", source);
 }
 
