@@ -1,0 +1,97 @@
+/* The VibeType window: Chords, Practice, Speed test and Settings. Free of
+ * windowing code so it can be rendered headless in tests. */
+#ifndef VT_UI_APP_H
+#define VT_UI_APP_H
+
+#include <stdint.h>
+
+#include "ui.h"
+#include "vibetype/dict.h"
+#include "vibetype/engine.h"
+
+enum { VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED, VT_SCREEN_SETTINGS,
+       VT_SCREEN_COUNT };
+
+#define VT_MAX_PRACTICE 512
+
+typedef struct vt_practice_item {
+  uint32_t entry; /* dict index */
+  int box;        /* Leitner box 0..4 */
+  int attempts, correct;
+  double last_seen;
+} vt_practice_item;
+
+typedef struct vt_app {
+  vt_ui ui;
+  int screen;
+  char config_path[1024];
+  char socket_path[512];
+  char progress_path[1100];
+
+  vt_dict dict;
+  int64_t dict_mtime;
+  char dict_error[512];
+
+  /* service status */
+  int service_up;
+  char state[32], backend[64], simd[16], input_error[256];
+  unsigned long fired;
+  double next_poll;
+  int we_paused;
+
+  /* chords screen */
+  char f_keys[128], f_output[2048], f_app[64];
+  int f_action;
+  int f_sequence;
+  char flash[512];
+  int flash_ok;
+  double flash_until;
+  float scroll;
+
+  /* practice / speed: a private engine fed by the window's key events */
+  vt_engine *eng;
+  uint64_t held[4];
+  int shift;
+  vt_practice_item items[VT_MAX_PRACTICE];
+  int n_items, target;
+  double target_shown;
+  char result[160];
+  int result_ok;
+  double result_time;
+  int streak, best_streak;
+  double total_ms;
+  int total_correct, total_attempts;
+
+  char speed_target[600];
+  char speed_typed[1200];
+  size_t chord_len[64]; /* lengths of recent chord outputs, for undo */
+  int n_chord_len;
+  double speed_start, speed_end;
+  int speed_chords;
+
+  /* settings */
+  float set_window, set_overlap;
+  int set_auto_space, set_auto_cap, set_undo;
+  int settings_dirty;
+
+  unsigned rng;
+  double now;
+  int focused;
+  double next_target_at;
+  uint8_t char_of[256][2]; /* HID key + shift -> ASCII (US layout) */
+  int miss_reported;
+} vt_app;
+
+void vt_app_init(vt_app *a, const char *config_path, const char *socket_path);
+void vt_app_shutdown(vt_app *a);
+/* One frame. w/h in logical pixels. */
+void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, float h);
+/* Raw key events while Practice or Speed test is shown. t in seconds. */
+void vt_app_key(vt_app *a, uint8_t hid, int down, double t);
+int vt_app_captures_keys(const vt_app *a);
+/* Window focus changes: the service is only paused while we have focus. */
+void vt_app_focus(vt_app *a, int focused);
+/* Next time the app needs a frame without input (0 = only on input). */
+double vt_app_next_wakeup(const vt_app *a);
+
+#endif

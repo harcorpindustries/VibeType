@@ -87,7 +87,8 @@ add_library(vt_service STATIC
   src/daemon/ipc.c
   src/daemon/daemon.c
   src/daemon/default_config.c
-  src/daemon/cli.c)
+  src/daemon/cli.c
+  src/daemon/config_edit.c)
 target_link_libraries(vt_service PUBLIC vt_platform)
 target_include_directories(vt_service PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/daemon)
 if(NOT WIN32)
@@ -113,6 +114,53 @@ else()
   install(FILES install/install.sh install/vibetype.service
                 install/com.harcorpindustries.vibetype.plist LICENSE README.md
           DESTINATION share/vibetype)
+endif()
+
+# ---- Graphical interface (wgpu-native + GLFW) --------------------------------
+option(VT_BUILD_UI "Build the graphical interface (downloads wgpu-native, GLFW and fonts)" ON)
+if(VT_BUILD_UI)
+  include(cmake/UiDeps.cmake)
+
+  add_library(vt_stb STATIC src/ui/stb_impl.c)
+  target_include_directories(vt_stb SYSTEM PUBLIC ${VT_UI_GEN})
+  if(MSVC)
+    target_compile_options(vt_stb PRIVATE /W0)
+  else()
+    target_compile_options(vt_stb PRIVATE -w)
+  endif()
+
+  add_library(vt_ui_core STATIC
+    src/ui/gpu.c src/ui/font.c src/ui/canvas.c src/ui/ui.c src/ui/app.c
+    ${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_mono.c)
+  target_include_directories(vt_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
+  target_link_libraries(vt_ui_core PUBLIC vt_service vt_wgpu vt_stb)
+  vt_set_warnings(vt_ui_core)
+  # Generated font arrays are data, not code worth warning about.
+  set_source_files_properties(${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_mono.c
+    PROPERTIES COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>")
+
+  set(_ui_src src/ui/main.c)
+  if(APPLE)
+    list(APPEND _ui_src src/ui/surface_macos.m)
+    set_source_files_properties(src/ui/surface_macos.m PROPERTIES
+      COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic;-Wno-conversion")
+  endif()
+  add_executable(vibetype-ui WIN32 ${_ui_src})
+  target_link_libraries(vibetype-ui PRIVATE vt_ui_core vt_glfw)
+  vt_set_warnings(vibetype-ui)
+  if(MSVC)
+    target_link_options(vibetype-ui PRIVATE /ENTRY:mainCRTStartup)
+  endif()
+  if(APPLE)
+    target_link_libraries(vibetype-ui PRIVATE "-framework Cocoa" "-framework QuartzCore")
+  endif()
+  if(WIN32)
+    install(TARGETS vibetype-ui RUNTIME DESTINATION .)
+  else()
+    install(TARGETS vibetype-ui RUNTIME DESTINATION bin)
+  endif()
+  install(FILES third_party/THIRD_PARTY_NOTICES.md DESTINATION $<IF:$<BOOL:${WIN32}>,.,share/vibetype>)
+  install(DIRECTORY third_party/licenses DESTINATION $<IF:$<BOOL:${WIN32}>,.,share/vibetype>)
 endif()
 
 option(VT_BUILD_BENCH "Build micro-benchmarks" ON)

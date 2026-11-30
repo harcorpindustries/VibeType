@@ -1,0 +1,113 @@
+# Downloads and configures the UI dependencies, pinned by SHA-256.
+include(FetchContent)
+
+set(VT_WGPU_VERSION v29.0.1.1)
+set(VT_WGPU_BASE https://github.com/gfx-rs/wgpu-native/releases/download/${VT_WGPU_VERSION})
+
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _proc)
+if(CMAKE_OSX_ARCHITECTURES)
+  string(TOLOWER "${CMAKE_OSX_ARCHITECTURES}" _proc)
+endif()
+if(_proc MATCHES "^(x86_64|amd64|x64)$")
+  set(_arch x86_64)
+elseif(_proc MATCHES "^(aarch64|arm64)$")
+  set(_arch aarch64)
+else()
+  message(FATAL_ERROR "No wgpu-native build for ${_proc}")
+endif()
+
+if(WIN32)
+  set(_wgpu_asset wgpu-windows-${_arch}-msvc-release.zip)
+elseif(APPLE)
+  set(_wgpu_asset wgpu-macos-${_arch}-release.zip)
+else()
+  set(_wgpu_asset wgpu-linux-${_arch}-release.zip)
+endif()
+
+set(_wgpu_sha_wgpu-linux-x86_64-release.zip 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a)
+set(_wgpu_sha_wgpu-linux-aarch64-release.zip 015fcdf1dbae82e614a783cc38017e5399ae0927a889fe9b69c9b664bc61b47a)
+set(_wgpu_sha_wgpu-macos-aarch64-release.zip a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e)
+set(_wgpu_sha_wgpu-macos-x86_64-release.zip 8e2f7378548ddd0e2cf21e7d864dda46e953f0af724855a33778b85ead206d41)
+set(_wgpu_sha_wgpu-windows-x86_64-msvc-release.zip 7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132)
+if(NOT DEFINED _wgpu_sha_${_wgpu_asset})
+  message(FATAL_ERROR "No pinned checksum for ${_wgpu_asset}")
+endif()
+
+FetchContent_Declare(wgpu_native
+  URL ${VT_WGPU_BASE}/${_wgpu_asset}
+  URL_HASH SHA256=${_wgpu_sha_${_wgpu_asset}}
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(wgpu_native)
+
+add_library(vt_wgpu INTERFACE)
+target_include_directories(vt_wgpu SYSTEM INTERFACE ${wgpu_native_SOURCE_DIR}/include)
+if(WIN32)
+  target_link_libraries(vt_wgpu INTERFACE
+    ${wgpu_native_SOURCE_DIR}/lib/wgpu_native.lib
+    d3dcompiler ws2_32 userenv bcrypt ntdll opengl32 propsys runtimeobject)
+elseif(APPLE)
+  target_link_libraries(vt_wgpu INTERFACE
+    ${wgpu_native_SOURCE_DIR}/lib/libwgpu_native.a
+    "-framework Metal" "-framework QuartzCore" "-framework Foundation"
+    "-framework CoreGraphics" "-framework IOKit" "-framework IOSurface")
+else()
+  target_link_libraries(vt_wgpu INTERFACE
+    ${wgpu_native_SOURCE_DIR}/lib/libwgpu_native.a ${CMAKE_DL_LIBS} m)
+  find_package(Threads REQUIRED)
+  target_link_libraries(vt_wgpu INTERFACE Threads::Threads)
+endif()
+
+# GLFW for windows and input.
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(glfw
+  URL https://github.com/glfw/glfw/releases/download/3.4/glfw-3.4.zip
+  URL_HASH SHA256=b5ec004b2712fd08e8861dc271428f048775200a2df719ccf575143ba749a3e9
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(glfw)
+get_target_property(_glfw_inc glfw INTERFACE_INCLUDE_DIRECTORIES)
+add_library(vt_glfw INTERFACE)
+target_link_libraries(vt_glfw INTERFACE glfw)
+target_include_directories(vt_glfw SYSTEM INTERFACE ${_glfw_inc})
+
+# stb_truetype and the fonts, embedded as C arrays.
+set(VT_UI_GEN ${CMAKE_BINARY_DIR}/ui_gen)
+file(MAKE_DIRECTORY ${VT_UI_GEN})
+set(_stb_commit 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
+set(_noto_commit 7a35fe3411ec512a8a0ed9f9e7ace74a24ea3444)
+set(_noto_base https://raw.githubusercontent.com/notofonts/notofonts.github.io/${_noto_commit}/fonts)
+
+function(vt_download url dest sha)
+  if(NOT EXISTS ${dest})
+    file(DOWNLOAD ${url} ${dest} EXPECTED_HASH SHA256=${sha} TLS_VERIFY ON STATUS st)
+    list(GET st 0 code)
+    if(NOT code EQUAL 0)
+      file(REMOVE ${dest})
+      message(FATAL_ERROR "download failed: ${url} (${st})")
+    endif()
+  endif()
+endfunction()
+
+vt_download(https://raw.githubusercontent.com/nothings/stb/${_stb_commit}/stb_truetype.h
+  ${VT_UI_GEN}/stb_truetype.h 428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f)
+vt_download(${_noto_base}/NotoSans/hinted/ttf/NotoSans-Regular.ttf
+  ${VT_UI_GEN}/NotoSans-Regular.ttf 478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823)
+vt_download(${_noto_base}/NotoSansMono/hinted/ttf/NotoSansMono-Regular.ttf
+  ${VT_UI_GEN}/NotoSansMono-Regular.ttf 65b5e2b2c4a1fba9ae8be1f026cb35b03dcb8886d9b2a4147054fde12f7e767d)
+
+# Turn a binary file into a C source defining `name` and `name_size`.
+function(vt_embed_file input name output)
+  if(NOT EXISTS ${output} OR ${input} IS_NEWER_THAN ${output})
+    file(READ ${input} hex HEX)
+    string(LENGTH "${hex}" n)
+    math(EXPR size "${n} / 2")
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+    string(REGEX REPLACE "(0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,)" "\\1\n" bytes "${bytes}")
+    file(WRITE ${output}
+      "#include <stddef.h>\nconst unsigned char ${name}[] = {\n${bytes}0x00};\nconst size_t ${name}_size = ${size};\n")
+  endif()
+endfunction()
+vt_embed_file(${VT_UI_GEN}/NotoSans-Regular.ttf vt_font_sans ${VT_UI_GEN}/font_sans.c)
+vt_embed_file(${VT_UI_GEN}/NotoSansMono-Regular.ttf vt_font_mono ${VT_UI_GEN}/font_mono.c)
