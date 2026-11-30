@@ -20,6 +20,11 @@ struct vt_platform {
   HHOOK hook;
   HANDLE stop_event;
   vt_keyset held; /* physical keys currently down */
+  /* Our injected events still queued ahead of new input. While any are in
+   * flight, keys that should pass are re-injected instead, so they cannot
+   * overtake earlier output. */
+  long in_flight;
+  uint64_t last_inject_us;
 };
 
 /* The hook procedure has no user pointer; only one platform can run. */
@@ -37,11 +42,37 @@ uint64_t vt_platform_now_us(void) {
 
 const char *vt_platform_name(void) { return "win32-hook"; }
 
+static UINT send_inputs(vt_platform *p, UINT n, INPUT *ins) {
+  UINT sent = SendInput(n, ins, sizeof(INPUT));
+  p->in_flight += (long)sent;
+  p->last_inject_us = vt_platform_now_us();
+  return sent;
+}
+
+/* Re-inject a physical event (marked as ours) to keep ordering. */
+static int reinject(vt_platform *p, const KBDLLHOOKSTRUCT *k, int up) {
+  INPUT in;
+  memset(&in, 0, sizeof(in));
+  in.type = INPUT_KEYBOARD;
+  in.ki.dwExtraInfo = VT_INJECT_MARK;
+  if (k->scanCode) {
+    in.ki.wScan = (WORD)k->scanCode;
+    in.ki.dwFlags = KEYEVENTF_SCANCODE;
+  } else {
+    in.ki.wVk = (WORD)k->vkCode;
+  }
+  if (k->flags & LLKHF_EXTENDED) in.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+  if (up) in.ki.dwFlags |= KEYEVENTF_KEYUP;
+  return send_inputs(p, 1, &in) == 1;
+}
+
 static LRESULT CALLBACK ll_proc(int code, WPARAM wp, LPARAM lp) {
   vt_platform *p = g_active;
   if (code == HC_ACTION && p) {
     const KBDLLHOOKSTRUCT *k = (const KBDLLHOOKSTRUCT *)lp;
-    if (k->dwExtraInfo != VT_INJECT_MARK) {
+    if (k->dwExtraInfo == VT_INJECT_MARK) {
+      if (p->in_flight > 0) p->in_flight--;
+    } else {
       uint8_t hid = vt_win_to_hid(k->scanCode, (k->flags & LLKHF_EXTENDED) != 0,
                                   k->vkCode);
       if (hid) {
@@ -53,6 +84,11 @@ static LRESULT CALLBACK ll_proc(int code, WPARAM wp, LPARAM lp) {
         if (up) vt_keyset_remove(&p->held, hid);
         else vt_keyset_add(&p->held, hid);
         if (p->cb.on_key(p->cb.ud, &ev) == VT_SUPPRESS) return 1;
+        /* Injected events that never came back (blocked by UIPI, say)
+         * must not keep us re-injecting forever. */
+        if (p->in_flight > 0 && ev.t_us - p->last_inject_us > 500000u)
+          p->in_flight = 0;
+        if (p->in_flight > 0 && reinject(p, k, up)) return 1;
       }
     }
   }
@@ -167,10 +203,9 @@ int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
   INPUT in;
   int ext;
   unsigned vk;
-  (void)p;
   if (!vt_win_from_hid(key, &ext, &vk) && !vk) return -1;
   fill_key(&in, key, down);
-  return SendInput(1, &in, sizeof(INPUT)) == 1 ? 0 : -1;
+  return send_inputs(p, 1, &in) == 1 ? 0 : -1;
 }
 
 static void fill_unicode(INPUT *in, WCHAR ch, int down) {
@@ -225,7 +260,7 @@ int vt_platform_type_text(vt_platform *p, const char *utf8, size_t len) {
     if (vt_keyset_has(&p->held, mods[m])) fill_key(&ins[n++], mods[m], 1);
 
   /* One call: SendInput does not interleave other input with the batch. */
-  sent = SendInput((UINT)n, ins, sizeof(INPUT));
+  sent = send_inputs(p, (UINT)n, ins);
   free(w);
   free(ins);
   return sent == (UINT)n ? 0 : -1;
