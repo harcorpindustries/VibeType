@@ -55,6 +55,8 @@ typedef struct vt_app {
   int shift;
   vt_practice_item items[VT_MAX_PRACTICE];
   int n_items, target;
+  int unlocked;      /* lesson progress: items[0..unlocked) are in play */
+  char unlocked_msg[160];
   double target_shown;
   char result[160];
   int result_ok;
@@ -100,6 +102,10 @@ void vt_app_key(vt_app *a, uint8_t hid, int down, double t);
 int vt_app_captures_keys(const vt_app *a);
 /* Window focus changes: the service is only paused while we have focus. */
 void vt_app_focus(vt_app *a, int focused);
+
+#define VT_LESSON_SIZE 5
+/* How many practice items are unlocked (exposed for tests). */
+int vt_app_lesson_unlocked(const vt_app *a);
 /* Next time the app needs a frame without input (0 = only on input). */
 double vt_app_next_wakeup(const vt_app *a);
 /* Compute conflict risk with fn (e.g. the GPU); NULL = CPU reference. */
