@@ -29,6 +29,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Install UI dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: .github/scripts/linux-deps.sh
+
       - name: Configure
         shell: bash
         run: |
@@ -45,6 +49,14 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure --verbose -R e2e
       - name: Test (all)
         run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots-${{ matrix.name }}
+          path: build/ui-shots/
+          if-no-files-found: ignore
 
       - name: Repeat input end-to-end test (macOS, traced)
         if: runner.os == 'macOS'
@@ -78,6 +90,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Install UI dependencies
+        run: .github/scripts/linux-deps.sh
       - name: Enable uinput
         run: |
           sudo modprobe uinput || (sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uinput)
@@ -101,6 +115,9 @@ jobs:
           - { name: windows, os: windows-latest }
     steps:
       - uses: actions/checkout@v5
+      - name: Install UI dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: .github/scripts/linux-deps.sh
       - name: Build and package
         shell: bash
         run: |
@@ -196,6 +213,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Install UI dependencies
+        run: .github/scripts/linux-deps.sh
       - name: Configure
         run: CC=clang cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_SANITIZE=ON -DVT_WERROR=ON
       - name: Build

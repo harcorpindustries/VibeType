@@ -109,6 +109,7 @@ static void usage(void) {
       "  list                   list chords and how often they fired\n"
       "  add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n"
       "                         add a chord, e.g. vibetype add \"t+h+e\" \"the\"\n"
+      "  ui                     open the VibeType window (chords, practice, settings)\n"
       "  doctor                 check permissions and conflicts\n"
       "  config-path            print the chord file location\n"
       "  daemon [--config PATH] [--no-input]\n"
@@ -245,6 +246,25 @@ static int cmd_uninstall(void) {
 #endif
 }
 
+/* Starts vibetype-ui from the same folder as this executable. */
+static int cmd_ui(void) {
+  char exe[1024], ui[1100], line[1200];
+  if (vt_self_exe(exe, sizeof(exe)) != 0) return 1;
+  vt_path_dirname(exe);
+#if defined(_WIN32)
+  snprintf(ui, sizeof(ui), "%s\\vibetype-ui.exe", exe);
+  snprintf(line, sizeof(line), "start \"\" \"%s\"", ui);
+#else
+  snprintf(ui, sizeof(ui), "%s/vibetype-ui", exe);
+  snprintf(line, sizeof(line), "'%s'", ui);
+#endif
+  if (!vt_file_exists(ui)) {
+    fprintf(stderr, "the VibeType window is not installed (%s)\n", ui);
+    return 1;
+  }
+  return vt_platform_shell(line) == 0 ? 0 : 1;
+}
+
 int vt_cli_main(int argc, char **argv) {
   char config[1024], sock[512], err[600];
   const char *cmd = argc > 1 ? argv[1] : "help";
@@ -282,6 +302,7 @@ int vt_cli_main(int argc, char **argv) {
     o.config_path = config;
     o.socket_path = sock;
     o.no_input = has_flag(argc, argv, "--no-input");
+    o.no_tray = has_flag(argc, argv, "--no-tray");
     o.device_filter = opt_value(argc, argv, "--device");
     return vt_daemon_run(&o);
   }
@@ -320,6 +341,7 @@ int vt_cli_main(int argc, char **argv) {
   }
   if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
   if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
+  if (!strcmp(cmd, "ui")) return cmd_ui();
 
   fprintf(stderr, "unknown command '%s'\n\n", cmd);
   usage();

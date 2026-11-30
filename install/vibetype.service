@@ -7,7 +7,7 @@ PartOf=graphical-session.target
 [Service]
 Type=simple
 ExecStart=@BIN@ daemon
-Restart=always
+Restart=on-failure
 RestartSec=2
 
 [Install]

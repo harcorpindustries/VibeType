@@ -35,8 +35,10 @@ void vt_dict_init(vt_dict *d) {
 static void entry_free(vt_entry *e) {
   free(e->payload);
   free(e->app);
+  free(e->keys_spec);
   e->payload = NULL;
   e->app = NULL;
+  e->keys_spec = NULL;
 }
 
 void vt_dict_free(vt_dict *d) {
@@ -170,7 +172,8 @@ int vt_dict_add(vt_dict *d, const vt_entry *src) {
   *e = *src;
   e->payload = dup_str(src->payload);
   e->app = dup_str(src->app);
-  if (!e->payload || (src->app && !e->app)) {
+  e->keys_spec = dup_str(src->keys_spec);
+  if (!e->payload || (src->app && !e->app) || (src->keys_spec && !e->keys_spec)) {
     entry_free(e);
     d->n_entries--;
     return -1;
@@ -262,6 +265,8 @@ static int on_entry_value(load_ctx *c, const char *key, const vt_toml_value *v,
     return fail(err, errlen, line, "expected a string for", key);
 
   if (strcmp(key, "keys") == 0) {
+    free(e->keys_spec);
+    e->keys_spec = dup_str(v->str);
     if (e->kind == VT_ENTRY_CHORD) {
       int n = vt_parse_chord_keys(v->str, &e->keys);
       if (n < 0) return fail(err, errlen, line, "invalid chord keys", v->str);

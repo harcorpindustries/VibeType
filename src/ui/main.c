@@ -1,0 +1,263 @@
+/* vibetype-ui: the settings, practice and speed-test window. */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+#if defined(_WIN32)
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#elif !defined(__APPLE__)
+#define GLFW_EXPOSE_NATIVE_X11
+#define GLFW_EXPOSE_NATIVE_WAYLAND
+#include <GLFW/glfw3native.h>
+#endif
+
+#include "app.h"
+#include "canvas.h"
+#include "daemon.h"
+#include "font.h"
+#include "gpu.h"
+#include "sys.h"
+#include "vibetype/keys.h"
+
+#if defined(__APPLE__)
+void *vt_macos_metal_layer(GLFWwindow *window);
+#endif
+
+static vt_app g_app;
+static vt_ui_input g_in;
+static int g_redraw = 1;
+
+static uint8_t glfw_to_hid(int key) {
+  if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) return (uint8_t)(VT_KEY_A + (key - GLFW_KEY_A));
+  if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) return (uint8_t)(VT_KEY_1 + (key - GLFW_KEY_1));
+  if (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F12) return (uint8_t)(VT_KEY_F1 + (key - GLFW_KEY_F1));
+  switch (key) {
+    case GLFW_KEY_0: return VT_KEY_0;
+    case GLFW_KEY_SPACE: return VT_KEY_SPACE;
+    case GLFW_KEY_APOSTROPHE: return VT_KEY_QUOTE;
+    case GLFW_KEY_COMMA: return VT_KEY_COMMA;
+    case GLFW_KEY_MINUS: return VT_KEY_MINUS;
+    case GLFW_KEY_PERIOD: return VT_KEY_PERIOD;
+    case GLFW_KEY_SLASH: return VT_KEY_SLASH;
+    case GLFW_KEY_SEMICOLON: return VT_KEY_SEMICOLON;
+    case GLFW_KEY_EQUAL: return VT_KEY_EQUAL;
+    case GLFW_KEY_LEFT_BRACKET: return VT_KEY_LBRACKET;
+    case GLFW_KEY_BACKSLASH: return VT_KEY_BACKSLASH;
+    case GLFW_KEY_RIGHT_BRACKET: return VT_KEY_RBRACKET;
+    case GLFW_KEY_GRAVE_ACCENT: return VT_KEY_GRAVE;
+    case GLFW_KEY_ESCAPE: return VT_KEY_ESCAPE;
+    case GLFW_KEY_ENTER: return VT_KEY_ENTER;
+    case GLFW_KEY_TAB: return VT_KEY_TAB;
+    case GLFW_KEY_BACKSPACE: return VT_KEY_BACKSPACE;
+    case GLFW_KEY_INSERT: return VT_KEY_INSERT;
+    case GLFW_KEY_DELETE: return VT_KEY_DELETE;
+    case GLFW_KEY_RIGHT: return VT_KEY_RIGHT;
+    case GLFW_KEY_LEFT: return VT_KEY_LEFT;
+    case GLFW_KEY_DOWN: return VT_KEY_DOWN;
+    case GLFW_KEY_UP: return VT_KEY_UP;
+    case GLFW_KEY_PAGE_UP: return VT_KEY_PAGEUP;
+    case GLFW_KEY_PAGE_DOWN: return VT_KEY_PAGEDOWN;
+    case GLFW_KEY_HOME: return VT_KEY_HOME;
+    case GLFW_KEY_END: return VT_KEY_END;
+    case GLFW_KEY_CAPS_LOCK: return VT_KEY_CAPSLOCK;
+    case GLFW_KEY_LEFT_SHIFT: return VT_KEY_LSHIFT;
+    case GLFW_KEY_LEFT_CONTROL: return VT_KEY_LCTRL;
+    case GLFW_KEY_LEFT_ALT: return VT_KEY_LALT;
+    case GLFW_KEY_LEFT_SUPER: return VT_KEY_LMETA;
+    case GLFW_KEY_RIGHT_SHIFT: return VT_KEY_RSHIFT;
+    case GLFW_KEY_RIGHT_CONTROL: return VT_KEY_RCTRL;
+    case GLFW_KEY_RIGHT_ALT: return VT_KEY_RALT;
+    case GLFW_KEY_RIGHT_SUPER: return VT_KEY_RMETA;
+    case GLFW_KEY_MENU: return VT_KEY_MENU;
+    default: return 0;
+  }
+}
+
+static void on_key(GLFWwindow *w, int key, int scancode, int action, int mods) {
+  (void)w;
+  (void)scancode;
+  (void)mods;
+  g_redraw = 1;
+  if (vt_app_captures_keys(&g_app)) {
+    vt_app_key(&g_app, glfw_to_hid(key), action != GLFW_RELEASE, glfwGetTime());
+    if (key != GLFW_KEY_TAB) return; /* the practice engine owns the keyboard */
+  }
+  if (action == GLFW_RELEASE) return;
+  switch (key) {
+    case GLFW_KEY_BACKSPACE: g_in.keys |= UI_KEY_BACKSPACE; break;
+    case GLFW_KEY_ENTER:
+    case GLFW_KEY_KP_ENTER: g_in.keys |= UI_KEY_ENTER; break;
+    case GLFW_KEY_TAB: g_in.keys |= UI_KEY_TAB; break;
+    case GLFW_KEY_ESCAPE: g_in.keys |= UI_KEY_ESCAPE; break;
+    case GLFW_KEY_LEFT: g_in.keys |= UI_KEY_LEFT; break;
+    case GLFW_KEY_RIGHT: g_in.keys |= UI_KEY_RIGHT; break;
+    case GLFW_KEY_DELETE: g_in.keys |= UI_KEY_DELETE; break;
+    case GLFW_KEY_HOME: g_in.keys |= UI_KEY_HOME; break;
+    case GLFW_KEY_END: g_in.keys |= UI_KEY_END; break;
+    default: break;
+  }
+}
+
+static void on_char(GLFWwindow *w, unsigned int cp) {
+  (void)w;
+  g_redraw = 1;
+  if (vt_app_captures_keys(&g_app)) return;
+  if (g_in.ntext < 32) g_in.text[g_in.ntext++] = cp;
+}
+
+static void on_mouse(GLFWwindow *w, int button, int action, int mods) {
+  (void)w;
+  (void)mods;
+  g_redraw = 1;
+  if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+  if (action == GLFW_PRESS) {
+    g_in.mouse_down = 1;
+    g_in.mouse_pressed = 1;
+  } else {
+    g_in.mouse_down = 0;
+    g_in.mouse_released = 1;
+  }
+}
+
+static void on_cursor(GLFWwindow *w, double x, double y) {
+  (void)w;
+  g_in.mx = (float)x;
+  g_in.my = (float)y;
+  g_redraw = 1;
+}
+
+static void on_scroll(GLFWwindow *w, double dx, double dy) {
+  (void)w;
+  (void)dx;
+  g_in.wheel += (float)dy;
+  g_redraw = 1;
+}
+
+static void on_focus(GLFWwindow *w, int focused) {
+  (void)w;
+  vt_app_focus(&g_app, focused);
+  g_redraw = 1;
+}
+
+static int make_surface(GLFWwindow *win, vt_gpu *gpu, char *err, size_t errlen) {
+#if defined(_WIN32)
+  WGPUSurfaceSourceWindowsHWND src = WGPU_SURFACE_SOURCE_WINDOWS_HWND_INIT;
+  src.hinstance = GetModuleHandleW(NULL);
+  src.hwnd = glfwGetWin32Window(win);
+  return vt_gpu_init(gpu, &src.chain, err, errlen);
+#elif defined(__APPLE__)
+  WGPUSurfaceSourceMetalLayer src = WGPU_SURFACE_SOURCE_METAL_LAYER_INIT;
+  src.layer = vt_macos_metal_layer(win);
+  return vt_gpu_init(gpu, &src.chain, err, errlen);
+#else
+  if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) {
+    WGPUSurfaceSourceWaylandSurface src = WGPU_SURFACE_SOURCE_WAYLAND_SURFACE_INIT;
+    src.display = glfwGetWaylandDisplay();
+    src.surface = glfwGetWaylandWindow(win);
+    return vt_gpu_init(gpu, &src.chain, err, errlen);
+  } else {
+    WGPUSurfaceSourceXlibWindow src = WGPU_SURFACE_SOURCE_XLIB_WINDOW_INIT;
+    src.display = glfwGetX11Display();
+    src.window = (uint64_t)glfwGetX11Window(win);
+    return vt_gpu_init(gpu, &src.chain, err, errlen);
+  }
+#endif
+}
+
+int main(int argc, char **argv) {
+  GLFWwindow *win;
+  vt_gpu gpu;
+  vt_fonts fonts;
+  vt_canvas cv;
+  char err[512], config[1024], sock[512];
+  float scale = 0.0f;
+  int i;
+
+  memset(&fonts, 0, sizeof(fonts));
+  memset(&cv, 0, sizeof(cv));
+  if (vt_default_config_path(config, sizeof(config)) != 0) {
+    fprintf(stderr, "cannot determine the configuration directory\n");
+    return 1;
+  }
+  vt_default_socket_path(sock, sizeof(sock));
+  for (i = 1; i + 1 < argc; i++) {
+    if (!strcmp(argv[i], "--config")) snprintf(config, sizeof(config), "%s", argv[i + 1]);
+    if (!strcmp(argv[i], "--socket")) snprintf(sock, sizeof(sock), "%s", argv[i + 1]);
+  }
+
+  if (!glfwInit()) {
+    fprintf(stderr, "cannot open a window (no display?)\n");
+    return 1;
+  }
+  glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+  glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+  win = glfwCreateWindow(1120, 740, "VibeType", NULL, NULL);
+  if (!win) {
+    fprintf(stderr, "cannot create a window\n");
+    glfwTerminate();
+    return 1;
+  }
+  glfwSetWindowSizeLimits(win, 900, 600, GLFW_DONT_CARE, GLFW_DONT_CARE);
+  if (make_surface(win, &gpu, err, sizeof(err)) != 0) {
+    fprintf(stderr, "graphics: %s\n", err);
+    glfwDestroyWindow(win);
+    glfwTerminate();
+    return 1;
+  }
+  glfwSetKeyCallback(win, on_key);
+  glfwSetCharCallback(win, on_char);
+  glfwSetMouseButtonCallback(win, on_mouse);
+  glfwSetCursorPosCallback(win, on_cursor);
+  glfwSetScrollCallback(win, on_scroll);
+  glfwSetWindowFocusCallback(win, on_focus);
+
+  vt_app_init(&g_app, config, sock);
+  cv.fonts = &fonts;
+
+  while (!glfwWindowShouldClose(win)) {
+    int fbw, fbh, ww, wh;
+    float s;
+    double now = glfwGetTime(), wake = vt_app_next_wakeup(&g_app);
+    double timeout = wake - now;
+    if (!g_redraw) {
+      if (timeout > 1.0) timeout = 1.0;
+      if (timeout > 0.0) glfwWaitEventsTimeout(timeout);
+      else glfwPollEvents();
+    } else {
+      glfwPollEvents();
+    }
+    glfwGetFramebufferSize(win, &fbw, &fbh);
+    glfwGetWindowSize(win, &ww, &wh);
+    if (fbw <= 0 || fbh <= 0 || ww <= 0 || wh <= 0) continue;
+    s = (float)fbw / (float)ww;
+    if (fabsf(s - scale) > 0.01f) {
+      scale = s;
+      if (vt_fonts_build(&fonts, scale) == 0) vt_gpu_set_atlas(&gpu, fonts.atlas, fonts.aw, fonts.ah);
+    }
+    if ((uint32_t)fbw != gpu.width || (uint32_t)fbh != gpu.height)
+      vt_gpu_resize(&gpu, (uint32_t)fbw, (uint32_t)fbh);
+
+    g_in.time = glfwGetTime();
+    cv_begin(&cv, (float)ww, (float)wh, scale);
+    vt_app_frame(&g_app, &cv, &g_in, (float)ww, (float)wh);
+    vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, g_app.ui.th.bg);
+    g_redraw = 0;
+    /* one-shot inputs are consumed by this frame */
+    g_in.mouse_pressed = g_in.mouse_released = 0;
+    g_in.ntext = 0;
+    g_in.keys = 0;
+    g_in.wheel = 0.0f;
+  }
+
+  vt_app_shutdown(&g_app);
+  cv_free(&cv);
+  vt_fonts_free(&fonts);
+  vt_gpu_shutdown(&gpu);
+  glfwDestroyWindow(win);
+  glfwTerminate();
+  return 0;
+}
