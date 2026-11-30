@@ -315,7 +315,7 @@ static void type_text_entry(svc *d, const vt_entry *en, uint32_t idx, uint32_t f
   d->last_cursor_back = ex.cursor_back;
   d->last_was_text = 1;
   if (d->dict.settings.stats_enabled)
-    vt_stats_chord(&d->stats, en->keys_spec ? en->keys_spec : "?", en->payload, ex.typed_chars,
+    vt_stats_add_chord(&d->stats, en->keys_spec ? en->keys_spec : "?", en->payload, ex.typed_chars,
                    en->kind == VT_ENTRY_CHORD ? vt_keyset_count(&en->keys) : en->seq_len,
                    time(NULL));
   vt_expansion_free(&ex);
@@ -567,7 +567,7 @@ static vt_verdict cb_key(void *ud, const vt_key_event *ev) {
     if (ev->dir == VT_DOWN) {
       if (!vt_keyset_has(&d->stats_held, ev->key)) {
         vt_keyset_add(&d->stats_held, ev->key);
-        vt_stats_key(&d->stats, ev->key, time(NULL));
+        vt_stats_add_key(&d->stats, ev->key, time(NULL));
       }
     } else {
       vt_keyset_remove(&d->stats_held, ev->key);

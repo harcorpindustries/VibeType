@@ -45,8 +45,8 @@ void vt_stats_free(vt_stats *s);
 int vt_stats_load(vt_stats *s, const char *path);  /* missing file is fine */
 int vt_stats_save(vt_stats *s, const char *path);
 
-void vt_stats_key(vt_stats *s, uint8_t key, time_t now);
-void vt_stats_chord(vt_stats *s, const char *spec, const char *output, size_t chars,
+void vt_stats_add_key(vt_stats *s, uint8_t key, time_t now);
+void vt_stats_add_chord(vt_stats *s, const char *spec, const char *output, size_t chars,
                     unsigned n_keys, time_t now);
 
 /* Day record for `now` (created if needed), or NULL. */

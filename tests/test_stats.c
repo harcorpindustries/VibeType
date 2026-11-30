@@ -21,13 +21,13 @@ int main(void) {
   remove(spath);
 
   vt_stats_init(&s);
-  vt_stats_key(&s, VT_KEY_A, day1);
-  vt_stats_key(&s, VT_KEY_A, day1);
-  vt_stats_key(&s, VT_KEY_T, day2);
-  vt_stats_chord(&s, "t+h+;", "the ", 4, 3, day1);
-  vt_stats_chord(&s, "y+u", "you\tthere", 3, 2, day2);
-  vt_stats_chord(&s, "y+u", "you\tthere", 3, 2, day2);
-  vt_stats_chord(&s, "a+b", "a", 1, 2, day2); /* longer than its output: saves nothing */
+  vt_stats_add_key(&s, VT_KEY_A, day1);
+  vt_stats_add_key(&s, VT_KEY_A, day1);
+  vt_stats_add_key(&s, VT_KEY_T, day2);
+  vt_stats_add_chord(&s, "t+h+;", "the ", 4, 3, day1);
+  vt_stats_add_chord(&s, "y+u", "you\tthere", 3, 2, day2);
+  vt_stats_add_chord(&s, "y+u", "you\tthere", 3, 2, day2);
+  vt_stats_add_chord(&s, "a+b", "a", 1, 2, day2); /* longer than its output: saves nothing */
   VT_CHECK_EQ_INT(s.key_counts[VT_KEY_A], 2);
   VT_CHECK_EQ_INT(s.n_days, 2);
   VT_CHECK(strcmp(s.days[0].date, s.days[1].date) < 0);
