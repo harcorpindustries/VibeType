@@ -37,6 +37,7 @@ struct vt_platform {
   char filter[128];
   int ufd;
   int stop_fd;
+  int wake_fd;
   int ino_fd;
   vt_dev devs[VT_MAX_DEVS];
   int ndev;
@@ -157,6 +158,10 @@ static int try_open_device(vt_platform *p, const char *path, uint64_t now) {
     close(fd);
     return 0;
   }
+  {
+    int clk = CLOCK_MONOTONIC; /* event times comparable to now_us */
+    ioctl(fd, EVIOCSCLOCKID, &clk);
+  }
   p->devs[p->ndev].fd = fd;
   snprintf(p->devs[p->ndev].path, sizeof(p->devs[p->ndev].path), "%s", path);
   p->ndev++;
@@ -194,13 +199,18 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
     return -1;
   }
   p->cb = *cb;
-  p->ufd = p->stop_fd = p->ino_fd = -1;
+  p->ufd = p->stop_fd = p->wake_fd = p->ino_fd = -1;
   if (opt && opt->device_filter)
     snprintf(p->filter, sizeof(p->filter), "%s", opt->device_filter);
 
   if (create_uinput(p, err, errlen)) goto fail;
   p->stop_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
   if (p->stop_fd < 0) {
+    snprintf(err, errlen, "eventfd: %s", strerror(errno));
+    goto fail;
+  }
+  p->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+  if (p->wake_fd < 0) {
     snprintf(err, errlen, "eventfd: %s", strerror(errno));
     goto fail;
   }
@@ -235,6 +245,7 @@ void vt_platform_destroy(vt_platform *p) {
     close(p->ufd);
   }
   if (p->stop_fd >= 0) close(p->stop_fd);
+  if (p->wake_fd >= 0) close(p->wake_fd);
   if (p->ino_fd >= 0) close(p->ino_fd);
   free(p);
 }
@@ -242,6 +253,12 @@ void vt_platform_destroy(vt_platform *p) {
 void vt_platform_stop(vt_platform *p) {
   uint64_t one = 1;
   ssize_t w = write(p->stop_fd, &one, sizeof(one));
+  (void)w;
+}
+
+void vt_platform_wake(vt_platform *p) {
+  uint64_t one = 1;
+  ssize_t w = write(p->wake_fd, &one, sizeof(one));
   (void)w;
 }
 
@@ -290,14 +307,20 @@ int vt_platform_type_text(vt_platform *p, const char *s, size_t len) {
   return rc;
 }
 
-static void handle_key(vt_platform *p, uint16_t code, int32_t value) {
+static void handle_key(vt_platform *p, const struct input_event *ie) {
+  uint16_t code = ie->code;
+  int32_t value = ie->value;
   vt_key_event ev;
   uint8_t hid = vt_linux_to_hid(code);
+  uint64_t now = vt_platform_now_us(), t;
   if (!hid) { /* a key VibeType does not know: forward untouched */
     uemit_key(p, code, value);
     return;
   }
-  ev.t_us = vt_platform_now_us();
+  /* Use the kernel's timestamp so a busy moment does not squeeze key
+   * timings together; fall back to now if it looks wrong. */
+  t = (uint64_t)ie->input_event_sec * 1000000u + (uint64_t)ie->input_event_usec;
+  ev.t_us = (t <= now && now - t < 2000000u) ? t : now;
   ev.key = hid;
   ev.dir = (uint8_t)(value == 0 ? VT_UP : VT_DOWN);
   if (p->cb.on_key(p->cb.ud, &ev) == VT_PASS) {
@@ -319,7 +342,7 @@ static void read_device(vt_platform *p, int i) {
     if (n == 0) return;
     cnt = (size_t)n / sizeof(evs[0]);
     for (k = 0; k < cnt; k++)
-      if (evs[k].type == EV_KEY) handle_key(p, evs[k].code, evs[k].value);
+      if (evs[k].type == EV_KEY) handle_key(p, &evs[k]);
   }
 }
 
@@ -335,7 +358,7 @@ static void run_timers(vt_platform *p) {
 
 int vt_platform_run(vt_platform *p) {
   while (!p->stopping) {
-    struct pollfd fds[VT_MAX_DEVS + 2];
+    struct pollfd fds[VT_MAX_DEVS + 3];
     int nf = 0, i, timeout = -1, r;
     uint64_t now = vt_platform_now_us(), wake = 0;
     uint64_t dl = p->cb.next_deadline ? p->cb.next_deadline(p->cb.ud) : 0;
@@ -348,6 +371,8 @@ int vt_platform_run(vt_platform *p) {
     fds[nf].fd = p->stop_fd;
     fds[nf++].events = POLLIN;
     fds[nf].fd = p->ino_fd;
+    fds[nf++].events = POLLIN;
+    fds[nf].fd = p->wake_fd;
     fds[nf++].events = POLLIN;
     for (i = 0; i < ndev_polled; i++) {
       fds[nf].fd = p->devs[i].fd;
@@ -367,8 +392,14 @@ int vt_platform_run(vt_platform *p) {
       }
       /* Walk backwards so removals do not disturb unvisited entries. */
       for (i = ndev_polled - 1; i >= 0; i--) {
-        if (i < p->ndev && (fds[2 + i].revents & (POLLIN | POLLERR | POLLHUP)))
+        if (i < p->ndev && (fds[3 + i].revents & (POLLIN | POLLERR | POLLHUP)))
           read_device(p, i);
+      }
+      if (fds[2].revents & POLLIN) {
+        uint64_t v;
+        ssize_t rd = read(p->wake_fd, &v, sizeof(v));
+        (void)rd;
+        if (p->cb.on_wake) p->cb.on_wake(p->cb.ud);
       }
     }
     run_timers(p);

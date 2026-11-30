@@ -2,6 +2,7 @@
  * can drop it; CGEventPost injects keys and Unicode text. Requires the
  * Accessibility (and on newer systems Input Monitoring) permission. */
 #include <ApplicationServices/ApplicationServices.h>
+#include <mach/mach_time.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +37,7 @@ struct vt_platform {
   CGEventSourceRef esrc;
   vt_keyset held;
   atomic_int stop;
+  atomic_int wake;
   /* Posted events not yet seen back at our tap. While any are in flight,
    * events that should pass are re-posted instead so they cannot overtake
    * earlier output. */
@@ -44,9 +46,37 @@ struct vt_platform {
 };
 
 uint64_t vt_platform_now_us(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+  return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000u;
+}
+
+/* CGEventTimestamp is in mach_absolute_time units on some systems and in
+ * nanoseconds on others. On Apple Silicon the two differ ~41x, so comparing
+ * a real event (which is at most seconds old) against both clocks decides
+ * reliably. On Intel they are the same unit and either choice works. */
+static mach_timebase_info_data_t g_tb;
+static int g_ts_mach = -1;
+static int g_trace = -1; /* VIBETYPE_TRACE=1 logs every event decision */
+
+static int tracing(void) {
+  if (g_trace < 0) {
+    const char *t = getenv("VIBETYPE_TRACE");
+    g_trace = (t && *t == '1') ? 1 : 0;
+  }
+  return g_trace;
+}
+
+static uint64_t event_time_us(CGEventRef ev) {
+  uint64_t ts = CGEventGetTimestamp(ev), now = vt_platform_now_us(), us;
+  if (ts == 0) return now;
+  if (g_ts_mach < 0) {
+    uint64_t mach = mach_absolute_time();
+    uint64_t ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    mach_timebase_info(&g_tb);
+    g_ts_mach = (ts > mach ? ts - mach : mach - ts) < (ts > ns ? ts - ns : ns - ts);
+  }
+  if (g_ts_mach) us = ts / 1000u * g_tb.numer / g_tb.denom;
+  else us = ts / 1000u;
+  return (us <= now && now - us < 2000000u) ? us : now;
 }
 
 const char *vt_platform_name(void) { return "macos-eventtap"; }
@@ -99,11 +129,24 @@ static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
   if (down) vt_keyset_add(&p->held, hid);
   else vt_keyset_remove(&p->held, hid);
 
-  ke.t_us = vt_platform_now_us();
+  ke.t_us = event_time_us(ev);
   ke.key = hid;
   ke.dir = (uint8_t)(down ? VT_DOWN : VT_UP);
-  if (p->cb.on_key(p->cb.ud, &ke) == VT_SUPPRESS) return NULL;
-  if (p->in_flight > 0 && ke.t_us - p->last_post_us > 500000u) p->in_flight = 0;
+  if (p->cb.on_key(p->cb.ud, &ke) == VT_SUPPRESS) {
+    if (tracing())
+      fprintf(stderr, "trace key=%u %s raw=%llu t=%llu now=%llu mach=%d inflight=%ld -> suppress\n",
+              hid, down ? "down" : "up", (unsigned long long)CGEventGetTimestamp(ev),
+              (unsigned long long)ke.t_us, (unsigned long long)vt_platform_now_us(), g_ts_mach,
+              p->in_flight);
+    return NULL;
+  }
+  if (tracing())
+    fprintf(stderr, "trace key=%u %s raw=%llu t=%llu now=%llu mach=%d inflight=%ld -> pass\n",
+            hid, down ? "down" : "up", (unsigned long long)CGEventGetTimestamp(ev),
+            (unsigned long long)ke.t_us, (unsigned long long)vt_platform_now_us(), g_ts_mach,
+            p->in_flight);
+  if (p->in_flight > 0 && vt_platform_now_us() - p->last_post_us > 500000u)
+    p->in_flight = 0;
   if (p->in_flight > 0) {
     CGEventRef copy = CGEventCreateCopy(ev);
     if (copy) {
@@ -113,6 +156,8 @@ static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
   }
   return ev;
 }
+
+void vt_mac_latency_critical(void); /* media.m */
 
 int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
                        const vt_platform_options *opt, char *err,
@@ -128,7 +173,9 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
     return -1;
   }
   p->cb = *cb;
+  vt_mac_latency_critical();
   atomic_init(&p->stop, 0);
+  atomic_init(&p->wake, 0);
   p->tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap,
                             kCGEventTapOptionDefault, mask, tap_cb, p);
   if (!p->tap) {
@@ -169,12 +216,20 @@ void vt_platform_stop(vt_platform *p) {
   }
 }
 
+void vt_platform_wake(vt_platform *p) {
+  atomic_store(&p->wake, 1);
+  if (p->runloop) CFRunLoopStop(p->runloop);
+}
+
 static void run_timers(vt_platform *p) {
   int guard = 0;
   for (;;) {
     uint64_t dl = p->cb.next_deadline ? p->cb.next_deadline(p->cb.ud) : 0;
     uint64_t now = vt_platform_now_us();
     if (!dl || now < dl || guard++ > 16) return;
+    if (tracing())
+      fprintf(stderr, "trace timer dl=%llu now=%llu\n", (unsigned long long)dl,
+              (unsigned long long)now);
     p->cb.on_timer(p->cb.ud, now);
   }
 }
@@ -192,6 +247,7 @@ int vt_platform_run(vt_platform *p) {
       if (until < secs) secs = until;
     }
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, secs, true);
+    if (atomic_exchange(&p->wake, 0) && p->cb.on_wake) p->cb.on_wake(p->cb.ud);
     run_timers(p);
   }
   CFRunLoopRemoveSource(p->runloop, p->source, kCFRunLoopCommonModes);
@@ -201,7 +257,7 @@ int vt_platform_run(vt_platform *p) {
 
 
 
-int vt_mac_media_key(int nx_key); /* media.m */
+int vt_mac_media_key(int nx_key);    /* media.m */
 
 /* NX_KEYTYPE_* codes for keys that macOS handles as system events. */
 static int nx_key_for(uint8_t hid) {

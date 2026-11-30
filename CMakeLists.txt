@@ -48,6 +48,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     src/platform/linux/platform_linux.c
     src/platform/linux/keymap.c
     src/platform/linux/actions_linux.c
+    src/platform/linux/doctor_linux.c
     src/platform/posix/spawn.c)
   target_link_libraries(vt_platform PUBLIC ${CMAKE_DL_LIBS})
   set(VT_PLATFORM_BACKEND linux)
@@ -55,14 +56,16 @@ elseif(WIN32)
   target_sources(vt_platform PRIVATE
     src/platform/win32/platform_win32.c
     src/platform/win32/keymap.c
-    src/platform/win32/actions_win32.c)
-  target_link_libraries(vt_platform PUBLIC user32 winmm shell32)
+    src/platform/win32/actions_win32.c
+    src/platform/win32/doctor_win32.c)
+  target_link_libraries(vt_platform PUBLIC user32 winmm shell32 advapi32)
   set(VT_PLATFORM_BACKEND win32)
 elseif(APPLE)
   target_sources(vt_platform PRIVATE
     src/platform/macos/platform_macos.c
     src/platform/macos/keymap.c
     src/platform/macos/actions_macos.c
+    src/platform/macos/doctor_macos.c
     src/platform/macos/media.m
     src/platform/posix/spawn.c)
   set_source_files_properties(src/platform/macos/media.m PROPERTIES
@@ -77,6 +80,26 @@ else()
 endif()
 vt_set_warnings(vt_platform)
 message(STATUS "VibeType input backend: ${VT_PLATFORM_BACKEND}")
+
+# ---- Service, control channel and CLI --------------------------------------
+add_library(vt_service STATIC
+  src/daemon/sys.c
+  src/daemon/ipc.c
+  src/daemon/daemon.c
+  src/daemon/default_config.c
+  src/daemon/cli.c)
+target_link_libraries(vt_service PUBLIC vt_platform)
+target_include_directories(vt_service PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/daemon)
+if(NOT WIN32)
+  find_package(Threads REQUIRED)
+  target_link_libraries(vt_service PUBLIC Threads::Threads)
+endif()
+vt_set_warnings(vt_service)
+
+add_executable(vibetype src/cli/main.c)
+target_link_libraries(vibetype PRIVATE vt_service)
+vt_set_warnings(vibetype)
+install(TARGETS vibetype RUNTIME DESTINATION bin)
 
 option(VT_BUILD_BENCH "Build micro-benchmarks" ON)
 

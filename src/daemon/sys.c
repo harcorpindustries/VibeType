@@ -1,0 +1,384 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#endif
+#endif
+
+#include "sys.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shlobj.h>
+#else
+#include <errno.h>
+#include <pthread.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <time.h>
+#include <unistd.h>
+#endif
+
+/* ---- mutex / threads -------------------------------------------------- */
+
+#if defined(_WIN32)
+struct vt_mutex {
+  SRWLOCK lock;
+};
+vt_mutex *vt_mutex_new(void) {
+  vt_mutex *m = (vt_mutex *)calloc(1, sizeof(*m));
+  if (m) InitializeSRWLock(&m->lock);
+  return m;
+}
+void vt_mutex_free(vt_mutex *m) { free(m); }
+void vt_mutex_lock(vt_mutex *m) { AcquireSRWLockExclusive(&m->lock); }
+void vt_mutex_unlock(vt_mutex *m) { ReleaseSRWLockExclusive(&m->lock); }
+
+struct vt_thread {
+  HANDLE h;
+  vt_thread_fn fn;
+  void *arg;
+};
+static DWORD WINAPI thread_tramp(LPVOID p) {
+  struct vt_thread *t = (struct vt_thread *)p;
+  t->fn(t->arg);
+  return 0;
+}
+vt_thread *vt_thread_start(vt_thread_fn fn, void *arg) {
+  vt_thread *t = (vt_thread *)calloc(1, sizeof(*t));
+  if (!t) return NULL;
+  t->fn = fn;
+  t->arg = arg;
+  t->h = CreateThread(NULL, 0, thread_tramp, t, 0, NULL);
+  if (!t->h) {
+    free(t);
+    return NULL;
+  }
+  return t;
+}
+void vt_thread_join(vt_thread *t) {
+  if (!t) return;
+  WaitForSingleObject(t->h, INFINITE);
+  CloseHandle(t->h);
+  free(t);
+}
+typedef struct {
+  vt_thread_fn fn;
+  void *arg;
+} detached_job;
+static DWORD WINAPI detached_tramp(LPVOID p) {
+  detached_job j = *(detached_job *)p;
+  free(p);
+  j.fn(j.arg);
+  return 0;
+}
+int vt_thread_detached(vt_thread_fn fn, void *arg) {
+  detached_job *j = (detached_job *)malloc(sizeof(*j));
+  HANDLE h;
+  if (!j) return -1;
+  j->fn = fn;
+  j->arg = arg;
+  h = CreateThread(NULL, 0, detached_tramp, j, 0, NULL);
+  if (!h) {
+    free(j);
+    return -1;
+  }
+  CloseHandle(h);
+  return 0;
+}
+void vt_sleep_ms(unsigned ms) { Sleep(ms); }
+uint64_t vt_mono_ms(void) { return (uint64_t)GetTickCount64(); }
+#else
+struct vt_mutex {
+  pthread_mutex_t m;
+};
+vt_mutex *vt_mutex_new(void) {
+  vt_mutex *m = (vt_mutex *)calloc(1, sizeof(*m));
+  if (m) pthread_mutex_init(&m->m, NULL);
+  return m;
+}
+void vt_mutex_free(vt_mutex *m) {
+  if (!m) return;
+  pthread_mutex_destroy(&m->m);
+  free(m);
+}
+void vt_mutex_lock(vt_mutex *m) { pthread_mutex_lock(&m->m); }
+void vt_mutex_unlock(vt_mutex *m) { pthread_mutex_unlock(&m->m); }
+
+struct vt_thread {
+  pthread_t t;
+  vt_thread_fn fn;
+  void *arg;
+};
+static void *thread_tramp(void *p) {
+  struct vt_thread *t = (struct vt_thread *)p;
+  t->fn(t->arg);
+  return NULL;
+}
+vt_thread *vt_thread_start(vt_thread_fn fn, void *arg) {
+  vt_thread *t = (vt_thread *)calloc(1, sizeof(*t));
+  if (!t) return NULL;
+  t->fn = fn;
+  t->arg = arg;
+  if (pthread_create(&t->t, NULL, thread_tramp, t) != 0) {
+    free(t);
+    return NULL;
+  }
+  return t;
+}
+void vt_thread_join(vt_thread *t) {
+  if (!t) return;
+  pthread_join(t->t, NULL);
+  free(t);
+}
+typedef struct {
+  vt_thread_fn fn;
+  void *arg;
+} detached_job;
+static void *detached_tramp(void *p) {
+  detached_job j = *(detached_job *)p;
+  free(p);
+  j.fn(j.arg);
+  return NULL;
+}
+int vt_thread_detached(vt_thread_fn fn, void *arg) {
+  detached_job *j = (detached_job *)malloc(sizeof(*j));
+  pthread_t t;
+  if (!j) return -1;
+  j->fn = fn;
+  j->arg = arg;
+  if (pthread_create(&t, NULL, detached_tramp, j) != 0) {
+    free(j);
+    return -1;
+  }
+  pthread_detach(t);
+  return 0;
+}
+void vt_sleep_ms(unsigned ms) {
+  struct timespec ts;
+  ts.tv_sec = (time_t)(ms / 1000u);
+  ts.tv_nsec = (long)(ms % 1000u) * 1000000L;
+  while (nanosleep(&ts, &ts) < 0 && errno == EINTR) {
+  }
+}
+uint64_t vt_mono_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+#endif
+
+/* ---- files ------------------------------------------------------------ */
+
+#if defined(_WIN32)
+static WCHAR *wide(const char *s) {
+  int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+  WCHAR *w;
+  if (n <= 0) return NULL;
+  w = (WCHAR *)malloc((size_t)n * sizeof(WCHAR));
+  if (w) MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
+  return w;
+}
+#endif
+
+FILE *vt_fopen(const char *path, const char *mode) {
+#if defined(_WIN32)
+  WCHAR *wp = wide(path), *wm = wide(mode);
+  FILE *f = (wp && wm) ? _wfopen(wp, wm) : NULL;
+  free(wp);
+  free(wm);
+  return f;
+#else
+  return fopen(path, mode);
+#endif
+}
+
+int64_t vt_file_mtime(const char *path) {
+#if defined(_WIN32)
+  WIN32_FILE_ATTRIBUTE_DATA a;
+  WCHAR *wp = wide(path);
+  BOOL ok;
+  memset(&a, 0, sizeof(a));
+  ok = wp ? GetFileAttributesExW(wp, GetFileExInfoStandard, &a) : FALSE;
+  free(wp);
+  if (!ok) return -1;
+  return (int64_t)(((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) |
+                   a.ftLastWriteTime.dwLowDateTime) ^
+         (int64_t)a.nFileSizeLow;
+#else
+  struct stat st;
+  if (stat(path, &st) != 0) return -1;
+#if defined(__APPLE__)
+  return (int64_t)st.st_mtimespec.tv_sec * 1000000000 + st.st_mtimespec.tv_nsec +
+         (int64_t)st.st_size;
+#else
+  return (int64_t)st.st_mtim.tv_sec * 1000000000 + st.st_mtim.tv_nsec +
+         (int64_t)st.st_size;
+#endif
+#endif
+}
+
+int vt_file_exists(const char *path) { return vt_file_mtime(path) >= 0; }
+
+int vt_mkdirs(const char *dir) {
+  char tmp[1024];
+  size_t i, n = strlen(dir);
+  if (n == 0 || n >= sizeof(tmp)) return -1;
+  memcpy(tmp, dir, n + 1);
+  for (i = 1; i <= n; i++) {
+    if (tmp[i] == '/' || tmp[i] == '\\' || tmp[i] == '\0') {
+      char c = tmp[i];
+      tmp[i] = '\0';
+#if defined(_WIN32)
+      if (!(i == 2 && tmp[1] == ':')) {
+        WCHAR *w = wide(tmp);
+        if (w) {
+          CreateDirectoryW(w, NULL);
+          free(w);
+        }
+      }
+#else
+      if (mkdir(tmp, 0700) != 0 && errno != EEXIST) return -1;
+#endif
+      tmp[i] = c;
+    }
+  }
+  return 0;
+}
+
+char *vt_read_file(const char *path, size_t *len) {
+  FILE *f = vt_fopen(path, "rb");
+  char *buf = NULL;
+  size_t n = 0, cap = 0;
+  if (!f) return NULL;
+  for (;;) {
+    size_t got;
+    if (n + 4096 + 1 > cap) {
+      char *nb;
+      cap = cap ? cap * 2 : 8192;
+      nb = (char *)realloc(buf, cap);
+      if (!nb) {
+        free(buf);
+        fclose(f);
+        return NULL;
+      }
+      buf = nb;
+    }
+    got = fread(buf + n, 1, 4096, f);
+    n += got;
+    if (got == 0) break;
+  }
+  fclose(f);
+  buf[n] = '\0';
+  if (len) *len = n;
+  return buf;
+}
+
+int vt_write_file(const char *path, const char *data, size_t len) {
+  char tmp[1100];
+  FILE *f;
+  int ok;
+  snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+  f = vt_fopen(tmp, "wb");
+  if (!f) return -1;
+  ok = fwrite(data, 1, len, f) == len;
+  ok = (fclose(f) == 0) && ok;
+  if (!ok) {
+    remove(tmp);
+    return -1;
+  }
+#if defined(_WIN32)
+  {
+    WCHAR *a = wide(tmp), *b = wide(path);
+    BOOL r = (a && b) ? MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) : FALSE;
+    free(a);
+    free(b);
+    return r ? 0 : -1;
+  }
+#else
+  return rename(tmp, path) == 0 ? 0 : -1;
+#endif
+}
+
+int vt_append_file(const char *path, const char *data, size_t len) {
+  FILE *f = vt_fopen(path, "ab");
+  int ok;
+  if (!f) return -1;
+  ok = fwrite(data, 1, len, f) == len;
+  ok = (fclose(f) == 0) && ok;
+  return ok ? 0 : -1;
+}
+
+void vt_path_dirname(char *path) {
+  char *a = strrchr(path, '/'), *b = strrchr(path, '\\');
+  char *cut = a > b ? a : b;
+  if (cut) *cut = '\0';
+}
+
+/* ---- per-user locations ----------------------------------------------- */
+
+int vt_config_dir(char *buf, size_t cap) {
+  const char *override = getenv("VIBETYPE_CONFIG_DIR");
+  if (override && *override) {
+    snprintf(buf, cap, "%s", override);
+    return 0;
+  }
+#if defined(_WIN32)
+  {
+    const char *appdata = getenv("APPDATA");
+    if (!appdata) return -1;
+    snprintf(buf, cap, "%s\\VibeType", appdata);
+  }
+#elif defined(__APPLE__)
+  {
+    const char *home = getenv("HOME");
+    if (!home) return -1;
+    snprintf(buf, cap, "%s/Library/Application Support/VibeType", home);
+  }
+#else
+  {
+    const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
+    if (xdg && *xdg) snprintf(buf, cap, "%s/vibetype", xdg);
+    else if (home) snprintf(buf, cap, "%s/.config/vibetype", home);
+    else return -1;
+  }
+#endif
+  return 0;
+}
+
+int vt_default_socket_path(char *buf, size_t cap) {
+  const char *override = getenv("VIBETYPE_SOCKET");
+  if (override && *override) {
+    snprintf(buf, cap, "%s", override);
+    return 0;
+  }
+#if defined(_WIN32)
+  {
+    char user[128];
+    DWORD n = sizeof(user);
+    if (!GetUserNameA(user, &n)) snprintf(user, sizeof(user), "user");
+    snprintf(buf, cap, "\\\\.\\pipe\\vibetype-%s", user);
+  }
+#elif defined(__APPLE__)
+  {
+    /* Per-user temp dir, the same for login agents and terminals. */
+    char dir[512];
+    size_t n = confstr(_CS_DARWIN_USER_TEMP_DIR, dir, sizeof(dir));
+    if (n == 0 || n > sizeof(dir)) snprintf(dir, sizeof(dir), "/tmp/");
+    n = strlen(dir);
+    if (n > 1 && dir[n - 1] == '/') dir[n - 1] = '\0';
+    snprintf(buf, cap, "%s/vibetype.sock", dir);
+  }
+#else
+  {
+    const char *run = getenv("XDG_RUNTIME_DIR");
+    if (run && *run) snprintf(buf, cap, "%s/vibetype.sock", run);
+    else snprintf(buf, cap, "/tmp/vibetype-%lu.sock", (unsigned long)getuid());
+  }
+#endif
+  return 0;
+}

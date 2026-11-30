@@ -28,6 +28,7 @@ static const char *k_dict =
     "[[chord]]\nkeys = \"a+s\"\napp = \"code\"\noutput = \"AS-CODE\"\n"
     "[[chord]]\nkeys = \"j+k\"\napp = \"code\"\noutput = \"jk-code\"\n"
     "[[chord]]\nkeys = \"q+w\"\nwindow_ms = 200\noutput = \"slow\"\n"
+    "[[chord]]\nkeys = \"z+x\"\naction = \"control\"\noutput = \"toggle\"\n"
     "[[sequence]]\nkeys = \"space j k\"\noutput = \"leader-jk\"\n"
     "[[sequence]]\nkeys = \"space j l\"\noutput = \"leader-jl\"\n";
 
@@ -145,7 +146,7 @@ int main(void) {
   /* A lone chord key is delayed, then replayed unchanged. */
   EXPECT("0:+a 20:-a", "+a -a");
   EXPECT("0:+a 200:-a", "+a -a");
-  EXPECT("0:+a 10:+x 20:-a 30:-x", "+a +x -a -x");
+  EXPECT("0:+a 10:+y 20:-a 30:-y", "+a +y -a -y");
 
   /* t+h is a prefix of t+h+e: wait for the window, then fire t+h. */
   EXPECT("0:+t 10:+h 70:-t 75:-h", "[the]");
@@ -188,6 +189,11 @@ int main(void) {
   /* Pause passes everything; resume restores chords. */
   EXPECT("0:pause 1:+a 10:+s 80:-a 90:-s", "+a +s -a -s");
   EXPECT("0:pause 1:resume 2:+a 12:+s 80:-a 90:-s", "[as]");
+  /* Control chords keep working while paused; nothing else does. */
+  EXPECT("0:pause 1:+z 10:+x 80:-z 90:-x", "[toggle]");
+  EXPECT("0:pause 1:+space 10:-space 100:+j 110:-j 200:+k 210:-k",
+         "+space -space +j -j +k -k");
+  EXPECT("0:+z 10:+x 80:-z 90:-x", "[toggle]");
   /* Pausing mid-chord replays what was held back. */
   EXPECT("0:+a 10:pause 20:-a", "+a -a");
 

@@ -41,9 +41,24 @@ jobs:
       - name: Test (end-to-end input)
         env:
           VT_E2E_REQUIRED: ${{ matrix.os == 'windows-latest' && '1' || '' }}
+          VIBETYPE_TRACE: ${{ runner.os == 'macOS' && '1' || '' }}
         run: ctest --test-dir build -C Release --output-on-failure --verbose -R e2e
       - name: Test (all)
         run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Repeat input end-to-end test (macOS, traced)
+        if: runner.os == 'macOS'
+        env:
+          VIBETYPE_TRACE: '1'
+        run: |
+          fails=0
+          for i in 1 2 3 4 5; do
+            if ! ./build/tests/test_macos_e2e > "run$i.log" 2>&1; then
+              fails=$((fails+1)); echo "=== run $i failed"; cat "run$i.log"
+            fi
+          done
+          echo "$fails of 5 runs failed"
+          test "$fails" -eq 0
 
       - name: Test (forced scalar)
         shell: bash

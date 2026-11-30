@@ -23,6 +23,8 @@ void vt_settings_default(vt_settings *s) {
   s->sequence_timeout_ms = 500;
   s->undo_window_ms = 1500;
   s->undo_enabled = 1;
+  s->auto_space = 0;
+  s->auto_capitalize = 1;
 }
 
 void vt_dict_init(vt_dict *d) {
@@ -45,8 +47,8 @@ void vt_dict_free(vt_dict *d) {
   d->n_entries = d->cap_entries = 0;
 }
 
-static const char *const k_action_names[] = {"text",  "launch", "media",
-                                              "shell", "keys",   "open"};
+static const char *const k_action_names[] = {"text", "launch", "media", "shell",
+                                              "keys", "open",   "control"};
 
 const char *vt_action_name(vt_action_kind a) {
   if ((unsigned)a < sizeof(k_action_names) / sizeof(k_action_names[0]))
@@ -232,10 +234,13 @@ static int on_settings_value(load_ctx *c, const char *key,
   else if (strcmp(key, "min_overlap_ms") == 0) target = &s->min_overlap_ms;
   else if (strcmp(key, "sequence_timeout_ms") == 0) target = &s->sequence_timeout_ms;
   else if (strcmp(key, "undo_window_ms") == 0) target = &s->undo_window_ms;
-  else if (strcmp(key, "undo") == 0) {
+  else if (strcmp(key, "undo") == 0 || strcmp(key, "auto_space") == 0 ||
+           strcmp(key, "auto_capitalize") == 0) {
     if (v->type != VT_TOML_BOOL)
       return fail(err, errlen, line, "expected true/false for", key);
-    s->undo_enabled = v->b;
+    if (key[0] == 'u') s->undo_enabled = v->b;
+    else if (key[5] == 's') s->auto_space = v->b;
+    else s->auto_capitalize = v->b;
     return 0;
   } else {
     return fail(err, errlen, line, "unknown setting", key);
@@ -278,9 +283,13 @@ static int on_entry_value(load_ctx *c, const char *key, const vt_toml_value *v,
     return 0;
   }
   if (strcmp(key, "app") == 0) {
+    char *q;
     free(e->app);
     e->app = dup_str(v->str);
-    return e->app ? 0 : fail(err, errlen, line, "out of memory", NULL);
+    if (!e->app) return fail(err, errlen, line, "out of memory", NULL);
+    for (q = e->app; *q; q++)
+      if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
+    return 0;
   }
   if (strcmp(key, "output") == 0 || strcmp(key, "target") == 0 ||
       strcmp(key, "command") == 0) {

@@ -1,0 +1,285 @@
+#include "cli.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "daemon.h"
+#include "ipc.h"
+#include "sys.h"
+#include "vibetype/dict.h"
+#include "vibetype/platform.h"
+#include "vibetype/simd.h"
+#include "vibetype/version.h"
+
+/* TOML basic string with escapes. */
+static void toml_quote(const char *s, char *out, size_t cap) {
+  size_t k = 0;
+  if (cap < 3) return;
+  out[k++] = '"';
+  for (; *s && k + 8 < cap; s++) {
+    unsigned char c = (unsigned char)*s;
+    switch (c) {
+      case '"': out[k++] = '\\'; out[k++] = '"'; break;
+      case '\\': out[k++] = '\\'; out[k++] = '\\'; break;
+      case '\n': out[k++] = '\\'; out[k++] = 'n'; break;
+      case '\t': out[k++] = '\\'; out[k++] = 't'; break;
+      case '\r': out[k++] = '\\'; out[k++] = 'r'; break;
+      default:
+        if (c < 0x20) {
+          k += (size_t)snprintf(out + k, cap - k, "\\u%04x", c);
+        } else {
+          out[k++] = (char)c;
+        }
+    }
+  }
+  out[k++] = '"';
+  out[k] = '\0';
+}
+
+int vt_cli_add_entry(const char *config_path, const char *kind,
+                     const char *keys, const char *action,
+                     const char *payload, const char *app, char *err,
+                     size_t errlen) {
+  char qkeys[512], qpayload[8192], qapp[256], qaction[64], block[10000];
+  char *old = NULL, *combined;
+  size_t old_len = 0, blen;
+  vt_dict check;
+  int rc;
+
+  if (strcmp(kind, "chord") != 0 && strcmp(kind, "sequence") != 0) {
+    snprintf(err, errlen, "kind must be chord or sequence");
+    return -1;
+  }
+  toml_quote(keys, qkeys, sizeof(qkeys));
+  toml_quote(payload, qpayload, sizeof(qpayload));
+  snprintf(block, sizeof(block), "\n[[%s]]\nkeys = %s\n", kind, qkeys);
+  if (action && *action) {
+    toml_quote(action, qaction, sizeof(qaction));
+    snprintf(block + strlen(block), sizeof(block) - strlen(block), "action = %s\n", qaction);
+  }
+  if (app && *app) {
+    toml_quote(app, qapp, sizeof(qapp));
+    snprintf(block + strlen(block), sizeof(block) - strlen(block), "app = %s\n", qapp);
+  }
+  snprintf(block + strlen(block), sizeof(block) - strlen(block), "output = %s\n", qpayload);
+  blen = strlen(block);
+
+  if (vt_ensure_config(config_path) != 0) {
+    snprintf(err, errlen, "cannot create %s", config_path);
+    return -1;
+  }
+  old = vt_read_file(config_path, &old_len);
+  if (!old) {
+    snprintf(err, errlen, "cannot read %s", config_path);
+    return -1;
+  }
+  /* Validate the whole file with the new entry before writing anything. */
+  combined = (char *)malloc(old_len + blen + 1);
+  if (!combined) {
+    free(old);
+    snprintf(err, errlen, "out of memory");
+    return -1;
+  }
+  memcpy(combined, old, old_len);
+  memcpy(combined + old_len, block, blen + 1);
+  vt_dict_init(&check);
+  rc = vt_dict_load_string(&check, combined, old_len + blen, err, errlen);
+  vt_dict_free(&check);
+  if (rc == 0 && vt_write_file(config_path, combined, old_len + blen) != 0) {
+    snprintf(err, errlen, "cannot write %s", config_path);
+    rc = -1;
+  }
+  free(old);
+  free(combined);
+  return rc;
+}
+
+/* ---- commands --------------------------------------------------------- */
+
+static void usage(void) {
+  printf(
+      "VibeType %s - keyboard chording engine\n"
+      "\n"
+      "usage: vibetype <command> [options]\n"
+      "\n"
+      "  status                 show whether VibeType is running\n"
+      "  pause | resume | toggle\n"
+      "  reload                 reload the chord file now\n"
+      "  list                   list chords and how often they fired\n"
+      "  add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n"
+      "                         add a chord, e.g. vibetype add \"t+h+e\" \"the\"\n"
+      "  doctor                 check permissions and conflicts\n"
+      "  config-path            print the chord file location\n"
+      "  daemon [--config PATH] [--no-input]\n"
+      "                         run the service in the foreground\n"
+      "  quit                   stop the running service\n"
+      "  version\n",
+      vt_version_string());
+}
+
+static const char *opt_value(int argc, char **argv, const char *name) {
+  int i;
+  for (i = 0; i + 1 < argc; i++)
+    if (strcmp(argv[i], name) == 0) return argv[i + 1];
+  return NULL;
+}
+
+static int has_flag(int argc, char **argv, const char *name) {
+  int i;
+  for (i = 0; i < argc; i++)
+    if (strcmp(argv[i], name) == 0) return 1;
+  return 0;
+}
+
+static int send_simple(const char *sock, const char *cmd, int quiet_ok) {
+  char *resp = vt_ipc_request(sock, cmd, 5000);
+  int ok;
+  if (!resp) {
+    fprintf(stderr, "VibeType is not running (start it with 'vibetype daemon' or log in again)\n");
+    return 3;
+  }
+  ok = strncmp(resp, "ok", 2) == 0;
+  if (!quiet_ok || !ok) fputs(resp, ok ? stdout : stderr);
+  free(resp);
+  return ok ? 0 : 1;
+}
+
+static void print_list(const char *resp) {
+  const char *p = strchr(resp, '\n');
+  printf("%-9s %-18s %-8s %-6s %-6s %s\n", "KIND", "KEYS", "ACTION", "APP", "USED", "OUTPUT");
+  while (p && *++p) {
+    char kind[16], keys[256], action[16], payload[256], app[128];
+    unsigned long used = 0;
+    const char *end = strchr(p, '\n');
+    char line[1024];
+    size_t n = end ? (size_t)(end - p) : strlen(p);
+    if (n >= sizeof(line)) n = sizeof(line) - 1;
+    memcpy(line, p, n);
+    line[n] = '\0';
+    if (sscanf(line, "%15[^\t]\t%255[^\t]\t%15[^\t]\t%255[^\t]\t%127[^\t]\t%lu", kind,
+               keys, action, payload, app, &used) == 6) {
+      printf("%-9s %-18s %-8s %-6s %-6lu %s\n", kind, keys, action, app, used, payload);
+    }
+    p = end;
+  }
+}
+
+typedef struct {
+  int fails, warns;
+} doctor_tally;
+
+static void doctor_line(void *ud, int level, const char *msg) {
+  doctor_tally *t = (doctor_tally *)ud;
+  static const char *const tags[] = {"  ok  ", " warn ", " FAIL "};
+  if (level == VT_DOCTOR_FAIL) t->fails++;
+  if (level == VT_DOCTOR_WARN) t->warns++;
+  printf("[%s] %s\n", tags[level < 0 || level > 2 ? 2 : level], msg);
+}
+
+static int cmd_doctor(const char *config, const char *sock) {
+  doctor_tally t = {0, 0};
+  char msg[2048], err[512];
+  char *resp;
+  printf("VibeType %s, input backend %s, simd %s\n\n", vt_version_string(),
+         vt_platform_name(), vt_simd_name(vt_simd_active()));
+  if (vt_file_exists(config)) {
+    vt_dict d;
+    vt_dict_init(&d);
+    if (vt_dict_load_file(&d, config, err, sizeof(err)) == 0) {
+      snprintf(msg, sizeof(msg), "chord file %s (%zu entries)", config, d.n_entries);
+      doctor_line(&t, VT_DOCTOR_OK, msg);
+    } else {
+      snprintf(msg, sizeof(msg), "chord file %s: %s", config, err);
+      doctor_line(&t, VT_DOCTOR_FAIL, msg);
+    }
+    vt_dict_free(&d);
+  } else {
+    snprintf(msg, sizeof(msg), "no chord file yet at %s (created on first start)", config);
+    doctor_line(&t, VT_DOCTOR_WARN, msg);
+  }
+  resp = vt_ipc_request(sock, "ping", 2000);
+  doctor_line(&t, resp ? VT_DOCTOR_OK : VT_DOCTOR_WARN,
+              resp ? "service is running" : "service is not running");
+  free(resp);
+  vt_platform_doctor(doctor_line, &t);
+  printf("\n%d problem(s), %d warning(s)\n", t.fails, t.warns);
+  return t.fails ? 1 : 0;
+}
+
+int vt_cli_main(int argc, char **argv) {
+  char config[1024], sock[512], err[600];
+  const char *cmd = argc > 1 ? argv[1] : "help";
+  const char *cfg_opt = opt_value(argc, argv, "--config");
+
+  if (cfg_opt) snprintf(config, sizeof(config), "%s", cfg_opt);
+  else if (vt_default_config_path(config, sizeof(config))) {
+    fprintf(stderr, "cannot determine the configuration directory\n");
+    return 1;
+  }
+  {
+    const char *s = opt_value(argc, argv, "--socket");
+    if (s) snprintf(sock, sizeof(sock), "%s", s);
+    else vt_default_socket_path(sock, sizeof(sock));
+  }
+
+  if (!strcmp(cmd, "help") || !strcmp(cmd, "--help") || !strcmp(cmd, "-h")) {
+    usage();
+    return 0;
+  }
+  if (!strcmp(cmd, "version") || !strcmp(cmd, "--version")) {
+    printf("vibetype %s\n", vt_version_string());
+    return 0;
+  }
+  if (!strcmp(cmd, "config-path")) {
+    printf("%s\n", config);
+    return 0;
+  }
+  if (!strcmp(cmd, "daemon") || !strcmp(cmd, "run")) {
+    vt_daemon_opts o;
+    memset(&o, 0, sizeof(o));
+    o.config_path = config;
+    o.socket_path = sock;
+    o.no_input = has_flag(argc, argv, "--no-input");
+    o.device_filter = opt_value(argc, argv, "--device");
+    return vt_daemon_run(&o);
+  }
+  if (!strcmp(cmd, "status") || !strcmp(cmd, "pause") || !strcmp(cmd, "resume") ||
+      !strcmp(cmd, "toggle") || !strcmp(cmd, "reload") || !strcmp(cmd, "quit") ||
+      !strcmp(cmd, "ping")) {
+    return send_simple(sock, cmd, 0);
+  }
+  if (!strcmp(cmd, "list")) {
+    char *resp = vt_ipc_request(sock, "list", 5000);
+    if (!resp) {
+      fprintf(stderr, "VibeType is not running\n");
+      return 3;
+    }
+    print_list(resp);
+    free(resp);
+    return 0;
+  }
+  if (!strcmp(cmd, "add")) {
+    if (argc < 4) {
+      fprintf(stderr, "usage: vibetype add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n");
+      return 1;
+    }
+    if (vt_cli_add_entry(config, has_flag(argc, argv, "--sequence") ? "sequence" : "chord",
+                         argv[2], opt_value(argc, argv, "--action"), argv[3],
+                         opt_value(argc, argv, "--app"), err, sizeof(err)) != 0) {
+      fprintf(stderr, "not added: %s\n", err);
+      return 1;
+    }
+    printf("added %s -> %s\n", argv[2], argv[3]);
+    {
+      char *resp = vt_ipc_request(sock, "reload", 3000);
+      free(resp); /* the service also picks up the change by itself */
+    }
+    return 0;
+  }
+  if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
+
+  fprintf(stderr, "unknown command '%s'\n\n", cmd);
+  usage();
+  return 1;
+}

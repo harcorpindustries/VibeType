@@ -25,7 +25,9 @@ typedef enum vt_action_kind {
   VT_ACTION_MEDIA,  /* media/system control (play, next, volup, ...) */
   VT_ACTION_SHELL,  /* run a shell command */
   VT_ACTION_KEYS,   /* emit a key combo / sequence ("ctrl+shift+t") */
-  VT_ACTION_OPEN    /* open a URL, file or folder */
+  VT_ACTION_OPEN,   /* open a URL, file or folder */
+  VT_ACTION_CONTROL /* control VibeType itself: pause/resume/toggle/reload;
+                       these chords keep working while paused */
 } vt_action_kind;
 
 typedef struct vt_entry {
@@ -46,6 +48,8 @@ typedef struct vt_settings {
   uint32_t sequence_timeout_ms;/* max gap between sequence steps */
   uint32_t undo_window_ms;     /* backspace within this undoes a chord */
   int undo_enabled;
+  int auto_space;              /* add a space after single-line text */
+  int auto_capitalize;         /* capitalise when Shift is held */
 } vt_settings;
 
 typedef struct vt_dict {

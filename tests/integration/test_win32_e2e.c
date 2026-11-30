@@ -131,7 +131,7 @@ static int expect_stream(const char *label, const char *got, const char *want) {
 
 int main(void) {
   static const char *dict_src =
-      "[settings]\nwindow_ms = 50\nmin_overlap_ms = 30\n"
+      "[settings]\nwindow_ms = 150\nmin_overlap_ms = 30\n"
       "[[chord]]\nkeys = \"a+s\"\noutput = \"as!\"\n";
   const char *req = getenv("VT_E2E_REQUIRED");
   int required = req && *req;
@@ -155,6 +155,7 @@ int main(void) {
   }
   h.dict = &dict;
   h.eng = vt_engine_create(&dict);
+  memset(&cb, 0, sizeof(cb));
   cb.on_key = cb_key;
   cb.on_timer = cb_timer;
   cb.next_deadline = cb_deadline;
@@ -196,7 +197,7 @@ int main(void) {
   failures += expect_stream("rollover", got, "+a +s -a -s");
 
   src_key(VT_KEY_A, 1);
-  Sleep(150);
+  Sleep(400);
   src_key(VT_KEY_A, 0);
   Sleep(200);
   take_record(got, sizeof(got));
