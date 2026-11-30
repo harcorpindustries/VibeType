@@ -95,6 +95,9 @@ static void vt_log(const char *fmt, ...) {
 
 static uint64_t now_us(void) { return vt_platform_now_us(); }
 
+/* The VibeType window's process, as the focused-app lookups name it. */
+static int is_vibetype_window(const char *app) { return strncmp(app, "vibetype", 8) == 0; }
+
 /* ---- config ---------------------------------------------------------- */
 
 int vt_default_config_path(char *buf, size_t cap) {
@@ -152,6 +155,7 @@ static void on_output(void *ud, const vt_output *o);
 static void stats_save(svc *d);
 static void apply_pause(svc *d);
 static void update_layout(svc *d, int force);
+static void check_lease(svc *d, uint64_t now);
 
 /* Loads the config into a fresh dictionary and swaps it in. On error the
  * running configuration stays as it was. */
@@ -497,6 +501,7 @@ static void cmd_list(svc *d, char *resp, size_t cap) {
 }
 
 static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
+  check_lease(d, now_us()); /* never report a hold that has run out */
   if (strcmp(cmd, "ping") == 0) {
     snprintf(resp, cap, "ok pong\n");
   } else if (strcmp(cmd, "status") == 0) {
@@ -519,12 +524,25 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
       append(resp, cap, "chords-off %s\n", d->lease_until_us ? "practice" : "app");
   } else if (strncmp(cmd, "pause-for ", 10) == 0) {
     long secs = strtol(cmd + 10, NULL, 10);
+    char front[128];
     if (secs < 1) secs = 1;
-    if (secs > 60) secs = 60;
-    if (!d->lease_until_us) vt_log("chords off while practising");
-    d->lease_until_us = now_us() + (uint64_t)secs * 1000000u;
-    apply_pause(d);
-    snprintf(resp, cap, "ok paused\n");
+    if (secs > 30) secs = 30;
+    /* Only the window in front may hold chords off: a window left behind
+     * (or one that missed losing focus) can never switch them off in the
+     * app you are actually typing in. */
+    if (!d->no_input && vt_platform_focused_app(front, sizeof(front)) == 0 && front[0] &&
+        !is_vibetype_window(front)) {
+      if (d->lease_until_us) {
+        d->lease_until_us = 0;
+        apply_pause(d);
+      }
+      snprintf(resp, cap, "ok ignored: %.100s is in front\n", front);
+    } else {
+      if (!d->lease_until_us) vt_log("chords off while practising");
+      d->lease_until_us = now_us() + (uint64_t)secs * 1000000u;
+      apply_pause(d);
+      snprintf(resp, cap, "ok paused\n");
+    }
   } else if (strcmp(cmd, "resume-lease") == 0) {
     if (d->lease_until_us) {
       d->lease_until_us = 0;
@@ -663,6 +681,13 @@ static void stats_save(svc *d) {
 }
 
 static void check_lease(svc *d, uint64_t now) {
+  if (d->lease_until_us && d->app[0] && !is_vibetype_window(d->app)) {
+    /* you switched to another app: practice is over, whatever the window says */
+    d->lease_until_us = 0;
+    apply_pause(d);
+    vt_log("chords back on in %s", d->app);
+    return;
+  }
   if (d->lease_until_us && now >= d->lease_until_us) {
     d->lease_until_us = 0;
     apply_pause(d);
@@ -671,7 +696,6 @@ static void check_lease(svc *d, uint64_t now) {
 }
 
 static void housekeeping(svc *d, uint64_t now) {
-  check_lease(d, now);
   if (now >= d->next_focus_us) {
     char app[128];
     d->next_focus_us = now + HOUSEKEEP_FOCUS_US;
@@ -690,6 +714,7 @@ static void housekeeping(svc *d, uint64_t now) {
       }
     }
   }
+  check_lease(d, now);
   if (now >= d->next_stats_save_us) {
     d->next_stats_save_us = now + 60000000u;
     stats_save(d);

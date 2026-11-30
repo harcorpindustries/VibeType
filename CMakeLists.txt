@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(VibeType VERSION 0.4.0 LANGUAGES C)
+project(VibeType VERSION 0.4.1 LANGUAGES C)
 if(APPLE)
   enable_language(OBJC)
 endif()
@@ -75,7 +75,10 @@ elseif(APPLE)
     src/platform/macos/actions_macos.c
     src/platform/macos/doctor_macos.c
     src/platform/macos/media.m
+    src/platform/macos/focus.m
     src/platform/posix/spawn.c)
+  set_source_files_properties(src/platform/macos/focus.m PROPERTIES
+    COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic;-Wno-conversion")
   set_source_files_properties(src/platform/macos/media.m PROPERTIES
     COMPILE_OPTIONS "-Wno-pedantic;-Wno-conversion")
   target_link_libraries(vt_platform PUBLIC

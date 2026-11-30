@@ -119,7 +119,8 @@ static void usage(void) {
       "  config-path            print the chord file location\n"
       "  daemon [--config PATH] [--no-input]\n"
       "                         run the service in the foreground\n"
-      "  quit                   stop the running service\n"
+      "  start                  start the background service (after quit)\n"
+      "  quit                   stop the background service until you start it again\n"
       "  update [--check]       install the newest release (--check: only tell me)\n"
       "  uninstall              stop VibeType and remove it (keeps your chords)\n"
       "  version\n",
@@ -144,7 +145,7 @@ static int send_simple(const char *sock, const char *cmd, int quiet_ok) {
   char *resp = vt_ipc_request(sock, cmd, 5000);
   int ok;
   if (!resp) {
-    fprintf(stderr, "VibeType is not running (start it with 'vibetype daemon' or log in again)\n");
+    fprintf(stderr, "VibeType is not running. Start it with:  vibetype start\n");
     return 3;
   }
   ok = strncmp(resp, "ok", 2) == 0;
@@ -210,7 +211,7 @@ static int cmd_doctor(const char *config, const char *sock) {
    * permissions from this terminal. */
   resp = vt_ipc_request(sock, "status", 2000);
   if (!resp) {
-    doctor_line(&t, VT_DOCTOR_WARN, "service is not running (start it with: vibetype daemon)");
+    doctor_line(&t, VT_DOCTOR_WARN, "service is not running (start it with: vibetype start)");
   } else {
     const char *st = strstr(resp, "state "), *in = strstr(resp, "\ninput ");
     char state[32] = "", why[400] = "";
@@ -219,6 +220,20 @@ static int cmd_doctor(const char *config, const char *sock) {
     if (!strcmp(state, "waiting")) {
       snprintf(msg, sizeof(msg), "service is running but cannot read the keyboard: %s", why);
       doctor_line(&t, VT_DOCTOR_FAIL, msg);
+#if defined(__APPLE__)
+      {
+        char exe[1024];
+        if (vt_self_exe(exe, sizeof(exe)) != 0) snprintf(exe, sizeof(exe), "vibetype");
+        printf("\n  macOS keeps this permission per program file, so after an update the old\n"
+               "  entry can stay switched on without working. To fix it:\n"
+               "    1. System Settings > Privacy & Security > Accessibility: select vibetype\n"
+               "       and remove it with the - button.\n"
+               "    2. Click +, press Cmd+Shift+G, enter  %s  and click Open.\n"
+               "    3. Do the same under Input Monitoring.\n"
+               "  VibeType notices within a few seconds; nothing needs restarting.\n\n",
+               exe);
+      }
+#endif
     } else {
       doctor_line(&t, VT_DOCTOR_OK, "service is running and reading the keyboard");
     }
@@ -383,6 +398,84 @@ static int cmd_uninstall(void) {
 #endif
 }
 
+static int service_answers(const char *sock) {
+  char *r = vt_ipc_request(sock, "ping", 500);
+  int ok = r != NULL;
+  free(r);
+  return ok;
+}
+
+/* Starts the background service the way it was installed: the logon task
+ * (Windows), the LaunchAgent (macOS), the systemd user unit (Linux) or
+ * Homebrew's service; failing that, a detached `vibetype daemon`. */
+static int cmd_start(const char *sock) {
+  char exe[1024], line[1600];
+  int i, kind;
+  if (service_answers(sock)) {
+    printf("VibeType is already running.\n");
+    return 0;
+  }
+  if (vt_self_exe(exe, sizeof(exe)) != 0) {
+    fprintf(stderr, "cannot locate the vibetype executable\n");
+    return 1;
+  }
+  kind = vt_install_kind(exe);
+  fflush(stdout);
+#if defined(_WIN32)
+  (void)kind;
+  if (system("schtasks /Run /TN VibeType >NUL 2>&1") != 0) {
+    vt_path_dirname(exe);
+    snprintf(line, sizeof(line), "start \"\" \"%s\\vibetype-service.exe\"", exe);
+    vt_platform_shell(line);
+  }
+#elif defined(__APPLE__)
+  if (kind == 1) {
+    if (system("brew services start vibetype >/dev/null 2>&1") != 0) kind = 0;
+  }
+  if (kind != 1) {
+    const char *home = getenv("HOME");
+    char plist[700];
+    snprintf(plist, sizeof(plist), "%s/Library/LaunchAgents/com.harcorpindustries.vibetype.plist",
+             home ? home : "");
+    if (vt_file_exists(plist)) {
+      snprintf(line, sizeof(line),
+               "launchctl kickstart gui/$(id -u)/com.harcorpindustries.vibetype >/dev/null 2>&1 || "
+               "launchctl bootstrap gui/$(id -u) '%s' >/dev/null 2>&1",
+               plist);
+      if (system(line) != 0) kind = -1;
+    } else {
+      kind = -1;
+    }
+    if (kind == -1) {
+      snprintf(line, sizeof(line), "'%s' daemon >/dev/null 2>&1", exe);
+      vt_platform_shell(line);
+    }
+  }
+#else
+  if (kind == 1) {
+    if (system("brew services start vibetype >/dev/null 2>&1") != 0) kind = 0;
+  }
+  if (kind != 1 && system("systemctl --user start vibetype.service >/dev/null 2>&1") != 0) {
+    snprintf(line, sizeof(line), "'%s' daemon >/dev/null 2>&1", exe);
+    vt_platform_shell(line);
+  }
+#endif
+  for (i = 0; i < 50; i++) {
+    if (service_answers(sock)) {
+      char *r = vt_ipc_request(sock, "status", 1000);
+      if (r && strstr(r, "state waiting"))
+        printf("VibeType started, but it cannot read the keyboard yet. Run  vibetype doctor\n");
+      else
+        printf("VibeType is running.\n");
+      free(r);
+      return 0;
+    }
+    vt_sleep_ms(100);
+  }
+  fprintf(stderr, "VibeType did not start. Run  vibetype doctor  to see why.\n");
+  return 1;
+}
+
 /* Starts vibetype-ui from the same folder as this executable. */
 static int cmd_ui(void) {
   char exe[1024], ui[1100], line[1200];
@@ -449,14 +542,19 @@ int vt_cli_main(int argc, char **argv) {
            "'Turn chords off in these apps' in Settings, or to disabled_apps in your chord file.\n");
     return 0;
   }
-  if (!strcmp(cmd, "status") || !strcmp(cmd, "reload") || !strcmp(cmd, "quit") ||
-      !strcmp(cmd, "ping")) {
+  if (!strcmp(cmd, "quit")) {
+    int rc = send_simple(sock, cmd, 1);
+    if (rc == 0) printf("VibeType stopped. Start it again with:  vibetype start\n");
+    return rc;
+  }
+  if (!strcmp(cmd, "start")) return cmd_start(sock);
+  if (!strcmp(cmd, "status") || !strcmp(cmd, "reload") || !strcmp(cmd, "ping")) {
     return send_simple(sock, cmd, 0);
   }
   if (!strcmp(cmd, "list")) {
     char *resp = vt_ipc_request(sock, "list", 5000);
     if (!resp) {
-      fprintf(stderr, "VibeType is not running\n");
+      fprintf(stderr, "VibeType is not running. Start it with:  vibetype start\n");
       return 3;
     }
     print_list(resp);

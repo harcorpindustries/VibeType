@@ -241,6 +241,13 @@ int main(int argc, char **argv) {
     } else {
       glfwPollEvents();
     }
+    {
+      /* Ask every frame rather than rely on focus events alone: if one is
+       * missed, practice would keep chords off in the app you switched to. */
+      int f = glfwGetWindowAttrib(win, GLFW_FOCUSED) && glfwGetWindowAttrib(win, GLFW_VISIBLE) &&
+              !glfwGetWindowAttrib(win, GLFW_ICONIFIED);
+      if (f != g_app.focused) vt_app_focus(&g_app, f);
+    }
     glfwGetFramebufferSize(win, &fbw, &fbh);
     glfwGetWindowSize(win, &ww, &wh);
     if (fbw <= 0 || fbh <= 0 || ww <= 0 || wh <= 0) continue;
