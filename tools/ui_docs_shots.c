@@ -187,7 +187,9 @@ int main(int argc, char **argv) {
     }
     for (k = 0; k < 5; k++) {
       int j;
-      for (j = 0; j < 400 - k * 70; j++) vt_stats_add_chord(&a->stats, top[k], outs[k], 0, 0, now);
+      /* counted on an older day, so today's bar keeps its demo value */
+      for (j = 0; j < 400 - k * 70; j++)
+        vt_stats_add_chord(&a->stats, top[k], outs[k], 0, 0, now - 60 * 86400);
     }
     {
       static const char *const text = "the quick brown fox jumps over the lazy dog and then "
