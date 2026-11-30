@@ -9,9 +9,10 @@
 #include "vibetype/conflict.h"
 #include "vibetype/dict.h"
 #include "vibetype/engine.h"
+#include "vibetype/stats.h"
 
-enum { VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED, VT_SCREEN_SETTINGS,
-       VT_SCREEN_COUNT };
+enum { VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED, VT_SCREEN_STATS,
+       VT_SCREEN_SETTINGS, VT_SCREEN_COUNT };
 
 #define VT_MAX_PRACTICE 512
 
@@ -71,6 +72,14 @@ typedef struct vt_app {
   int n_chord_len;
   double speed_start, speed_end;
   int speed_chords;
+
+  /* statistics */
+  vt_stats stats;
+  vt_speed_result speeds[30];
+  size_t n_speeds;
+  int speed_saved;
+  char stats_path[1100], speed_path[1100];
+  double next_stats_load;
 
   /* settings */
   float set_window, set_overlap;

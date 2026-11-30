@@ -171,7 +171,47 @@ int main(int argc, char **argv) {
   }
   shot(a, out, "speed-test", -100.0f, -100.0f);
 
-  /* 5. settings */
+  /* 5. statistics */
+  {
+    static const char *const top[] = {"t+h+;", "y+u", "a+n+;", "w+h+;", "f+o+;"};
+    static const char *const outs[] = {"the", "you", "and", "which", "for"};
+    time_t now = time(NULL);
+    int d, k;
+    a->dict.settings.stats_enabled = 1;
+    for (d = 13; d >= 0; d--) {
+      vt_stats_day *day = vt_stats_day_for(&a->stats, now - (time_t)d * 86400);
+      day->chords = (uint64_t)(120 + (13 - d) * 22 + (d % 3) * 35);
+      day->chars = day->chords * 5u;
+      day->saved = day->chords * 3u;
+      day->keys = 9000u + (uint64_t)d * 150u;
+    }
+    for (k = 0; k < 5; k++) {
+      int j;
+      for (j = 0; j < 400 - k * 70; j++) vt_stats_chord(&a->stats, top[k], outs[k], 0, 0, now);
+    }
+    {
+      static const char *const text = "the quick brown fox jumps over the lazy dog and then "
+                                      "some more ordinary english words to type";
+      const char *p;
+      for (p = text; *p; p++) {
+        uint8_t key = 0;
+        int shift = 0;
+        if (vt_ascii_to_key(*p, &key, &shift) == 0) a->stats.key_counts[key] += 37u;
+      }
+    }
+    for (k = 0; k < 12; k++) {
+      a->speeds[k].when = now - (time_t)(12 - k) * 3600;
+      a->speeds[k].wpm = 48.0 + (double)k * 2.6 + (k % 3) * 3.0;
+      a->speeds[k].accuracy = 96.0;
+      a->speeds[k].chords = k > 3 ? 4 + k : 0;
+    }
+    a->n_speeds = 12;
+    a->next_stats_load = 1e12;
+    a->screen = VT_SCREEN_STATS;
+    shot(a, out, "stats", -100.0f, -100.0f);
+  }
+
+  /* 6. settings */
   a->screen = VT_SCREEN_SETTINGS;
   shot(a, out, "settings", -100.0f, -100.0f);
 

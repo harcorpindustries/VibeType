@@ -22,6 +22,7 @@ static const char k_default[] =
 "auto_capitalize = true  # hold Shift while chording to capitalise\n"
 "# Built-in chord packs (see: vibetype packs). Your own chords always win.\n"
 "# packs = [\"english-core\", \"python\"]\n"
+"stats = false           # keep usage counts for the Stats page (never text)\n"
 "\n"
 "# Pause / resume VibeType. Control chords work even while paused.\n"
 "[[chord]]\n"

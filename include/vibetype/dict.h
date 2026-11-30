@@ -52,6 +52,7 @@ typedef struct vt_settings {
   int undo_enabled;
   int auto_space;              /* add a space after single-line text */
   int auto_capitalize;         /* capitalise when Shift is held */
+  int stats_enabled;           /* keep usage counts (off by default) */
   char packs[8][32];           /* enabled built-in chord packs */
   int n_packs;
 } vt_settings;
