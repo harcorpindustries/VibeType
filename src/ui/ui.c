@@ -16,19 +16,20 @@ uint32_t ui_id(const char *s, int n) {
 }
 
 void ui_theme_dark(vt_theme *t) {
-  t->bg = VT_RGBA(17, 19, 24, 255);
-  t->panel = VT_RGBA(27, 30, 38, 255);
-  t->panel2 = VT_RGBA(36, 40, 51, 255);
-  t->border = VT_RGBA(52, 57, 71, 255);
-  t->text = VT_RGBA(230, 233, 240, 255);
-  t->text_dim = VT_RGBA(140, 147, 163, 255);
+  /* Near-black surfaces; text and borders tuned to keep good contrast. */
+  t->bg = VT_RGBA(7, 8, 11, 255);
+  t->panel = VT_RGBA(14, 16, 21, 255);
+  t->panel2 = VT_RGBA(22, 25, 32, 255);
+  t->border = VT_RGBA(38, 42, 53, 255);
+  t->text = VT_RGBA(232, 235, 242, 255);
+  t->text_dim = VT_RGBA(142, 149, 166, 255);
   t->accent = VT_RGBA(124, 108, 255, 255);
   t->accent_text = VT_RGBA(255, 255, 255, 255);
   t->good = VT_RGBA(74, 222, 128, 255);
   t->bad = VT_RGBA(248, 113, 113, 255);
   t->warn = VT_RGBA(251, 191, 36, 255);
-  t->key = VT_RGBA(44, 48, 61, 255);
-  t->key_text = VT_RGBA(200, 205, 218, 255);
+  t->key = VT_RGBA(27, 30, 39, 255);
+  t->key_text = VT_RGBA(196, 202, 216, 255);
   t->key_target = VT_RGBA(124, 108, 255, 255);
   t->key_down = VT_RGBA(56, 189, 248, 255);
 }
