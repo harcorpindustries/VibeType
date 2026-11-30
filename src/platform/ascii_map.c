@@ -2,7 +2,7 @@
 #include "vibetype/platform.h"
 
 int vt_ascii_to_key(char c, uint8_t *key, int *shift) {
-  static const char unshifted[] = "`1234567890-=[]\;',./";
+  static const char unshifted[] = "`1234567890-=[]\\;',./";
   static const char shifted[] = "~!@#$%^&*()_+{}|:\"<>?";
   static const uint8_t keys[] = {
       VT_KEY_GRAVE, VT_KEY_1,         VT_KEY_2,         VT_KEY_3,
