@@ -11,6 +11,7 @@ vt_add_test(test_toml test_toml.c)
 vt_add_test(test_dict test_dict.c)
 vt_add_test(test_engine test_engine.c)
 vt_add_test(test_expand test_expand.c)
+vt_add_test(test_conflict test_conflict.c)
 vt_add_test(test_simd test_simd.c)
 
 add_executable(test_ascii test_ascii.c)
@@ -64,12 +65,17 @@ if(VT_BUILD_UI)
   target_link_libraries(test_ui_render PRIVATE vt_ui_core)
   vt_set_warnings(test_ui_render)
   add_test(NAME test_ui_render COMMAND test_ui_render)
+  add_executable(test_conflict_gpu test_conflict_gpu.c)
+  target_link_libraries(test_conflict_gpu PRIVATE vt_ui_core)
+  vt_set_warnings(test_conflict_gpu)
+  add_test(NAME test_conflict_gpu COMMAND test_conflict_gpu)
+  set_tests_properties(test_conflict_gpu PROPERTIES SKIP_RETURN_CODE 77 LABELS ui)
   set_tests_properties(test_ui_render PROPERTIES SKIP_RETURN_CODE 77 LABELS ui TIMEOUT 120
     ENVIRONMENT "VT_UI_SHOTS=${CMAKE_BINARY_DIR}/ui-shots")
   if(VT_SANITIZE)
     # The GPU driver (e.g. Mesa's software Vulkan, loaded with dlopen) keeps
     # allocations for the process lifetime. Memory errors are still checked.
-    set_property(TEST test_ui_render APPEND PROPERTY ENVIRONMENT
+    set_property(TEST test_ui_render test_conflict_gpu APPEND PROPERTY ENVIRONMENT
       "ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
   endif()
 endif()

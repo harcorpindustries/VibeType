@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "ui.h"
+#include "vibetype/conflict.h"
 #include "vibetype/dict.h"
 #include "vibetype/engine.h"
 
@@ -74,6 +75,14 @@ typedef struct vt_app {
   int set_auto_space, set_auto_cap, set_undo;
   int settings_dirty;
 
+  /* accidental-trigger risk per dict entry */
+  vt_corpus corpus;
+  vt_conflict *conflicts;
+  int (*conflict_fn)(void *ctx, const vt_corpus *c, const uint64_t *masks, uint32_t n,
+                     vt_conflict *out);
+  void *conflict_ctx;
+  char conflict_engine[96];
+
   unsigned rng;
   double now;
   int focused;
@@ -93,5 +102,10 @@ int vt_app_captures_keys(const vt_app *a);
 void vt_app_focus(vt_app *a, int focused);
 /* Next time the app needs a frame without input (0 = only on input). */
 double vt_app_next_wakeup(const vt_app *a);
+/* Compute conflict risk with fn (e.g. the GPU); NULL = CPU reference. */
+void vt_app_set_conflict_engine(vt_app *a,
+                                int (*fn)(void *ctx, const vt_corpus *c, const uint64_t *masks,
+                                          uint32_t n, vt_conflict *out),
+                                void *ctx, const char *name);
 
 #endif
