@@ -142,6 +142,7 @@ int vt_ensure_config(const char *path) {
 }
 
 static void on_output(void *ud, const vt_output *o);
+static void stats_save(svc *d);
 
 /* Loads the config into a fresh dictionary and swaps it in. On error the
  * running configuration stays as it was. */
