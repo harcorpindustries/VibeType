@@ -146,7 +146,7 @@ int main(void) {
   /* A lone chord key is delayed, then replayed unchanged. */
   EXPECT("0:+a 20:-a", "+a -a");
   EXPECT("0:+a 200:-a", "+a -a");
-  EXPECT("0:+a 10:+x 20:-a 30:-x", "+a +x -a -x");
+  EXPECT("0:+a 10:+y 20:-a 30:-y", "+a +y -a -y");
 
   /* t+h is a prefix of t+h+e: wait for the window, then fire t+h. */
   EXPECT("0:+t 10:+h 70:-t 75:-h", "[the]");

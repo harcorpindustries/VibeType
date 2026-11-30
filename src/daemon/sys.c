@@ -201,7 +201,9 @@ int64_t vt_file_mtime(const char *path) {
 #if defined(_WIN32)
   WIN32_FILE_ATTRIBUTE_DATA a;
   WCHAR *wp = wide(path);
-  BOOL ok = wp ? GetFileAttributesExW(wp, GetFileExInfoStandard, &a) : FALSE;
+  BOOL ok;
+  memset(&a, 0, sizeof(a));
+  ok = wp ? GetFileAttributesExW(wp, GetFileExInfoStandard, &a) : FALSE;
   free(wp);
   if (!ok) return -1;
   return (int64_t)(((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) |

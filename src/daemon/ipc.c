@@ -82,13 +82,15 @@ static void serve(void *arg) {
       req[got] = '\0';
       {
         char *nl = strchr(req, '\n');
-        if (nl) *nl = '\0';
-        if (nl && nl > req && nl[-1] == '\r') nl[-1] = '\0';
+        if (nl) {
+          *nl = '\0';
+          if (nl > req && nl[-1] == '\r') nl[-1] = '\0';
+          s->resp[0] = '\0';
+          s->handler(s->ud, req, s->resp, VT_IPC_MAX_RESPONSE);
+          WriteFile(pipe, s->resp, (DWORD)strlen(s->resp), &n, NULL);
+          FlushFileBuffers(pipe);
+        }
       }
-      s->resp[0] = '\0';
-      s->handler(s->ud, req, s->resp, VT_IPC_MAX_RESPONSE);
-      WriteFile(pipe, s->resp, (DWORD)strlen(s->resp), &n, NULL);
-      FlushFileBuffers(pipe);
     }
     DisconnectNamedPipe(pipe);
     CloseHandle(pipe);
@@ -205,10 +207,27 @@ char *vt_ipc_request(const char *path, const char *cmd, int timeout_ms) {
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+/* A peer that hangs up must not kill us with SIGPIPE. */
+static void no_sigpipe(int fd) {
+#if defined(SO_NOSIGPIPE)
+  int one = 1;
+  setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#else
+  (void)fd;
+#endif
+}
+
+#if defined(MSG_NOSIGNAL)
+#define VT_SEND_FLAGS MSG_NOSIGNAL
+#else
+#define VT_SEND_FLAGS 0
+#endif
 
 static int connect_unix(const char *path) {
   struct sockaddr_un a;
@@ -216,6 +235,7 @@ static int connect_unix(const char *path) {
   if (strlen(path) >= sizeof(a.sun_path)) return -1;
   fd = socket(AF_UNIX, SOCK_STREAM, 0);
   if (fd < 0) return -1;
+  no_sigpipe(fd);
   memset(&a, 0, sizeof(a));
   a.sun_family = AF_UNIX;
   memcpy(a.sun_path, path, strlen(path) + 1);
@@ -252,7 +272,8 @@ static void handle_client(vt_ipc_server *s, int fd) {
   req[got] = '\0';
   {
     char *nl = strchr(req, '\n');
-    if (nl) *nl = '\0';
+    if (!nl) return; /* hung up or incomplete: nothing to answer */
+    *nl = '\0';
   }
   s->resp[0] = '\0';
   s->handler(s->ud, req, s->resp, VT_IPC_MAX_RESPONSE);
@@ -260,7 +281,7 @@ static void handle_client(vt_ipc_server *s, int fd) {
   while (off < len) {
     ssize_t w;
     if (!wait_fd(fd, POLLOUT, 2000)) break;
-    w = write(fd, s->resp + off, len - off);
+    w = send(fd, s->resp + off, len - off, VT_SEND_FLAGS);
     if (w <= 0) break;
     off += (size_t)w;
   }
@@ -282,6 +303,7 @@ static void serve(void *arg) {
     if (p[0].revents & POLLIN) {
       int c = accept(s->listen_fd, NULL, NULL);
       if (c >= 0) {
+        no_sigpipe(c);
         handle_client(s, c);
         close(c);
       }
@@ -373,7 +395,7 @@ char *vt_ipc_request(const char *path, const char *cmd, int timeout_ms) {
   while (off < cl + 1) {
     const char *src = off < cl ? cmd + off : "\n";
     size_t n = off < cl ? cl - off : 1;
-    ssize_t w = write(fd, src, n);
+    ssize_t w = send(fd, src, n, VT_SEND_FLAGS);
     if (w <= 0) {
       close(fd);
       return NULL;

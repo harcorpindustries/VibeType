@@ -179,7 +179,7 @@ static void doctor_line(void *ud, int level, const char *msg) {
 
 static int cmd_doctor(const char *config, const char *sock) {
   doctor_tally t = {0, 0};
-  char msg[1200], err[512];
+  char msg[2048], err[512];
   char *resp;
   printf("VibeType %s, input backend %s, simd %s\n\n", vt_version_string(),
          vt_platform_name(), vt_simd_name(vt_simd_active()));

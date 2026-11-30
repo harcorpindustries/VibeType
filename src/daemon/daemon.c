@@ -6,6 +6,7 @@
 #endif
 #include "daemon.h"
 
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,7 +45,7 @@ typedef struct svc {
   unsigned long fired;
   size_t last_typed, last_cursor_back;
   int last_was_text;
-  char last_error[512];
+  char last_error[640];
 
   /* One pending control request, handed from the IPC thread. */
   vt_mutex *mu;
@@ -114,7 +115,7 @@ static int load_config(svc *d, char *err, size_t errlen) {
   d->config_mtime = vt_file_mtime(d->config_path);
   text = vt_read_file(d->config_path, &len);
   if (!text) {
-    snprintf(err, errlen, "cannot read %s", d->config_path);
+    snprintf(err, errlen, "cannot read %.400s", d->config_path);
     return -1;
   }
   vt_dict_init(&nd);
@@ -158,9 +159,9 @@ static int load_config(svc *d, char *err, size_t errlen) {
 static int reload(svc *d, char *msg, size_t cap) {
   char err[512];
   if (load_config(d, err, sizeof(err))) {
-    snprintf(d->last_error, sizeof(d->last_error), "%s", err);
+    snprintf(d->last_error, sizeof(d->last_error), "%.600s", err);
     vt_log("config error, keeping previous chords: %s", err);
-    snprintf(msg, cap, "error: %s", err);
+    snprintf(msg, cap, "error: %.500s", err);
     return -1;
   }
   d->last_error[0] = '\0';
@@ -520,6 +521,9 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
   int rc = 0;
 
   if (!d) return 1;
+#if defined(SIGPIPE)
+  signal(SIGPIPE, SIG_IGN);
+#endif
   d->no_input = opts->no_input;
   vt_dict_init(&d->dict);
   if (opts->config_path) snprintf(d->config_path, sizeof(d->config_path), "%s", opts->config_path);
@@ -543,7 +547,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
   if (load_config(d, err, sizeof(err))) {
     /* Start anyway with an empty dictionary so the user can fix it. */
     vt_log("config error: %s", err);
-    snprintf(d->last_error, sizeof(d->last_error), "%s", err);
+    snprintf(d->last_error, sizeof(d->last_error), "%.600s", err);
     if (!d->eng) d->eng = vt_engine_create(&d->dict);
     if (!d->counters) d->counters = (unsigned long *)calloc(1, sizeof(unsigned long));
     if (!d->eng || !d->counters) {
