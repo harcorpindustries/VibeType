@@ -151,7 +151,8 @@ int main(void) {
   static const char *dict_src =
       "[settings]\nwindow_ms = 50\nmin_overlap_ms = 30\n"
       "[[chord]]\nkeys = \"a+s\"\noutput = \"as!\"\n";
-  int required = getenv("VT_E2E_REQUIRED") != NULL;
+  const char *req = getenv("VT_E2E_REQUIRED");
+  int required = req && *req;
   vt_dict dict;
   host h;
   vt_platform_callbacks cb;
