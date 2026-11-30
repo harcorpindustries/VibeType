@@ -57,7 +57,8 @@ stop_service() {
       systemctl --user disable --now vibetype.service >/dev/null 2>&1 || true
     fi
   else
-    launchctl bootout "gui/$(id -u)" "$LAUNCH_AGENT" >/dev/null 2>&1 || true
+    launchctl bootout "gui/$(id -u)" "$LAUNCH_AGENT" >/dev/null 2>&1 ||
+      launchctl bootout "user/$(id -u)" "$LAUNCH_AGENT" >/dev/null 2>&1 || true
   fi
   if [ -x "$BIN_DIR/vibetype" ]; then "$BIN_DIR/vibetype" quit >/dev/null 2>&1 || true; fi
 }
@@ -181,9 +182,14 @@ if [ -z "${VIBETYPE_NO_SERVICE:-}" ]; then
     mkdir -p "$(dirname "$LAUNCH_AGENT")" "$HOME/Library/Logs"
     sed -e "s|@BIN@|$BIN_DIR/vibetype|g" -e "s|@HOME@|$HOME|g" \
       "$SHARE_DIR/com.harcorpindustries.vibetype.plist" > "$LAUNCH_AGENT"
-    launchctl bootstrap "gui/$(id -u)" "$LAUNCH_AGENT" 2>/dev/null ||
-      launchctl load -w "$LAUNCH_AGENT" 2>/dev/null || true
-    launchctl kickstart -k "gui/$(id -u)/com.harcorpindustries.vibetype" 2>/dev/null || true
+    domain="gui/$(id -u)"
+    if ! launchctl bootstrap "$domain" "$LAUNCH_AGENT"; then
+      # No GUI session (e.g. over SSH): fall back to the user domain.
+      domain="user/$(id -u)"
+      launchctl bootstrap "$domain" "$LAUNCH_AGENT" || launchctl load -w "$LAUNCH_AGENT" ||
+        warn "could not register the LaunchAgent; it will load at next login"
+    fi
+    launchctl kickstart -k "$domain/com.harcorpindustries.vibetype" 2>/dev/null || true
     say "VibeType is running and will start automatically when you log in."
     say "macOS will ask for Accessibility and Input Monitoring access for 'vibetype':"
     say "  System Settings > Privacy & Security > Accessibility / Input Monitoring"

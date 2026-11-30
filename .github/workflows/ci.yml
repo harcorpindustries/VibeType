@@ -131,7 +131,10 @@ jobs:
           vibetype status
           vibetype doctor || true
           if [ "$RUNNER_OS" = Linux ]; then systemctl --user is-enabled vibetype.service; fi
-          if [ "$RUNNER_OS" = macOS ]; then launchctl print "gui/$(id -u)/com.harcorpindustries.vibetype" | head -20; fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            launchctl print "gui/$(id -u)/com.harcorpindustries.vibetype" 2>/dev/null | head -20 ||
+              launchctl print "user/$(id -u)/com.harcorpindustries.vibetype" | head -20
+          fi
           # The runner may not grant input access to the installed binary;
           # then the service keeps running and reports "waiting".
           vibetype status | grep -Eq "state (running|waiting)"
@@ -149,7 +152,8 @@ jobs:
             systemctl --user status vibetype.service --no-pager || true
             journalctl --user -u vibetype.service --no-pager -n 80 || true
           else
-            launchctl print "gui/$(id -u)/com.harcorpindustries.vibetype" || true
+            launchctl print "gui/$(id -u)/com.harcorpindustries.vibetype" ||
+              launchctl print "user/$(id -u)/com.harcorpindustries.vibetype" || true
             tail -n 80 "$HOME/Library/Logs/vibetype.log" || true
           fi
       - name: Uninstall (Linux / macOS)
