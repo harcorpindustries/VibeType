@@ -1,0 +1,44 @@
+/* Small portability layer for the daemon and CLI. Paths are UTF-8. */
+#ifndef VT_SYS_H
+#define VT_SYS_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+typedef struct vt_mutex vt_mutex;
+vt_mutex *vt_mutex_new(void);
+void vt_mutex_free(vt_mutex *m);
+void vt_mutex_lock(vt_mutex *m);
+void vt_mutex_unlock(vt_mutex *m);
+
+typedef struct vt_thread vt_thread;
+typedef void (*vt_thread_fn)(void *arg);
+vt_thread *vt_thread_start(vt_thread_fn fn, void *arg);
+void vt_thread_join(vt_thread *t);
+/* Fire-and-forget. Returns 0 if the thread started. */
+int vt_thread_detached(vt_thread_fn fn, void *arg);
+
+void vt_sleep_ms(unsigned ms);
+uint64_t vt_mono_ms(void);
+
+FILE *vt_fopen(const char *path, const char *mode);
+/* Modification time (any monotonic-enough integer), or -1 if missing. */
+int64_t vt_file_mtime(const char *path);
+int vt_file_exists(const char *path);
+int vt_mkdirs(const char *dir);
+/* Whole file, NUL-terminated, malloc'd; NULL on error. */
+char *vt_read_file(const char *path, size_t *len);
+/* Atomically replace (write temp + rename). */
+int vt_write_file(const char *path, const char *data, size_t len);
+int vt_append_file(const char *path, const char *data, size_t len);
+
+/* Per-user configuration directory for VibeType (created on demand by
+ * the caller). */
+int vt_config_dir(char *buf, size_t cap);
+/* Default control socket / pipe path for this user. */
+int vt_default_socket_path(char *buf, size_t cap);
+/* Directory part of a path (in place). */
+void vt_path_dirname(char *path);
+
+#endif

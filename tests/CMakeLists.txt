@@ -18,6 +18,12 @@ target_link_libraries(test_ascii PRIVATE vt_platform)
 vt_set_warnings(test_ascii)
 add_test(NAME test_ascii COMMAND test_ascii)
 
+add_executable(test_service test_service.c)
+target_link_libraries(test_service PRIVATE vt_service)
+vt_set_warnings(test_service)
+add_test(NAME test_service COMMAND test_service)
+set_tests_properties(test_service PROPERTIES TIMEOUT 60)
+
 add_executable(test_actions test_actions.c)
 target_link_libraries(test_actions PRIVATE vt_platform)
 vt_set_warnings(test_actions)

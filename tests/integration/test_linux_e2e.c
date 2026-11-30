@@ -175,6 +175,7 @@ int main(void) {
   }
   h.dict = &dict;
   h.eng = vt_engine_create(&dict);
+  memset(&cb, 0, sizeof(cb));
   cb.on_key = cb_key;
   cb.on_timer = cb_timer;
   cb.next_deadline = cb_deadline;

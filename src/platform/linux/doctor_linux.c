@@ -1,0 +1,100 @@
+#define _GNU_SOURCE
+
+#include <dirent.h>
+#include <grp.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "vibetype/platform.h"
+
+static int in_group(const char *name) {
+  struct group *g = getgrnam(name);
+  gid_t groups[256];
+  int n, i;
+  if (!g) return 0;
+  n = getgroups(256, groups);
+  for (i = 0; i < n; i++)
+    if (groups[i] == g->gr_gid) return 1;
+  return getegid() == g->gr_gid;
+}
+
+static int any_event_readable(int *total) {
+  DIR *d = opendir("/dev/input");
+  struct dirent *de;
+  int ok = 0;
+  *total = 0;
+  if (!d) return 0;
+  while ((de = readdir(d)) != NULL) {
+    char path[300];
+    if (strncmp(de->d_name, "event", 5) != 0) continue;
+    (*total)++;
+    snprintf(path, sizeof(path), "/dev/input/%s", de->d_name);
+    if (access(path, R_OK) == 0) ok = 1;
+  }
+  closedir(d);
+  return ok;
+}
+
+void vt_platform_doctor(vt_doctor_report report, void *ud) {
+  static const char *const conflicts[] = {"kanata", "keyd", "kmonad", "xremap",
+                                          "interception", "udevmon", NULL};
+  char msg[512];
+  const char *session = getenv("XDG_SESSION_TYPE");
+  int total = 0, i;
+  DIR *proc;
+
+  snprintf(msg, sizeof(msg), "session type: %s", session && *session ? session : "unknown");
+  report(ud, VT_DOCTOR_OK, msg);
+
+  if (access("/dev/uinput", W_OK) == 0) {
+    report(ud, VT_DOCTOR_OK, "/dev/uinput is writable");
+  } else {
+    report(ud, VT_DOCTOR_FAIL,
+           "/dev/uinput is not writable. Install the udev rule:\n"
+           "      echo 'KERNEL==\"uinput\", GROUP=\"input\", MODE=\"0660\", "
+           "OPTIONS+=\"static_node=uinput\"' | sudo tee /etc/udev/rules.d/70-vibetype.rules\n"
+           "      sudo udevadm control --reload && sudo udevadm trigger");
+  }
+  if (any_event_readable(&total)) {
+    report(ud, VT_DOCTOR_OK, "keyboards under /dev/input are readable");
+  } else {
+    snprintf(msg, sizeof(msg),
+             "cannot read /dev/input/event* (%d devices). Run: sudo usermod -aG input %s"
+             " (then log out and back in)",
+             total, getenv("USER") ? getenv("USER") : "$USER");
+    report(ud, VT_DOCTOR_FAIL, msg);
+  }
+  report(ud, in_group("input") ? VT_DOCTOR_OK : VT_DOCTOR_WARN,
+         in_group("input") ? "user is in the 'input' group"
+                           : "user is not in the 'input' group");
+  if (!getenv("DISPLAY"))
+    report(ud, VT_DOCTOR_WARN,
+           "DISPLAY is not set: per-app chords cannot see the focused window");
+
+  proc = opendir("/proc");
+  if (proc) {
+    struct dirent *de;
+    while ((de = readdir(proc)) != NULL) {
+      char path[300], comm[64];
+      FILE *f;
+      if (de->d_name[0] < '0' || de->d_name[0] > '9') continue;
+      snprintf(path, sizeof(path), "/proc/%s/comm", de->d_name);
+      f = fopen(path, "r");
+      if (!f) continue;
+      if (fgets(comm, sizeof(comm), f)) {
+        comm[strcspn(comm, "\n")] = '\0';
+        for (i = 0; conflicts[i]; i++) {
+          if (strcmp(comm, conflicts[i]) == 0) {
+            snprintf(msg, sizeof(msg),
+                     "%s is running and may also grab the keyboard", comm);
+            report(ud, VT_DOCTOR_WARN, msg);
+          }
+        }
+      }
+      fclose(f);
+    }
+    closedir(proc);
+  }
+}

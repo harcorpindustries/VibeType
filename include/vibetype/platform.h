@@ -29,6 +29,8 @@ typedef struct vt_platform_callbacks {
   void (*on_timer)(void *ud, uint64_t now_us);
   /* Next timer deadline in vt_platform_now_us() time, or 0 for none. */
   uint64_t (*next_deadline)(void *ud);
+  /* Called on the input thread after vt_platform_wake() (may be NULL). */
+  void (*on_wake)(void *ud);
   void *ud;
 } vt_platform_callbacks;
 
@@ -49,6 +51,8 @@ void vt_platform_destroy(vt_platform *p);
 int vt_platform_run(vt_platform *p);
 /* Thread-safe: makes vt_platform_run() return soon. */
 void vt_platform_stop(vt_platform *p);
+/* Thread-safe: makes the input thread call on_wake() soon. */
+void vt_platform_wake(vt_platform *p);
 
 int vt_platform_send_key(vt_platform *p, uint8_t key, int down);
 /* Types UTF-8 text. Returns 0, or -1 if some characters could not be typed. */
@@ -74,6 +78,12 @@ int vt_platform_shell(const char *command);
 int vt_platform_focused_app(char *buf, size_t cap);
 /* Clipboard text (UTF-8, free() it), or NULL. */
 char *vt_platform_clipboard_get(void);
+
+/* ---- Diagnostics ------------------------------------------------------ */
+enum { VT_DOCTOR_OK = 0, VT_DOCTOR_WARN = 1, VT_DOCTOR_FAIL = 2 };
+typedef void (*vt_doctor_report)(void *ud, int level, const char *msg);
+/* Checks permissions and known conflicts for this OS. */
+void vt_platform_doctor(vt_doctor_report report, void *ud);
 
 /* US-QWERTY: key and shift state that produce an ASCII character.
  * Returns 0, or -1 if the character is not typeable. */

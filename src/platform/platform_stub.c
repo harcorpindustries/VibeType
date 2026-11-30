@@ -17,6 +17,7 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
 void vt_platform_destroy(vt_platform *p) { (void)p; }
 int vt_platform_run(vt_platform *p) { (void)p; return -1; }
 void vt_platform_stop(vt_platform *p) { (void)p; }
+void vt_platform_wake(vt_platform *p) { (void)p; }
 
 int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
   (void)p; (void)key; (void)down;
@@ -41,3 +42,7 @@ int vt_platform_open(const char *target) { (void)target; return -1; }
 int vt_platform_shell(const char *command) { (void)command; return -1; }
 int vt_platform_focused_app(char *buf, size_t cap) { (void)buf; (void)cap; return -1; }
 char *vt_platform_clipboard_get(void) { return NULL; }
+
+void vt_platform_doctor(vt_doctor_report report, void *ud) {
+  report(ud, VT_DOCTOR_FAIL, "no input backend for this platform");
+}

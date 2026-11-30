@@ -1,0 +1,619 @@
+/* The VibeType service: owns the dictionary, the engine and the input
+ * backend, executes actions, follows the focused app, reloads the config
+ * when it changes, and answers control requests. */
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include "daemon.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "ipc.h"
+#include "sys.h"
+#include "vibetype/dict.h"
+#include "vibetype/engine.h"
+#include "vibetype/expand.h"
+#include "vibetype/keys.h"
+#include "vibetype/macro.h"
+#include "vibetype/platform.h"
+#include "vibetype/simd.h"
+#include "vibetype/version.h"
+
+#define HOUSEKEEP_FOCUS_US 300000u
+#define HOUSEKEEP_CONFIG_US 1000000u
+#define MAX_MACRO_WAIT_MS 500u
+
+typedef struct svc {
+  char config_path[1024];
+  char socket_path[512];
+  int no_input;
+
+  vt_dict dict;
+  vt_engine *eng;
+  vt_platform *plat;
+  unsigned long *counters;
+
+  int64_t config_mtime;
+  uint64_t next_focus_us, next_config_us;
+  char app[128];
+
+  unsigned long fired;
+  size_t last_typed, last_cursor_back;
+  int last_was_text;
+  char last_error[512];
+
+  /* One pending control request, handed from the IPC thread. */
+  vt_mutex *mu;
+  char cmd[512];
+  int cmd_pending;
+  char *resp;
+  int resp_ready;
+
+  volatile int quit;
+} svc;
+
+static void vt_log(const char *fmt, ...) {
+  char ts[32];
+  time_t t = time(NULL);
+  struct tm tmv;
+  va_list ap;
+#if defined(_WIN32)
+  localtime_s(&tmv, &t);
+#else
+  localtime_r(&t, &tmv);
+#endif
+  strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv);
+  fprintf(stderr, "[%s] ", ts);
+  va_start(ap, fmt);
+  vfprintf(stderr, fmt, ap);
+  va_end(ap);
+  fputc('\n', stderr);
+  fflush(stderr);
+}
+
+static uint64_t now_us(void) { return vt_platform_now_us(); }
+
+/* ---- config ---------------------------------------------------------- */
+
+int vt_default_config_path(char *buf, size_t cap) {
+  char dir[900];
+  if (vt_config_dir(dir, sizeof(dir))) return -1;
+#if defined(_WIN32)
+  snprintf(buf, cap, "%s\\chords.toml", dir);
+#else
+  snprintf(buf, cap, "%s/chords.toml", dir);
+#endif
+  return 0;
+}
+
+int vt_ensure_config(const char *path) {
+  char dir[1024];
+  const char *text;
+  if (vt_file_exists(path)) return 0;
+  snprintf(dir, sizeof(dir), "%s", path);
+  vt_path_dirname(dir);
+  vt_mkdirs(dir);
+  text = vt_default_config_text();
+  return vt_write_file(path, text, strlen(text));
+}
+
+static void on_output(void *ud, const vt_output *o);
+
+/* Loads the config into a fresh dictionary and swaps it in. On error the
+ * running configuration stays as it was. */
+static int load_config(svc *d, char *err, size_t errlen) {
+  vt_dict nd;
+  unsigned long *nc;
+  char *text;
+  size_t len = 0;
+
+  d->config_mtime = vt_file_mtime(d->config_path);
+  text = vt_read_file(d->config_path, &len);
+  if (!text) {
+    snprintf(err, errlen, "cannot read %s", d->config_path);
+    return -1;
+  }
+  vt_dict_init(&nd);
+  if (vt_dict_load_string(&nd, text, len, err, errlen)) {
+    free(text);
+    vt_dict_free(&nd);
+    return -1;
+  }
+  free(text);
+  nc = (unsigned long *)calloc(nd.n_entries ? nd.n_entries : 1, sizeof(*nc));
+  if (!nc) {
+    vt_dict_free(&nd);
+    snprintf(err, errlen, "out of memory");
+    return -1;
+  }
+  if (d->eng) {
+    /* Flush held-back keys under the old dictionary first. */
+    vt_engine_flush(d->eng, on_output, d);
+  }
+  vt_dict_free(&d->dict);
+  d->dict = nd;
+  free(d->counters);
+  d->counters = nc;
+  d->last_was_text = 0;
+  if (d->eng) {
+    if (vt_engine_rebuild(d->eng, &d->dict, on_output, d)) {
+      snprintf(err, errlen, "out of memory");
+      return -1;
+    }
+  } else {
+    d->eng = vt_engine_create(&d->dict);
+    if (!d->eng) {
+      snprintf(err, errlen, "out of memory");
+      return -1;
+    }
+  }
+  vt_engine_set_app(d->eng, d->app[0] ? d->app : NULL, on_output, d);
+  return 0;
+}
+
+static int reload(svc *d, char *msg, size_t cap) {
+  char err[512];
+  if (load_config(d, err, sizeof(err))) {
+    snprintf(d->last_error, sizeof(d->last_error), "%s", err);
+    vt_log("config error, keeping previous chords: %s", err);
+    snprintf(msg, cap, "error: %s", err);
+    return -1;
+  }
+  d->last_error[0] = '\0';
+  vt_log("loaded %zu entries from %s", d->dict.n_entries, d->config_path);
+  snprintf(msg, cap, "ok reloaded %zu entries", d->dict.n_entries);
+  return 0;
+}
+
+/* ---- actions --------------------------------------------------------- */
+
+static void tap_key(svc *d, uint8_t key, unsigned times) {
+  unsigned i;
+  if (!d->plat) return;
+  for (i = 0; i < times; i++) {
+    vt_platform_send_key(d->plat, key, 1);
+    vt_platform_send_key(d->plat, key, 0);
+  }
+}
+
+typedef struct {
+  vt_action_kind kind;
+  char *payload;
+} bg_job;
+
+static void bg_run(void *arg) {
+  bg_job *j = (bg_job *)arg;
+  int rc = -1;
+  switch (j->kind) {
+    case VT_ACTION_LAUNCH: rc = vt_platform_launch(j->payload); break;
+    case VT_ACTION_OPEN: rc = vt_platform_open(j->payload); break;
+    case VT_ACTION_SHELL: rc = vt_platform_shell(j->payload); break;
+    default: break;
+  }
+  if (rc) vt_log("%s failed: %s", vt_action_name(j->kind), j->payload);
+  free(j->payload);
+  free(j);
+}
+
+/* Process launches can be slow; never block the input thread on them. */
+static void run_in_background(vt_action_kind kind, const char *payload) {
+  bg_job *j = (bg_job *)malloc(sizeof(*j));
+  size_t n = strlen(payload);
+  if (!j) return;
+  j->kind = kind;
+  j->payload = (char *)malloc(n + 1);
+  if (!j->payload) {
+    free(j);
+    return;
+  }
+  memcpy(j->payload, payload, n + 1);
+  if (vt_thread_detached(bg_run, j) != 0) bg_run(j);
+}
+
+static void run_macro(svc *d, const char *spec) {
+  vt_macro_step steps[32];
+  int n = vt_parse_macro(spec, steps, 32), i, k;
+  unsigned waited = 0;
+  if (n < 0) {
+    vt_log("invalid key macro: %s", spec);
+    return;
+  }
+  if (!d->plat) return;
+  for (i = 0; i < n; i++) {
+    if (steps[i].n_keys == 0) {
+      unsigned w = steps[i].wait_ms;
+      if (waited + w > MAX_MACRO_WAIT_MS) w = MAX_MACRO_WAIT_MS - waited;
+      vt_sleep_ms(w);
+      waited += w;
+      continue;
+    }
+    for (k = 0; k < steps[i].n_keys; k++) vt_platform_send_key(d->plat, steps[i].keys[k], 1);
+    for (k = steps[i].n_keys - 1; k >= 0; k--) vt_platform_send_key(d->plat, steps[i].keys[k], 0);
+  }
+}
+
+static void set_paused(svc *d, int paused) {
+  vt_engine_set_paused(d->eng, paused, on_output, d);
+  vt_log("%s", paused ? "paused" : "resumed");
+}
+
+static void control(svc *d, const char *what) {
+  char msg[256];
+  if (strcmp(what, "pause") == 0) set_paused(d, 1);
+  else if (strcmp(what, "resume") == 0) set_paused(d, 0);
+  else if (strcmp(what, "toggle") == 0) set_paused(d, !vt_engine_paused(d->eng));
+  else if (strcmp(what, "reload") == 0) reload(d, msg, sizeof(msg));
+  else vt_log("unknown control action: %s", what);
+}
+
+static void type_text_entry(svc *d, const vt_entry *en, uint32_t idx, uint32_t flags) {
+  vt_expand_ctx ctx;
+  vt_expansion ex;
+  char *clip = NULL;
+  memset(&ctx, 0, sizeof(ctx));
+  if (strstr(en->payload, "${clipboard}")) clip = vt_platform_clipboard_get();
+  ctx.clipboard = clip;
+  ctx.counter = d->counters[idx];
+  ctx.capitalize = d->dict.settings.auto_capitalize && (flags & VT_FIRE_SHIFT);
+  ctx.auto_space = d->dict.settings.auto_space;
+  if (vt_expand(en->payload, &ctx, &ex) != 0) {
+    vt_log("cannot expand entry at line %d", en->line);
+    free(clip);
+    return;
+  }
+  free(clip);
+  if (d->plat) {
+    if (vt_platform_type_text(d->plat, ex.text, ex.len) != 0)
+      vt_log("some characters could not be typed (line %d)", en->line);
+    tap_key(d, VT_KEY_LEFT, (unsigned)ex.cursor_back);
+  }
+  d->last_typed = ex.typed_chars;
+  d->last_cursor_back = ex.cursor_back;
+  d->last_was_text = 1;
+  vt_expansion_free(&ex);
+}
+
+static void execute(svc *d, uint32_t idx, uint32_t flags) {
+  const vt_entry *en = &d->dict.entries[idx];
+  d->fired++;
+  d->counters[idx]++;
+  d->last_was_text = 0;
+  switch (en->action) {
+    case VT_ACTION_TEXT:
+      type_text_entry(d, en, idx, flags);
+      break;
+    case VT_ACTION_LAUNCH:
+    case VT_ACTION_OPEN:
+    case VT_ACTION_SHELL:
+      run_in_background(en->action, en->payload);
+      break;
+    case VT_ACTION_MEDIA: {
+      uint8_t key = vt_key_from_name(en->payload, strlen(en->payload));
+      if (key) tap_key(d, key, 1);
+      else vt_log("unknown media key: %s", en->payload);
+      break;
+    }
+    case VT_ACTION_KEYS:
+      run_macro(d, en->payload);
+      break;
+    case VT_ACTION_CONTROL:
+      control(d, en->payload);
+      break;
+  }
+}
+
+static void on_output(void *ud, const vt_output *o) {
+  svc *d = (svc *)ud;
+  switch (o->kind) {
+    case VT_OUT_REPLAY:
+      if (d->plat) vt_platform_send_key(d->plat, o->ev.key, o->ev.dir == VT_DOWN);
+      break;
+    case VT_OUT_FIRE:
+      execute(d, o->entry, o->flags);
+      break;
+    case VT_OUT_UNDO:
+      if (d->last_was_text) {
+        /* Step back over text after the cursor, then delete it all. */
+        tap_key(d, VT_KEY_RIGHT, (unsigned)d->last_cursor_back);
+        tap_key(d, VT_KEY_BACKSPACE, (unsigned)d->last_typed);
+        d->last_was_text = 0;
+      } else {
+        tap_key(d, VT_KEY_BACKSPACE, 1); /* nothing to undo: plain Backspace */
+      }
+      break;
+  }
+}
+
+/* ---- control requests ------------------------------------------------ */
+
+static void append(char *buf, size_t cap, const char *fmt, ...) {
+  size_t n = strlen(buf);
+  va_list ap;
+  if (n + 1 >= cap) return;
+  va_start(ap, fmt);
+  vsnprintf(buf + n, cap - n, fmt, ap);
+  va_end(ap);
+}
+
+static void describe_keys(const vt_entry *en, char *out, size_t cap) {
+  int k, first = 1;
+  out[0] = '\0';
+  if (en->kind == VT_ENTRY_SEQUENCE) {
+    for (k = 0; k < en->seq_len; k++) {
+      const char *n = vt_key_name(en->seq[k]);
+      append(out, cap, "%s%s", k ? " " : "", n ? n : "?");
+    }
+    return;
+  }
+  for (k = 0; k < 256; k++) {
+    if (vt_keyset_has(&en->keys, (uint8_t)k)) {
+      const char *n = vt_key_name((uint8_t)k);
+      append(out, cap, "%s%s", first ? "" : "+", n ? n : "?");
+      first = 0;
+    }
+  }
+}
+
+static void cmd_list(svc *d, char *resp, size_t cap) {
+  size_t i;
+  snprintf(resp, cap, "ok %zu\n", d->dict.n_entries);
+  for (i = 0; i < d->dict.n_entries; i++) {
+    const vt_entry *en = &d->dict.entries[i];
+    char keys[256], payload[200];
+    size_t j, k = 0;
+    describe_keys(en, keys, sizeof(keys));
+    for (j = 0; en->payload[j] && k + 3 < sizeof(payload); j++) {
+      char c = en->payload[j];
+      if (c == '\n') {
+        payload[k++] = '\\';
+        payload[k++] = 'n';
+      } else if (c == '\t') {
+        payload[k++] = '\\';
+        payload[k++] = 't';
+      } else {
+        payload[k++] = c;
+      }
+    }
+    payload[k] = '\0';
+    append(resp, cap, "%s\t%s\t%s\t%s\t%s\t%lu\n",
+           en->kind == VT_ENTRY_CHORD ? "chord" : "sequence", keys,
+           vt_action_name(en->action), payload, en->app ? en->app : "*",
+           d->counters[i]);
+  }
+}
+
+static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
+  if (strcmp(cmd, "ping") == 0) {
+    snprintf(resp, cap, "ok pong\n");
+  } else if (strcmp(cmd, "status") == 0) {
+    size_t i, chords = 0, seqs = 0;
+    for (i = 0; i < d->dict.n_entries; i++) {
+      if (d->dict.entries[i].kind == VT_ENTRY_CHORD) chords++;
+      else seqs++;
+    }
+    snprintf(resp, cap,
+             "ok\nstate %s\nversion %s\nbackend %s\nsimd %s\nchords %zu\n"
+             "sequences %zu\nfired %lu\napp %s\nconfig %s\n",
+             vt_engine_paused(d->eng) ? "paused" : "running", vt_version_string(),
+             d->no_input ? "none" : vt_platform_name(), vt_simd_name(vt_simd_active()),
+             chords, seqs, d->fired, d->app[0] ? d->app : "-", d->config_path);
+    if (d->last_error[0]) append(resp, cap, "error %s\n", d->last_error);
+  } else if (strcmp(cmd, "pause") == 0) {
+    set_paused(d, 1);
+    snprintf(resp, cap, "ok paused\n");
+  } else if (strcmp(cmd, "resume") == 0) {
+    set_paused(d, 0);
+    snprintf(resp, cap, "ok running\n");
+  } else if (strcmp(cmd, "toggle") == 0) {
+    set_paused(d, !vt_engine_paused(d->eng));
+    snprintf(resp, cap, "ok %s\n", vt_engine_paused(d->eng) ? "paused" : "running");
+  } else if (strcmp(cmd, "reload") == 0) {
+    reload(d, resp, cap);
+    append(resp, cap, "\n");
+  } else if (strcmp(cmd, "list") == 0) {
+    cmd_list(d, resp, cap);
+  } else if (strcmp(cmd, "quit") == 0) {
+    d->quit = 1;
+    if (d->plat) vt_platform_stop(d->plat);
+    snprintf(resp, cap, "ok bye\n");
+  } else {
+    snprintf(resp, cap, "error: unknown command '%s'\n", cmd);
+  }
+}
+
+/* Runs on the input thread. */
+static void process_pending(svc *d) {
+  vt_mutex_lock(d->mu);
+  if (d->cmd_pending) {
+    d->resp[0] = '\0';
+    execute_command(d, d->cmd, d->resp, VT_IPC_MAX_RESPONSE);
+    d->cmd_pending = 0;
+    d->resp_ready = 1;
+  }
+  vt_mutex_unlock(d->mu);
+}
+
+/* Runs on the IPC thread: hand the request over and wait for the answer. */
+static void ipc_handler(void *ud, const char *cmd, char *resp, size_t cap) {
+  svc *d = (svc *)ud;
+  uint64_t start = vt_mono_ms();
+  vt_mutex_lock(d->mu);
+  snprintf(d->cmd, sizeof(d->cmd), "%s", cmd);
+  d->cmd_pending = 1;
+  d->resp_ready = 0;
+  vt_mutex_unlock(d->mu);
+  if (d->plat) vt_platform_wake(d->plat);
+  for (;;) {
+    int ready;
+    vt_mutex_lock(d->mu);
+    ready = d->resp_ready;
+    if (ready) {
+      snprintf(resp, cap, "%s", d->resp);
+      d->resp_ready = 0;
+    }
+    vt_mutex_unlock(d->mu);
+    if (ready) return;
+    if (vt_mono_ms() - start > 5000) {
+      vt_mutex_lock(d->mu);
+      d->cmd_pending = 0;
+      vt_mutex_unlock(d->mu);
+      snprintf(resp, cap, "error: timed out\n");
+      return;
+    }
+    vt_sleep_ms(1);
+  }
+}
+
+/* ---- platform callbacks ---------------------------------------------- */
+
+static vt_verdict cb_key(void *ud, const vt_key_event *ev) {
+  svc *d = (svc *)ud;
+  return vt_engine_feed(d->eng, ev, on_output, d);
+}
+
+static void housekeeping(svc *d, uint64_t now) {
+  if (now >= d->next_focus_us) {
+    char app[128];
+    d->next_focus_us = now + HOUSEKEEP_FOCUS_US;
+    if (vt_platform_focused_app(app, sizeof(app)) != 0) app[0] = '\0';
+    if (strcmp(app, d->app) != 0) {
+      memcpy(d->app, app, sizeof(app));
+      vt_engine_set_app(d->eng, app[0] ? app : NULL, on_output, d);
+    }
+  }
+  if (now >= d->next_config_us) {
+    int64_t m = vt_file_mtime(d->config_path);
+    d->next_config_us = now + HOUSEKEEP_CONFIG_US;
+    if (m != d->config_mtime && m >= 0) {
+      char msg[600];
+      reload(d, msg, sizeof(msg));
+    }
+  }
+}
+
+static void cb_timer(void *ud, uint64_t now) {
+  svc *d = (svc *)ud;
+  uint64_t dl = vt_engine_deadline(d->eng);
+  if (dl && now >= dl) vt_engine_tick(d->eng, now, on_output, d);
+  housekeeping(d, now);
+}
+
+static uint64_t cb_deadline(void *ud) {
+  svc *d = (svc *)ud;
+  uint64_t dl = vt_engine_deadline(d->eng);
+  uint64_t hk = d->next_focus_us < d->next_config_us ? d->next_focus_us : d->next_config_us;
+  return (dl && dl < hk) ? dl : hk;
+}
+
+static void cb_wake(void *ud) { process_pending((svc *)ud); }
+
+/* ---- main loop ------------------------------------------------------- */
+
+int vt_daemon_run(const vt_daemon_opts *opts) {
+  svc *d = (svc *)calloc(1, sizeof(*d));
+  vt_ipc_server *srv = NULL;
+  char err[600];
+  int rc = 0;
+
+  if (!d) return 1;
+  d->no_input = opts->no_input;
+  vt_dict_init(&d->dict);
+  if (opts->config_path) snprintf(d->config_path, sizeof(d->config_path), "%s", opts->config_path);
+  else if (vt_default_config_path(d->config_path, sizeof(d->config_path))) {
+    vt_log("cannot determine the configuration directory");
+    free(d);
+    return 1;
+  }
+  if (opts->socket_path) snprintf(d->socket_path, sizeof(d->socket_path), "%s", opts->socket_path);
+  else vt_default_socket_path(d->socket_path, sizeof(d->socket_path));
+
+  d->mu = vt_mutex_new();
+  d->resp = (char *)malloc(VT_IPC_MAX_RESPONSE);
+  if (!d->mu || !d->resp) {
+    rc = 1;
+    goto out;
+  }
+
+  if (vt_ensure_config(d->config_path) != 0)
+    vt_log("cannot create %s", d->config_path);
+  if (load_config(d, err, sizeof(err))) {
+    /* Start anyway with an empty dictionary so the user can fix it. */
+    vt_log("config error: %s", err);
+    snprintf(d->last_error, sizeof(d->last_error), "%s", err);
+    if (!d->eng) d->eng = vt_engine_create(&d->dict);
+    if (!d->counters) d->counters = (unsigned long *)calloc(1, sizeof(unsigned long));
+    if (!d->eng || !d->counters) {
+      rc = 1;
+      goto out;
+    }
+  } else {
+    vt_log("loaded %zu entries from %s", d->dict.n_entries, d->config_path);
+  }
+
+  if (vt_ipc_server_start(&srv, d->socket_path, ipc_handler, d, err, sizeof(err))) {
+    vt_log("%s", err);
+    rc = 2;
+    goto out;
+  }
+
+  vt_log("VibeType %s, simd %s, control %s", vt_version_string(),
+         vt_simd_name(vt_simd_active()), d->socket_path);
+
+  if (!d->no_input) {
+    vt_platform_callbacks cb;
+    vt_platform_options po;
+    memset(&cb, 0, sizeof(cb));
+    memset(&po, 0, sizeof(po));
+    cb.on_key = cb_key;
+    cb.on_timer = cb_timer;
+    cb.next_deadline = cb_deadline;
+    cb.on_wake = cb_wake;
+    cb.ud = d;
+    po.device_filter = opts->device_filter;
+    if (vt_platform_create(&d->plat, &cb, &po, err, sizeof(err))) {
+      vt_log("input: %s", err);
+      rc = 3;
+      goto out;
+    }
+    vt_log("input backend: %s", vt_platform_name());
+    d->next_focus_us = d->next_config_us = now_us();
+    while (!d->quit) {
+      if (vt_platform_run(d->plat) != 0) {
+        vt_log("input loop failed");
+        rc = 4;
+        break;
+      }
+    }
+  } else {
+    /* Headless: just serve control requests and watch the config. */
+    d->next_config_us = now_us();
+    d->next_focus_us = (uint64_t)-1;
+    while (!d->quit) {
+      uint64_t t = now_us();
+      process_pending(d);
+      if (t >= d->next_config_us) {
+        int64_t m = vt_file_mtime(d->config_path);
+        char msg[600];
+        d->next_config_us = t + HOUSEKEEP_CONFIG_US / 4;
+        if (m != d->config_mtime && m >= 0) reload(d, msg, sizeof(msg));
+      }
+      vt_sleep_ms(2);
+    }
+  }
+  vt_log("stopping");
+
+out:
+  if (srv) vt_ipc_server_stop(srv);
+  if (d->plat) vt_platform_destroy(d->plat);
+  if (d->eng) vt_engine_destroy(d->eng);
+  vt_dict_free(&d->dict);
+  free(d->counters);
+  free(d->resp);
+  vt_mutex_free(d->mu);
+  free(d);
+  return rc;
+}

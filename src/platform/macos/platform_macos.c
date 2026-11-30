@@ -37,6 +37,7 @@ struct vt_platform {
   CGEventSourceRef esrc;
   vt_keyset held;
   atomic_int stop;
+  atomic_int wake;
   /* Posted events not yet seen back at our tap. While any are in flight,
    * events that should pass are re-posted instead so they cannot overtake
    * earlier output. */
@@ -157,6 +158,7 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
   }
   p->cb = *cb;
   atomic_init(&p->stop, 0);
+  atomic_init(&p->wake, 0);
   p->tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap,
                             kCGEventTapOptionDefault, mask, tap_cb, p);
   if (!p->tap) {
@@ -197,6 +199,11 @@ void vt_platform_stop(vt_platform *p) {
   }
 }
 
+void vt_platform_wake(vt_platform *p) {
+  atomic_store(&p->wake, 1);
+  if (p->runloop) CFRunLoopStop(p->runloop);
+}
+
 static void run_timers(vt_platform *p) {
   int guard = 0;
   for (;;) {
@@ -220,6 +227,7 @@ int vt_platform_run(vt_platform *p) {
       if (until < secs) secs = until;
     }
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, secs, true);
+    if (atomic_exchange(&p->wake, 0) && p->cb.on_wake) p->cb.on_wake(p->cb.ud);
     run_timers(p);
   }
   CFRunLoopRemoveSource(p->runloop, p->source, kCFRunLoopCommonModes);

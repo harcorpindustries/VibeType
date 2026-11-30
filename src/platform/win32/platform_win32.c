@@ -19,6 +19,7 @@ struct vt_platform {
   vt_platform_callbacks cb;
   HHOOK hook;
   HANDLE stop_event;
+  HANDLE wake_event;
   vt_keyset held; /* physical keys currently down */
   /* Our injected events still queued ahead of new input. While any are in
    * flight, keys that should pass are re-injected instead, so they cannot
@@ -119,9 +120,10 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
   }
   p->cb = *cb;
   p->stop_event = CreateEventW(NULL, TRUE, FALSE, NULL);
-  if (!p->stop_event) {
+  p->wake_event = CreateEventW(NULL, FALSE, FALSE, NULL);
+  if (!p->stop_event || !p->wake_event) {
     snprintf(err, errlen, "CreateEvent failed (%lu)", GetLastError());
-    free(p);
+    vt_platform_destroy(p);
     return -1;
   }
   *out = p;
@@ -131,10 +133,13 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
 void vt_platform_destroy(vt_platform *p) {
   if (!p) return;
   if (p->stop_event) CloseHandle(p->stop_event);
+  if (p->wake_event) CloseHandle(p->wake_event);
   free(p);
 }
 
 void vt_platform_stop(vt_platform *p) { SetEvent(p->stop_event); }
+
+void vt_platform_wake(vt_platform *p) { SetEvent(p->wake_event); }
 
 static void run_timers(vt_platform *p) {
   int guard = 0;
@@ -163,9 +168,15 @@ int vt_platform_run(vt_platform *p) {
       uint64_t now = vt_platform_now_us();
       timeout = dl <= now ? 0 : (DWORD)((dl - now + 999u) / 1000u);
     }
-    r = MsgWaitForMultipleObjectsEx(1, &p->stop_event, timeout, QS_ALLINPUT,
-                                    MWMO_INPUTAVAILABLE);
+    {
+      HANDLE hs[2];
+      hs[0] = p->stop_event;
+      hs[1] = p->wake_event;
+      r = MsgWaitForMultipleObjectsEx(2, hs, timeout, QS_ALLINPUT,
+                                      MWMO_INPUTAVAILABLE);
+    }
     if (r == WAIT_OBJECT_0) break;
+    if (r == WAIT_OBJECT_0 + 1 && p->cb.on_wake) p->cb.on_wake(p->cb.ud);
     if (r == WAIT_FAILED) {
       rc = -1;
       break;
