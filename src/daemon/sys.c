@@ -17,6 +17,9 @@
 #else
 #include <errno.h>
 #include <pthread.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <time.h>
@@ -381,4 +384,47 @@ int vt_default_socket_path(char *buf, size_t cap) {
   }
 #endif
   return 0;
+}
+
+int vt_redirect_stderr(const char *path) {
+  char dir[1024];
+  int64_t size = 0;
+  FILE *probe;
+  snprintf(dir, sizeof(dir), "%s", path);
+  vt_path_dirname(dir);
+  vt_mkdirs(dir);
+  probe = vt_fopen(path, "rb");
+  if (probe) {
+    if (fseek(probe, 0, SEEK_END) == 0) size = (int64_t)ftell(probe);
+    fclose(probe);
+  }
+#if defined(_WIN32)
+  {
+    WCHAR *wp = wide(path);
+    FILE *f;
+    if (!wp) return -1;
+    f = _wfreopen(wp, size > (4 << 20) ? L"w" : L"a", stderr);
+    free(wp);
+    return f ? 0 : -1;
+  }
+#else
+  return freopen(path, size > (4 << 20) ? "w" : "a", stderr) ? 0 : -1;
+#endif
+}
+
+int vt_self_exe(char *buf, size_t cap) {
+#if defined(_WIN32)
+  WCHAR w[MAX_PATH];
+  DWORD n = GetModuleFileNameW(NULL, w, MAX_PATH);
+  if (n == 0 || n >= MAX_PATH) return -1;
+  return WideCharToMultiByte(CP_UTF8, 0, w, -1, buf, (int)cap, NULL, NULL) > 0 ? 0 : -1;
+#elif defined(__APPLE__)
+  uint32_t size = (uint32_t)cap;
+  return _NSGetExecutablePath(buf, &size) == 0 ? 0 : -1;
+#else
+  ssize_t n = readlink("/proc/self/exe", buf, cap - 1);
+  if (n <= 0) return -1;
+  buf[n] = '\0';
+  return 0;
+#endif
 }

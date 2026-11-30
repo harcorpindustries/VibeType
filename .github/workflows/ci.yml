@@ -89,6 +89,90 @@ jobs:
       - name: End-to-end input test
         run: sudo VT_E2E_REQUIRED=1 ./build/tests/test_linux_e2e
 
+  install-test:
+    name: install-${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-latest }
+          - { name: macos, os: macos-latest }
+          - { name: windows, os: windows-latest }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and package
+        shell: bash
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVT_BUILD_TESTS=OFF -DVT_BUILD_BENCH=OFF
+          cmake --build build --config Release --parallel
+          echo "ARCHIVE=$(install/package.sh build)" >> "$GITHUB_ENV"
+
+      - name: Prepare a user session (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo modprobe uinput || (sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uinput)
+          sudo usermod -aG input "$USER"
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          for i in $(seq 1 50); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 0.2; done
+          ls -l "/run/user/$(id -u)/"
+
+      - name: Install (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: |
+          VIBETYPE_ARCHIVE="$ARCHIVE" VIBETYPE_YES=1 sh install/install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Verify (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          for i in $(seq 1 50); do vibetype status && break; sleep 0.3; done
+          vibetype status
+          vibetype doctor || true
+          if [ "$RUNNER_OS" = Linux ]; then systemctl --user is-enabled vibetype.service; fi
+          if [ "$RUNNER_OS" = macOS ]; then launchctl print "gui/$(id -u)/com.harcorpindustries.vibetype" | head -20; fi
+          # Survives being killed: the service manager restarts it.
+          vibetype status | grep -q running
+          pkill -9 -f "vibetype daemon" || true
+          sleep 4
+          for i in $(seq 1 50); do vibetype status && break; sleep 0.3; done
+          vibetype status | grep -q "state running"
+      - name: Uninstall (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          vibetype uninstall
+          test ! -e "$HOME/.local/bin/vibetype"
+          test ! -e "$HOME/.local/share/vibetype"
+          test ! -e "$HOME/.config/systemd/user/vibetype.service"
+          test ! -e "$HOME/Library/LaunchAgents/com.harcorpindustries.vibetype.plist"
+          test ! -e /etc/udev/rules.d/70-vibetype.rules
+          sleep 1
+          if pgrep -f "vibetype daemon"; then echo "service still running"; exit 1; fi
+
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:VIBETYPE_ARCHIVE = $env:ARCHIVE
+          ./install/install.ps1
+      - name: Verify and uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\VibeType\vibetype.exe'
+          $ok = $false
+          for ($i = 0; $i -lt 50; $i++) { & $exe status; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; Start-Sleep -Milliseconds 300 }
+          if (-not $ok) { Get-Content "$env:LOCALAPPDATA\VibeType\vibetype.log" -ErrorAction SilentlyContinue; throw 'service did not start' }
+          & $exe doctor
+          Get-ScheduledTask -TaskName VibeType | Format-List TaskName,State
+          & $exe uninstall
+          Start-Sleep 6
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\VibeType')) { throw 'install dir still present' }
+          if (Get-ScheduledTask -TaskName VibeType -ErrorAction SilentlyContinue) { throw 'task still registered' }
+          if (Get-Process vibetype-service -ErrorAction SilentlyContinue) { throw 'service still running' }
+
   sanitizers:
     name: linux-sanitizers
     runs-on: ubuntu-latest

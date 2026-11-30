@@ -41,4 +41,10 @@ int vt_default_socket_path(char *buf, size_t cap);
 /* Directory part of a path (in place). */
 void vt_path_dirname(char *path);
 
+/* Send stderr to a log file (created with its directory). Keeps the log
+ * from growing without bound by starting over past 4 MiB. */
+int vt_redirect_stderr(const char *path);
+/* Absolute path of the running executable. */
+int vt_self_exe(char *buf, size_t cap);
+
 #endif

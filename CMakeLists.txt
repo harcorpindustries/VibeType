@@ -101,6 +101,20 @@ target_link_libraries(vibetype PRIVATE vt_service)
 vt_set_warnings(vibetype)
 install(TARGETS vibetype RUNTIME DESTINATION bin)
 
+if(WIN32)
+  # Window-less build of the service for the logon task.
+  add_executable(vibetype-service WIN32 src/cli/service_win.c)
+  target_link_libraries(vibetype-service PRIVATE vt_service)
+  vt_set_warnings(vibetype-service)
+  install(TARGETS vibetype-service RUNTIME DESTINATION .)
+  install(TARGETS vibetype RUNTIME DESTINATION .)
+  install(FILES install/install.ps1 LICENSE README.md DESTINATION .)
+else()
+  install(FILES install/install.sh install/vibetype.service
+                install/com.harcorpindustries.vibetype.plist LICENSE README.md
+          DESTINATION share/vibetype)
+endif()
+
 option(VT_BUILD_BENCH "Build micro-benchmarks" ON)
 
 if(VT_BUILD_TESTS)
