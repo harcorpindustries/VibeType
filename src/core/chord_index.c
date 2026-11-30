@@ -51,8 +51,3 @@ void vt_chord_index_scan_scalar(const vt_chord_index *ix,
     else out->proper_superset = 1;
   }
 }
-
-void vt_chord_index_scan(const vt_chord_index *ix, const vt_keyset *query,
-                         vt_scan_result *out) {
-  vt_chord_index_scan_scalar(ix, query, out);
-}

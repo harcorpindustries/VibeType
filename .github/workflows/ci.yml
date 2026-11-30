@@ -41,6 +41,19 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Test (forced scalar)
+        shell: bash
+        env:
+          VIBETYPE_SIMD: scalar
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Benchmark
+        shell: bash
+        run: |
+          exe=build/bench/bench_scan
+          [ -f build/bench/Release/bench_scan.exe ] && exe=build/bench/Release/bench_scan.exe
+          "$exe" 3000
+
   sanitizers:
     name: linux-sanitizers
     runs-on: ubuntu-latest
