@@ -44,6 +44,10 @@ The installer:
   (a systemd user service on Linux, a LaunchAgent on macOS, a logon task on Windows);
 - restarts it automatically if it ever crashes.
 
+**Updating:** run `vibetype update`. It installs the newest release in place and keeps
+your chords; `vibetype update --check` only tells you whether there is one.
+VibeType never checks for updates on its own.
+
 Open a **new** terminal afterwards and check that it runs:
 
 ```sh
@@ -68,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.3.0, input backend linux-evdev, simd avx2
+VibeType 0.4.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -85,8 +89,10 @@ Open the VibeType window:
 vibetype ui
 ```
 
-(On Windows and macOS you can also use the VibeType icon in the notification area
-or menu bar: **Open VibeType**.)
+(You can also use the VibeType icon in the notification area, menu bar or system
+tray: **Open VibeType**. On Linux the icon shows on KDE, XFCE, Cinnamon, MATE,
+LXQt and most panels; GNOME needs the *AppIndicator and KStatusNotifierItem
+Support* extension, which Ubuntu includes.)
 
 A fresh install has no chords yet. Go to **Practice** and press
 **Start with English basics**. This switches on the built-in `english-core`
@@ -339,6 +345,7 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | `vibetype doctor` | Check permissions and known conflicts |
 | `vibetype config-path` | Where the chord file is |
 | `vibetype quit` | Stop VibeType until your next login |
+| `vibetype update` | Install the newest release (`--check`: only tell me) |
 | `vibetype uninstall` | Remove VibeType |
 
 ## 11. Troubleshooting

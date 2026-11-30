@@ -639,6 +639,8 @@ static void tray_open_ui(void *ud) {
   if (vt_platform_shell(line) != 0) vt_log("cannot open the VibeType window");
 }
 
+#if defined(_WIN32) || defined(__APPLE__)
+/* The tray runs on the input thread. */
 static void tray_toggle(void *ud) {
   svc *d = (svc *)ud;
   set_paused(d, !vt_engine_paused(d->eng));
@@ -650,6 +652,20 @@ static void tray_quit(void *ud) {
   d->quit = 1;
   if (d->plat) vt_platform_stop(d->plat);
 }
+#else
+/* The tray has a thread of its own: go through the control channel, which
+ * hands the request to the input thread. */
+static void tray_toggle(void *ud) {
+  svc *d = (svc *)ud;
+  free(vt_ipc_request(d->socket_path, "toggle", 2000));
+}
+
+static void tray_quit(void *ud) {
+  svc *d = (svc *)ud;
+  vt_log("quit from the menu");
+  free(vt_ipc_request(d->socket_path, "quit", 2000));
+}
+#endif
 
 static void tray_refresh(svc *d) {
   if (d->tray)

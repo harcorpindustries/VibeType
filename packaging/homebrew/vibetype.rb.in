@@ -1,0 +1,59 @@
+# Homebrew formula for VibeType, filled in by packaging/render.sh for each
+# release and published to the harcorpindustries/homebrew-tap repository.
+class Vibetype < Formula
+  desc "Keyboard chording engine: type whole words and snippets with one chord"
+  homepage "https://github.com/harcorpindustries/VibeType"
+  version "@VERSION@"
+  license "MIT"
+
+  on_macos do
+    on_arm do
+      url "@URL_BASE@/vibetype-macos-arm64.tar.gz"
+      sha256 "@SHA_MACOS_ARM64@"
+    end
+    on_intel do
+      url "@URL_BASE@/vibetype-macos-x86_64.tar.gz"
+      sha256 "@SHA_MACOS_X86_64@"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "@URL_BASE@/vibetype-linux-arm64.tar.gz"
+      sha256 "@SHA_LINUX_ARM64@"
+    end
+    on_intel do
+      url "@URL_BASE@/vibetype-linux-x86_64.tar.gz"
+      sha256 "@SHA_LINUX_X86_64@"
+    end
+  end
+
+  def install
+    bin.install Dir["bin/*"]
+    pkgshare.install Dir["share/vibetype/*"]
+  end
+
+  service do
+    run [opt_bin/"vibetype", "daemon"]
+    keep_alive successful_exit: false
+    process_type :interactive
+    log_path var/"log/vibetype.log"
+    error_log_path var/"log/vibetype.log"
+  end
+
+  def caveats
+    <<~EOS
+      Start VibeType now and at every login:
+        brew services start vibetype
+
+      Then give it access to the keyboard and check that everything is in place:
+        vibetype doctor
+
+      Update with  brew upgrade vibetype
+    EOS
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/vibetype version")
+  end
+end

@@ -1,0 +1,12 @@
+post_install() {
+  echo "==> VibeType needs access to the keyboard. Add yourself to the input group,"
+  echo "==> then log out and back in:"
+  echo "      sudo usermod -aG input \$USER"
+  echo "==> Start VibeType now and at every login:"
+  echo "      systemctl --user enable --now vibetype"
+  echo "==> Check everything with:  vibetype doctor"
+}
+
+post_upgrade() {
+  echo "==> Restart VibeType to use the new version:  systemctl --user restart vibetype"
+}

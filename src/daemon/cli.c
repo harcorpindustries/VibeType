@@ -7,6 +7,7 @@
 #include "daemon.h"
 #include "ipc.h"
 #include "sys.h"
+#include "update.h"
 #include "vibetype/conflict.h"
 #include "vibetype/dict.h"
 #include "vibetype/packs.h"
@@ -120,6 +121,7 @@ static void usage(void) {
       "  daemon [--config PATH] [--no-input]\n"
       "                         run the service in the foreground\n"
       "  quit                   stop the running service\n"
+      "  update [--check]       install the newest release (--check: only tell me)\n"
       "  uninstall              stop VibeType and remove it (keeps your chords)\n"
       "  version\n",
       vt_version_string());
@@ -348,6 +350,12 @@ static int cmd_uninstall(void) {
     fprintf(stderr, "cannot locate the vibetype executable\n");
     return 1;
   }
+  switch (vt_install_kind(exe)) {
+    case 1: printf("Installed with Homebrew: run  brew uninstall vibetype\n"); return 0;
+    case 2: printf("Installed with winget: run  winget uninstall HarcorpIndustries.VibeType\n"); return 0;
+    case 3: printf("Installed by your package manager: remove it from there\n"); return 0;
+    default: break;
+  }
   vt_path_dirname(exe);
 #if defined(_WIN32)
   snprintf(script, sizeof(script), "%s\\install.ps1", exe);
@@ -476,6 +484,8 @@ int vt_cli_main(int argc, char **argv) {
   if (!strcmp(cmd, "check")) return cmd_check(config);
   if (!strcmp(cmd, "packs")) return cmd_packs(config, sock, argc, argv);
   if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
+  if (!strcmp(cmd, "update"))
+    return vt_cmd_update(argc > 2 && !strcmp(argv[2], "--check"));
   if (!strcmp(cmd, "ui")) return cmd_ui();
 
   fprintf(stderr, "unknown command '%s'\n\n", cmd);
