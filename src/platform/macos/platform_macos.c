@@ -201,9 +201,29 @@ int vt_platform_run(vt_platform *p) {
 
 
 
+int vt_mac_media_key(int nx_key); /* media.m */
+
+/* NX_KEYTYPE_* codes for keys that macOS handles as system events. */
+static int nx_key_for(uint8_t hid) {
+  switch (hid) {
+    case VT_KEY_VOLUMEUP: return 0;
+    case VT_KEY_VOLUMEDOWN: return 1;
+    case VT_KEY_BRIGHTNESS_UP: return 2;
+    case VT_KEY_BRIGHTNESS_DOWN: return 3;
+    case VT_KEY_MUTE: return 7;
+    case VT_KEY_MEDIA_PLAYPAUSE: return 16;
+    case VT_KEY_MEDIA_NEXT: return 17;
+    case VT_KEY_MEDIA_PREV: return 18;
+    default: return -1;
+  }
+}
+
 int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
-  int vk = vt_mac_from_hid(key);
+  int nx = nx_key_for(key);
+  int vk;
   CGEventRef e;
+  if (nx >= 0) return down ? vt_mac_media_key(nx) : 0; /* one event = press+release */
+  vk = vt_mac_from_hid(key);
   if (vk < 0) return -1;
   e = CGEventCreateKeyboardEvent(p->esrc, (CGKeyCode)vk, down ? true : false);
   if (!e) return -1;

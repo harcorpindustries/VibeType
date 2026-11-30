@@ -35,3 +35,9 @@ uint64_t vt_platform_now_us(void) {
 }
 
 const char *vt_platform_name(void) { return "stub"; }
+
+int vt_platform_launch(const char *app) { (void)app; return -1; }
+int vt_platform_open(const char *target) { (void)target; return -1; }
+int vt_platform_shell(const char *command) { (void)command; return -1; }
+int vt_platform_focused_app(char *buf, size_t cap) { (void)buf; (void)cap; return -1; }
+char *vt_platform_clipboard_get(void) { return NULL; }
