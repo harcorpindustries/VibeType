@@ -6,3 +6,7 @@ function(vt_add_test name)
 endfunction()
 
 vt_add_test(test_version test_version.c)
+vt_add_test(test_keys test_keys.c)
+vt_add_test(test_toml test_toml.c)
+vt_add_test(test_dict test_dict.c)
+vt_add_test(test_engine test_engine.c)

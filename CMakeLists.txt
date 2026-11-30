@@ -17,7 +17,15 @@ configure_file(include/vibetype/version.h.in
 
 add_library(vt_core STATIC
   src/core/version.c
+  src/core/keys.c
+  src/core/toml.c
+  src/core/dict.c
+  src/core/chord_index.c
+  src/core/engine.c
 )
+if(MSVC)
+  target_compile_definitions(vt_core PUBLIC _CRT_SECURE_NO_WARNINGS)
+endif()
 target_include_directories(vt_core PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${CMAKE_CURRENT_BINARY_DIR}/generated
