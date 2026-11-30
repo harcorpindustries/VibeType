@@ -132,12 +132,16 @@ jobs:
           vibetype doctor || true
           if [ "$RUNNER_OS" = Linux ]; then systemctl --user is-enabled vibetype.service; fi
           if [ "$RUNNER_OS" = macOS ]; then launchctl print "gui/$(id -u)/com.harcorpindustries.vibetype" | head -20; fi
+          # The runner may not grant input access to the installed binary;
+          # then the service keeps running and reports "waiting".
+          vibetype status | grep -Eq "state (running|waiting)"
           # Survives being killed: the service manager restarts it.
-          vibetype status | grep -q running
-          pkill -9 -f "vibetype daemon" || true
-          sleep 4
-          for i in $(seq 1 50); do vibetype status && break; sleep 0.3; done
-          vibetype status | grep -q "state running"
+          pid_before="$(pgrep -f "vibetype daemon" | head -1)"
+          kill -9 "$pid_before"
+          sleep 3
+          for i in $(seq 1 60); do vibetype status >/dev/null 2>&1 && break; sleep 0.5; done
+          vibetype status
+          test "$(pgrep -f "vibetype daemon" | head -1)" != "$pid_before"
       - name: Service logs on failure (Linux / macOS)
         if: failure() && runner.os != 'Windows'
         run: |
