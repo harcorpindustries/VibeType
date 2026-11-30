@@ -111,7 +111,9 @@ vt_set_warnings(vt_service)
 add_executable(vibetype src/cli/main.c)
 target_link_libraries(vibetype PRIVATE vt_service)
 vt_set_warnings(vibetype)
-install(TARGETS vibetype RUNTIME DESTINATION bin)
+if(NOT WIN32)
+  install(TARGETS vibetype RUNTIME DESTINATION bin)
+endif()
 
 if(WIN32)
   # Window-less build of the service for the logon task.
