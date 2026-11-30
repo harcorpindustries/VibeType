@@ -44,6 +44,11 @@ add_test(NAME test_actions COMMAND test_actions)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(Threads REQUIRED)
+  add_executable(test_linux_focus test_linux_focus.c)
+  target_link_libraries(test_linux_focus PRIVATE vt_platform Threads::Threads)
+  vt_set_warnings(test_linux_focus)
+  add_test(NAME test_linux_focus COMMAND test_linux_focus)
+
   add_executable(test_linux_e2e integration/test_linux_e2e.c)
   target_link_libraries(test_linux_e2e PRIVATE vt_platform Threads::Threads)
   vt_set_warnings(test_linux_e2e)
