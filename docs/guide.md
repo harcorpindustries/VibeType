@@ -210,6 +210,10 @@ switch the pack off in Settings instead, or add your own chord with the same key
 - **Add a space after words** — types a space after single-line text chords.
 - **Shift capitalises** — hold Shift while chording to get "The" instead of "the".
 - **Backspace undoes a chord** — Backspace right after a chord removes all of it.
+- **Turn chords off in these apps** — list apps (comma-separated process names, such
+  as `steam, minecraft`) where chords should switch off while the app is in front.
+  Useful for games, where keys are held together all the time. In the chord file:
+  `disabled_apps = ["steam", "minecraft"]`.
 - **Chord packs** — switch the built-in packs on or off:
 
 | Pack | Contents |
@@ -358,6 +362,10 @@ chords switch back on by themselves within a few seconds.
 
 **A snippet is indented twice.** Your editor indents new lines automatically. Leave
 the indentation out of the snippet and let the editor add it.
+
+**Chords fire in a game.** Add the game to *Turn chords off in these apps* in
+Settings. (The built-in packs avoid chords made only of typical game keys such as
+W, A, S, D.)
 
 **Another keyboard tool is running.** Tools such as Karabiner-Elements, AutoHotkey,
 kanata or keyd also intercept keys and can interfere. `vibetype doctor` warns about

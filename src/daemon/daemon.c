@@ -63,6 +63,8 @@ typedef struct svc {
   /* A pause the window holds while you practise: it must be renewed, so a
    * window that crashes or is killed cannot leave chords switched off. */
   uint64_t lease_until_us;
+  int user_paused;  /* paused by the user (CLI, tray, pause chord) */
+  int app_off;      /* the focused app is in settings.disabled_apps */
 
   vt_stats stats;          /* only filled while settings.stats_enabled */
   vt_keyset stats_held;    /* to ignore auto-repeat */
@@ -146,6 +148,7 @@ int vt_ensure_config(const char *path) {
 
 static void on_output(void *ud, const vt_output *o);
 static void stats_save(svc *d);
+static void apply_pause(svc *d);
 
 /* Loads the config into a fresh dictionary and swaps it in. On error the
  * running configuration stays as it was. */
@@ -209,6 +212,11 @@ static int reload(svc *d, char *msg, size_t cap) {
   }
   d->last_error[0] = '\0';
   vt_log("loaded %zu entries from %s", d->dict.n_entries, d->config_path);
+  /* re-check the focused app against a possibly changed disabled_apps */
+  d->app[0] = '\0';
+  d->app_off = 0;
+  apply_pause(d);
+  d->next_focus_us = 0;
   snprintf(msg, cap, "ok reloaded %zu entries", d->dict.n_entries);
   return 0;
 }
@@ -280,9 +288,18 @@ static void run_macro(svc *d, const char *spec) {
   }
 }
 
+/* Chords are off when any reason applies: the user paused, the practice
+ * window holds a pause, or the focused app is one where chords are off. */
+static void apply_pause(svc *d) {
+  int want = d->user_paused || d->lease_until_us != 0 || d->app_off;
+  if (want != vt_engine_paused(d->eng)) vt_engine_set_paused(d->eng, want, on_output, d);
+}
+
 static void set_paused(svc *d, int paused) {
+  d->user_paused = paused;
   d->lease_until_us = 0; /* an explicit choice replaces any practice pause */
-  vt_engine_set_paused(d->eng, paused, on_output, d);
+  apply_pause(d);
+  if (!paused && d->app_off) vt_log("still off in %s (disabled_apps)", d->app);
   vt_log("%s", paused ? "paused" : "resumed");
 }
 
@@ -458,16 +475,17 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
              chords, seqs, d->fired, d->app[0] ? d->app : "-", d->config_path);
     if (d->last_error[0]) append(resp, cap, "error %s\n", d->last_error);
     if (d->input_error[0]) append(resp, cap, "input %s\n", d->input_error);
+    if (vt_engine_paused(d->eng))
+      append(resp, cap, "paused-by %s\n",
+             d->user_paused ? "you" : d->lease_until_us ? "practice" : "app");
   } else if (strncmp(cmd, "pause-for ", 10) == 0) {
     long secs = strtol(cmd + 10, NULL, 10);
     if (secs < 1) secs = 1;
     if (secs > 60) secs = 60;
-    if (!vt_engine_paused(d->eng) || d->lease_until_us) {
-      if (!vt_engine_paused(d->eng)) {
-        vt_engine_set_paused(d->eng, 1, on_output, d);
-        vt_log("paused while practising");
-      }
+    if (!d->user_paused) {
+      if (!d->lease_until_us) vt_log("paused while practising");
       d->lease_until_us = now_us() + (uint64_t)secs * 1000000u;
+      apply_pause(d);
       snprintf(resp, cap, "ok paused\n");
     } else {
       snprintf(resp, cap, "ok already paused\n"); /* the user's own pause */
@@ -475,8 +493,8 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
   } else if (strcmp(cmd, "resume-lease") == 0) {
     if (d->lease_until_us) {
       d->lease_until_us = 0;
-      vt_engine_set_paused(d->eng, 0, on_output, d);
-      vt_log("resumed after practising");
+      apply_pause(d);
+      vt_log("practice over");
     }
     snprintf(resp, cap, "ok %s\n", vt_engine_paused(d->eng) ? "paused" : "running");
   } else if (strcmp(cmd, "pause") == 0) {
@@ -610,7 +628,7 @@ static void stats_save(svc *d) {
 static void check_lease(svc *d, uint64_t now) {
   if (d->lease_until_us && now >= d->lease_until_us) {
     d->lease_until_us = 0;
-    vt_engine_set_paused(d->eng, 0, on_output, d);
+    apply_pause(d);
     vt_log("the window stopped renewing its pause: chords are back on");
   }
 }
@@ -622,8 +640,17 @@ static void housekeeping(svc *d, uint64_t now) {
     d->next_focus_us = now + HOUSEKEEP_FOCUS_US;
     if (vt_platform_focused_app(app, sizeof(app)) != 0) app[0] = '\0';
     if (strcmp(app, d->app) != 0) {
+      int i, off = 0;
       memcpy(d->app, app, sizeof(app));
       vt_engine_set_app(d->eng, app[0] ? app : NULL, on_output, d);
+      for (i = 0; i < d->dict.settings.n_disabled_apps && app[0]; i++)
+        if (!strcmp(d->dict.settings.disabled_apps[i], app)) off = 1;
+      if (off != d->app_off) {
+        d->app_off = off;
+        if (off) vt_log("chords off in %s", app);
+        else vt_log("chords back on");
+        apply_pause(d);
+      }
     }
   }
   if (now >= d->next_stats_save_us) {

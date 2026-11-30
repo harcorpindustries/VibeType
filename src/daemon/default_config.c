@@ -23,6 +23,8 @@ static const char k_default[] =
 "# Built-in chord packs (see: vibetype packs). Your own chords always win.\n"
 "# packs = [\"english-core\", \"python\"]\n"
 "stats = false           # keep usage counts for the Stats page (never text)\n"
+"# Chords switch off while these apps have focus (process names), e.g. games:\n"
+"# disabled_apps = [\"steam\", \"minecraft\"]\n"
 "\n"
 "# Pause / resume VibeType. Control chords work even while paused.\n"
 "[[chord]]\n"
