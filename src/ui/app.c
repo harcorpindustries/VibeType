@@ -104,6 +104,7 @@ static void save_progress(vt_app *a) {
   char buf[65536];
   size_t n = 0;
   int i;
+  n += (size_t)snprintf(buf, sizeof(buf), "#unlocked\t%d\n", a->unlocked);
   for (i = 0; i < a->n_items && n + 300 < sizeof(buf); i++) {
     const vt_entry *e = &a->dict.entries[a->items[i].entry];
     int w = snprintf(buf + n, sizeof(buf) - n, "%d\t%d\t%d\t%.200s\n", a->items[i].box,
@@ -120,7 +121,9 @@ static void load_progress(vt_app *a) {
     char *nl = strchr(p, '\n');
     int box = 0, att = 0, cor = 0, consumed = 0, i;
     if (nl) *nl = '\0';
-    if (sscanf(p, "%d\t%d\t%d\t%n", &box, &att, &cor, &consumed) == 3) {
+    if (!strncmp(p, "#unlocked\t", 10)) {
+      a->unlocked = atoi(p + 10);
+    } else if (sscanf(p, "%d\t%d\t%d\t%n", &box, &att, &cor, &consumed) == 3) {
       const char *payload = p + consumed;
       for (i = 0; i < a->n_items; i++) {
         const vt_entry *e = &a->dict.entries[a->items[i].entry];
@@ -172,11 +175,44 @@ void vt_app_set_conflict_engine(vt_app *a,
   compute_conflicts(a);
 }
 
+static void clamp_unlocked(vt_app *a) {
+  if (a->unlocked < VT_LESSON_SIZE) a->unlocked = VT_LESSON_SIZE;
+  if (a->unlocked > a->n_items) a->unlocked = a->n_items;
+}
+
+int vt_app_lesson_unlocked(const vt_app *a) { return a->unlocked; }
+
+/* When every chord in play is familiar (box >= 2), bring in the next few. */
+static void maybe_unlock(vt_app *a) {
+  int i, first = a->unlocked;
+  size_t n = 0;
+  if (a->unlocked >= a->n_items) return;
+  for (i = 0; i < a->unlocked; i++)
+    if (a->items[i].box < 2) return;
+  a->unlocked += VT_LESSON_SIZE;
+  clamp_unlocked(a);
+  n = (size_t)snprintf(a->unlocked_msg, sizeof(a->unlocked_msg), "New chords:");
+  for (i = first; i < a->unlocked && n + 24 < sizeof(a->unlocked_msg); i++) {
+    char w[64];
+    snprintf(w, sizeof(w), " %.18s", a->dict.entries[a->items[i].entry].payload);
+    n += (size_t)snprintf(a->unlocked_msg + n, sizeof(a->unlocked_msg) - n, "%s%s",
+                          i > first ? "," : "", w);
+  }
+}
+
 static void pick_target(vt_app *a) {
   int i, best = -1, ties = 0;
-  for (i = 0; i < a->n_items; i++) {
+  clamp_unlocked(a);
+  /* A chord never tried yet comes first, so new ones are introduced. */
+  for (i = 0; i < a->unlocked; i++) {
+    if (a->items[i].attempts == 0 && i != a->target) {
+      best = i;
+      break;
+    }
+  }
+  for (i = 0; best < 0 && i >= 0 && i < a->unlocked; i++) {
     const vt_practice_item *it = &a->items[i];
-    if (i == a->target && a->n_items > 1) continue;
+    if (i == a->target && a->unlocked > 1) continue;
     if (best < 0 || it->box < a->items[best].box ||
         (it->box == a->items[best].box && it->last_seen < a->items[best].last_seen)) {
       best = i;
@@ -186,6 +222,7 @@ static void pick_target(vt_app *a) {
       if (rnd(a, (unsigned)ties) == 0) best = i;
     }
   }
+  if (best < 0 && a->unlocked > 0) best = 0;
   a->target = best;
   a->target_shown = a->now;
   a->miss_reported = 0;
@@ -216,7 +253,9 @@ static void load_dict(vt_app *a) {
     a->items[a->n_items].entry = (uint32_t)i;
     a->n_items++;
   }
+  a->unlocked = 0;
   load_progress(a);
+  clamp_unlocked(a);
   compute_conflicts(a);
   a->target = -1;
   pick_target(a);
@@ -329,6 +368,7 @@ static void practice_result(vt_app *a, uint32_t entry) {
     snprintf(a->result, sizeof(a->result), "Correct  %.0f ms", ms);
     a->result_ok = 1;
     a->next_target_at = a->now + 0.45;
+    maybe_unlock(a);
   } else {
     t->box = 0;
     a->streak = 0;
@@ -618,10 +658,34 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
         "Press the highlighted keys together. VibeType is paused while you practice.",
         u->th.text_dim);
   if (a->n_items == 0) {
-    card(a, x, y + 84.0f, w, 120.0f);
+    card(a, x, y + 84.0f, w, 170.0f);
     label(a, VT_FONT_HEAD, x + 24.0f, y + 110.0f, "Nothing to practice yet", u->th.text);
     label(a, VT_FONT_BODY, x + 24.0f, y + 144.0f,
-          "Add text chords on the Chords page, then come back here.", u->th.text_dim);
+          "Start with 100 common English words, introduced five at a time, or add your own "
+          "chords on the Chords page.",
+          u->th.text_dim);
+    if (ui_button(u, ui_id("start_en", 0), x + 24.0f, y + 186.0f, 240.0f, 40.0f,
+                  "Start with English basics", 1)) {
+      char err[512], value[400];
+      size_t len;
+      int j;
+      snprintf(value, sizeof(value), "[\"english-core\"");
+      for (j = 0; j < a->dict.settings.n_packs; j++) {
+        if (!strcmp(a->dict.settings.packs[j], "english-core")) continue;
+        len = strlen(value);
+        snprintf(value + len, sizeof(value) - len, ", \"%s\"", a->dict.settings.packs[j]);
+      }
+      strcat(value, "]");
+      if (vt_cfg_set_setting(a->config_path, "packs", value, err, sizeof(err)) == 0) {
+        service_cmd(a, "reload");
+        load_dict(a);
+      } else {
+        snprintf(tmp, sizeof(tmp), "Could not enable the pack: %.200s", err);
+        flash(a, 0, tmp);
+      }
+    }
+    if (a->flash[0] && a->now < a->flash_until)
+      label(a, VT_FONT_SMALL, x + 24.0f, y + 236.0f, a->flash, u->th.bad);
     return;
   }
   if (a->next_target_at > 0.0 && a->now >= a->next_target_at) {
@@ -641,6 +705,8 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
     label(a, VT_FONT_HUGE, cx - tw * 0.5f, y + 112.0f, word, u->th.text);
     cv_clip_pop(u->cv);
     cv_text_center(u->cv, VT_FONT_HEAD, x, y + 186.0f, w, 28.0f, keys, u->th.accent);
+    if (a->items[a->target].attempts == 0)
+      ui_badge(u, x + 20.0f, y + 100.0f, "New chord", u->th.accent, u->th.accent_text);
 
     unit = (w - 80.0f) / 15.0f;
     if (unit > 46.0f) unit = 46.0f;
@@ -653,6 +719,26 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   }
   for (i = 0; i < a->n_items; i++)
     if (a->items[i].box >= 4) mastered++;
+  {
+    /* Lesson progress bar. */
+    int lesson = (a->unlocked + VT_LESSON_SIZE - 1) / VT_LESSON_SIZE;
+    int lessons = (a->n_items + VT_LESSON_SIZE - 1) / VT_LESSON_SIZE, fam = 0, fam_all = 0;
+    float bw = w - 48.0f, by = y + h - 104.0f;
+    for (i = 0; i < a->n_items; i++) {
+      if (a->items[i].box < 2) continue;
+      fam_all++;
+      if (i < a->unlocked) fam++;
+    }
+    snprintf(tmp, sizeof(tmp), "Lesson %d of %d   \xc2\xb7   %d of %d chords familiar", lesson,
+             lessons, fam, a->unlocked);
+    label(a, VT_FONT_SMALL, x + 24.0f, by - 22.0f, tmp, u->th.text_dim);
+    cv_rect(u->cv, x + 24.0f, by, bw, 6.0f, 3.0f, u->th.border);
+    cv_rect(u->cv, x + 24.0f, by,
+            bw * (a->n_items ? (float)fam_all / (float)a->n_items : 0.0f),
+            6.0f, 3.0f, u->th.accent);
+    if (a->unlocked_msg[0] && a->now - a->result_time < 4.0)
+      cv_text_center(u->cv, VT_FONT_BODY, x, by - 52.0f, w, 24.0f, a->unlocked_msg, u->th.good);
+  }
   snprintf(tmp, sizeof(tmp),
            "Accuracy %d%%   \xc2\xb7   Average %.0f ms   \xc2\xb7   Streak %d (best %d)   \xc2\xb7   "
            "Learned %d / %d",
