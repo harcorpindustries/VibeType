@@ -69,7 +69,14 @@ void vt_platform_doctor(vt_doctor_report report, void *ud) {
   report(ud, in_group("input") ? VT_DOCTOR_OK : VT_DOCTOR_WARN,
          in_group("input") ? "user is in the 'input' group"
                            : "user is not in the 'input' group");
-  if (!getenv("DISPLAY"))
+  if (getenv("HYPRLAND_INSTANCE_SIGNATURE"))
+    report(ud, VT_DOCTOR_OK, "per-app chords: focused window from Hyprland");
+  else if (getenv("SWAYSOCK") || getenv("I3SOCK"))
+    report(ud, VT_DOCTOR_OK, "per-app chords: focused window from sway/i3");
+  else if (session && !strcmp(session, "wayland"))
+    report(ud, VT_DOCTOR_WARN,
+           "per-app chords on this Wayland desktop only see X11 (XWayland) apps");
+  else if (!getenv("DISPLAY"))
     report(ud, VT_DOCTOR_WARN,
            "DISPLAY is not set: per-app chords cannot see the focused window");
 
