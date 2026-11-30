@@ -471,7 +471,15 @@ void vt_app_key(vt_app *a, uint8_t hid, int down, double t) {
   ev.t_us = (uint64_t)(t * 1e6);
   ev.key = hid;
   ev.dir = (uint8_t)(down ? VT_DOWN : VT_UP);
-  vt_engine_feed(a->eng, &ev, on_engine_output, a);
+  if (vt_engine_feed(a->eng, &ev, on_engine_output, a) == VT_PASS) {
+    /* Keys that are not part of any chord (space, for one) pass straight
+     * through without an output event; they are typed all the same. */
+    vt_output o;
+    memset(&o, 0, sizeof(o));
+    o.kind = VT_OUT_REPLAY;
+    o.ev = ev;
+    on_engine_output(a, &o);
+  }
 }
 
 double vt_app_next_wakeup(const vt_app *a) {
