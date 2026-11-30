@@ -9,6 +9,8 @@
 #include "sys.h"
 #include "vibetype/conflict.h"
 #include "vibetype/dict.h"
+#include "vibetype/packs.h"
+#include "config_edit.h"
 #include "vibetype/platform.h"
 #include "vibetype/simd.h"
 #include "vibetype/version.h"
@@ -112,6 +114,7 @@ static void usage(void) {
       "                         add a chord, e.g. vibetype add \"t+h+e\" \"the\"\n"
       "  ui                     open the VibeType window (chords, practice, settings)\n"
       "  check                  rate how likely each chord fires during normal typing\n"
+      "  packs [enable|disable NAME]  built-in chord packs (english-core, python, ...)\n"
       "  doctor                 check permissions and conflicts\n"
       "  config-path            print the chord file location\n"
       "  daemon [--config PATH] [--no-input]\n"
@@ -221,7 +224,8 @@ static int cmd_check(const char *config) {
   size_t i;
   int risky = 0;
   vt_dict_init(&d);
-  if (vt_dict_load_file(&d, config, err, sizeof(err)) != 0) {
+  if (vt_dict_load_file(&d, config, err, sizeof(err)) != 0 ||
+      vt_dict_apply_packs(&d, err, sizeof(err)) != 0) {
     fprintf(stderr, "%s: %s\n", config, err);
     return 1;
   }
@@ -252,6 +256,68 @@ static int cmd_check(const char *config) {
   free(masks);
   free(out);
   vt_corpus_free(&c);
+  vt_dict_free(&d);
+  return 0;
+}
+
+/* vibetype packs [enable|disable NAME] */
+static int cmd_packs(const char *config, const char *sock, int argc, char **argv) {
+  vt_dict d;
+  char err[512], value[400], desc[160];
+  const vt_pack *p;
+  int i, j;
+  vt_ensure_config(config);
+  vt_dict_init(&d);
+  if (vt_dict_load_file(&d, config, err, sizeof(err)) != 0) {
+    fprintf(stderr, "%s: %s\n", config, err);
+    return 1;
+  }
+  if (argc >= 4 && (!strcmp(argv[2], "enable") || !strcmp(argv[2], "disable"))) {
+    int enable = !strcmp(argv[2], "enable"), found = -1;
+    char *resp;
+    if (!vt_pack_find(argv[3])) {
+      fprintf(stderr, "unknown pack '%s' (see: vibetype packs)\n", argv[3]);
+      vt_dict_free(&d);
+      return 1;
+    }
+    for (i = 0; i < d.settings.n_packs; i++)
+      if (!strcmp(d.settings.packs[i], argv[3])) found = i;
+    if (enable && found < 0 && d.settings.n_packs < 8)
+      snprintf(d.settings.packs[d.settings.n_packs++], sizeof(d.settings.packs[0]), "%s", argv[3]);
+    if (!enable && found >= 0) {
+      for (j = found; j + 1 < d.settings.n_packs; j++)
+        memcpy(d.settings.packs[j], d.settings.packs[j + 1], sizeof(d.settings.packs[0]));
+      d.settings.n_packs--;
+    }
+    snprintf(value, sizeof(value), "[");
+    for (i = 0; i < d.settings.n_packs; i++) {
+      size_t n = strlen(value);
+      snprintf(value + n, sizeof(value) - n, "%s\"%s\"", i ? ", " : "", d.settings.packs[i]);
+    }
+    strcat(value, "]");
+    vt_dict_free(&d);
+    if (vt_cfg_set_setting(config, "packs", value, err, sizeof(err)) != 0) {
+      fprintf(stderr, "not changed: %s\n", err);
+      return 1;
+    }
+    printf("%s %s\n", enable ? "enabled" : "disabled", argv[3]);
+    resp = vt_ipc_request(sock, "reload", 3000);
+    free(resp);
+    return 0;
+  }
+  printf("%-14s %-8s %-7s %s\n", "PACK", "ENABLED", "CHORDS", "DESCRIPTION");
+  for (p = vt_builtin_packs; p->name; p++) {
+    vt_dict pd;
+    int on = 0;
+    for (i = 0; i < d.settings.n_packs; i++)
+      if (!strcmp(d.settings.packs[i], p->name)) on = 1;
+    vt_dict_init(&pd);
+    vt_dict_load_string(&pd, p->text, p->len, err, sizeof(err));
+    printf("%-14s %-8s %-7zu %s\n", p->name, on ? "yes" : "no", pd.n_entries,
+           vt_pack_description(p, desc, sizeof(desc)));
+    vt_dict_free(&pd);
+  }
+  printf("\nvibetype packs enable NAME   |   vibetype packs disable NAME\n");
   vt_dict_free(&d);
   return 0;
 }
@@ -388,6 +454,7 @@ int vt_cli_main(int argc, char **argv) {
   }
   if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
   if (!strcmp(cmd, "check")) return cmd_check(config);
+  if (!strcmp(cmd, "packs")) return cmd_packs(config, sock, argc, argv);
   if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
   if (!strcmp(cmd, "ui")) return cmd_ui();
 

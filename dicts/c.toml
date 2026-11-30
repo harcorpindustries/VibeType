@@ -1,0 +1,37 @@
+# C: common lines. $0 marks where the cursor ends up.
+
+[[chord]]
+keys = "n+c+,"
+output = "#include <$0>"
+
+[[chord]]
+keys = "m+n+,"
+output = "int main(int argc, char **argv) {"
+
+[[chord]]
+keys = "p+f+,"
+output = "printf(\"$0\\n\");"
+
+[[chord]]
+keys = "s+t+,"
+output = "struct "
+
+[[chord]]
+keys = "t+d+,"
+output = "typedef "
+
+[[chord]]
+keys = "s+z+,"
+output = "sizeof($0)"
+
+[[chord]]
+keys = "r+t+,"
+output = "return "
+
+[[chord]]
+keys = "n+u+,"
+output = "NULL"
+
+[[chord]]
+keys = "f+o+,"
+output = "for (size_t i = 0; i < $0; i++) {"

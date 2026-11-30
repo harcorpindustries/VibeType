@@ -12,6 +12,7 @@
 #include "sys.h"
 #include "vibetype/expand.h"
 #include "vibetype/keys.h"
+#include "vibetype/packs.h"
 #include "vibetype/platform.h"
 #include "vibetype/version.h"
 
@@ -196,7 +197,8 @@ static void load_dict(vt_app *a) {
   size_t i;
   vt_dict_init(&nd);
   a->dict_mtime = vt_file_mtime(a->config_path);
-  if (vt_dict_load_file(&nd, a->config_path, a->dict_error, sizeof(a->dict_error)) != 0) {
+  if (vt_dict_load_file(&nd, a->config_path, a->dict_error, sizeof(a->dict_error)) != 0 ||
+      vt_dict_apply_packs(&nd, a->dict_error, sizeof(a->dict_error)) != 0) {
     vt_dict_free(&nd);
     return;
   }
@@ -584,7 +586,10 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                lvl >= 2 ? VT_RGBA(20, 20, 20, 255) : u->th.text);
     }
     label(a, VT_FONT_BODY, x + w - 170.0f, ry + 10.0f, e->app ? e->app : "any", u->th.text_dim);
-    if (ui_button(u, ui_id("del", (int)i), x + w - 52.0f, ry + 6.0f, 30.0f, 28.0f, "\xc3\x97", 0)) {
+    if (e->pack) {
+      ui_badge(u, x + w - 62.0f, ry + 9.0f, "pack", u->th.border, u->th.text_dim);
+    } else if (ui_button(u, ui_id("del", (int)i), x + w - 52.0f, ry + 6.0f, 30.0f, 28.0f,
+                         "\xc3\x97", 0)) {
       char err[512];
       if (vt_cfg_remove_entry(a->config_path, e->line, err, sizeof(err)) == 0) {
         flash(a, 1, "Removed");
@@ -816,6 +821,49 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
     label(a, VT_FONT_BODY, x + 20.0f, cy + 218.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
 
   cy += 280.0f;
+  {
+    const vt_pack *p;
+    int n = 0;
+    float px;
+    for (p = vt_builtin_packs; p->name; p++) n++;
+    card(a, x, cy, w, 70.0f + 34.0f * (float)((n + 1) / 2));
+    label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Chord packs", u->th.text);
+    label(a, VT_FONT_SMALL, x + 160.0f, cy + 22.0f,
+          "Built-in chords you can switch on. Your own chords always win.", u->th.text_dim);
+    n = 0;
+    for (p = vt_builtin_packs; p->name; p++, n++) {
+      int on = 0, j;
+      char desc[96];
+      for (j = 0; j < a->dict.settings.n_packs; j++)
+        if (!strcmp(a->dict.settings.packs[j], p->name)) on = 1;
+      px = x + 20.0f + (float)(n % 2) * (w * 0.5f);
+      snprintf(desc, sizeof(desc), "%s", p->name);
+      if (ui_toggle(u, ui_id("pack", n), px, cy + 56.0f + 34.0f * (float)(n / 2), &on, desc)) {
+        char value[400], err[512];
+        size_t len;
+        snprintf(value, sizeof(value), "[");
+        for (j = 0; j < a->dict.settings.n_packs; j++) {
+          if (!strcmp(a->dict.settings.packs[j], p->name)) continue;
+          len = strlen(value);
+          snprintf(value + len, sizeof(value) - len, "%s\"%s\"", len > 1 ? ", " : "",
+                   a->dict.settings.packs[j]);
+        }
+        if (on) {
+          len = strlen(value);
+          snprintf(value + len, sizeof(value) - len, "%s\"%s\"", len > 1 ? ", " : "", p->name);
+        }
+        strcat(value, "]");
+        if (vt_cfg_set_setting(a->config_path, "packs", value, err, sizeof(err)) == 0) {
+          service_cmd(a, "reload");
+          load_dict(a);
+        } else {
+          snprintf(tmp, sizeof(tmp), "Not saved: %.200s", err);
+          flash(a, 0, tmp);
+        }
+      }
+    }
+    cy += 90.0f + 34.0f * (float)((n + 1) / 2);
+  }
   snprintf(tmp, sizeof(tmp), "VibeType %s", vt_version_string());
   label(a, VT_FONT_SMALL, x, cy, tmp, u->th.text_dim);
 }

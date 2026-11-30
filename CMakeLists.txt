@@ -14,6 +14,8 @@ option(VT_SANITIZE "Build with address/undefined sanitizers" OFF)
 option(VT_WERROR "Treat warnings as errors" OFF)
 
 include(cmake/Warnings.cmake)
+include(cmake/Packs.cmake)
+vt_generate_packs(${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c)
 
 configure_file(include/vibetype/version.h.in
                ${CMAKE_CURRENT_BINARY_DIR}/generated/vibetype/version.h @ONLY)
@@ -29,6 +31,8 @@ add_library(vt_core STATIC
   src/core/macro.c
   src/core/conflict.c
   src/core/words_en.c
+  src/core/packs.c
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c
   src/core/simd/dispatch.c
 )
 if(MSVC)

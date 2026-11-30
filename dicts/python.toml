@@ -1,0 +1,53 @@
+# Python: common statements and calls. $0 marks where the cursor ends up.
+
+[[chord]]
+keys = "p+r+,"
+output = "print($0)"
+
+[[chord]]
+keys = "d+f+,"
+output = "def $0():"
+
+[[chord]]
+keys = "c+l+,"
+output = "class $0:"
+
+[[chord]]
+keys = "i+m+,"
+output = "import "
+
+[[chord]]
+keys = "f+o+,"
+output = "for $0 in :"
+
+[[chord]]
+keys = "m+n+,"
+output = "if __name__ == \"__main__\":"
+
+[[chord]]
+keys = "r+t+,"
+output = "return "
+
+[[chord]]
+keys = "s+f+,"
+output = "self."
+
+[[chord]]
+keys = "l+n+,"
+output = "len($0)"
+
+[[chord]]
+keys = "r+g+,"
+output = "range($0)"
+
+[[chord]]
+keys = "w+h+,"
+output = "with open($0) as f:"
+
+[[chord]]
+keys = "t+y+,"
+output = "try:"
+
+[[chord]]
+keys = "x+p+,"
+output = "except Exception as e:"

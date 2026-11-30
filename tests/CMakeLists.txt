@@ -12,6 +12,7 @@ vt_add_test(test_dict test_dict.c)
 vt_add_test(test_engine test_engine.c)
 vt_add_test(test_expand test_expand.c)
 vt_add_test(test_conflict test_conflict.c)
+vt_add_test(test_packs test_packs.c)
 vt_add_test(test_simd test_simd.c)
 
 add_executable(test_ascii test_ascii.c)
