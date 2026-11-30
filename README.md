@@ -1,5 +1,7 @@
 # VibeType
 
+*A [Harcorp Industries](https://github.com/harcorpindustries) project.*
+
 A fast, cross-platform **keyboard chording engine** for Linux, Windows and macOS.
 
 Press several keys at once to type whole words, expand code snippets, launch apps,
@@ -147,3 +149,7 @@ Configure with `-DVT_BUILD_UI=OFF` to build only the engine, service and CLI.
 ## License
 
 MIT — see [LICENSE](LICENSE). Third-party components: [third_party/THIRD_PARTY_NOTICES.md](third_party/THIRD_PARTY_NOTICES.md).
+
+---
+
+VibeType is built and maintained by **Harcorp Industries**.

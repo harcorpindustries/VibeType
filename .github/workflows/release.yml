@@ -68,5 +68,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "VibeType $TAG" --generate-notes
+            gh release create "$TAG" dist/* --title "VibeType $TAG — Harcorp Industries" --generate-notes
           fi

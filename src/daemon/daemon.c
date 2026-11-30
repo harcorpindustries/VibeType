@@ -689,7 +689,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
     goto out;
   }
 
-  vt_log("VibeType %s, simd %s, control %s", vt_version_string(),
+  vt_log("VibeType %s by " VT_VENDOR ", simd %s, control %s", vt_version_string(),
          vt_simd_name(vt_simd_active()), d->socket_path);
 
   if (!d->no_input && !opts->no_tray) {

@@ -4,7 +4,7 @@
  * fast typing until you are used to them, so most examples start
  * commented out. */
 static const char k_default[] =
-"# VibeType chord configuration\n"
+"# VibeType chord configuration (Harcorp Industries)\n"
 "#\n"
 "# Edit and save: VibeType reloads this file automatically.\n"
 "# Key names: a-z 0-9 space enter tab backspace esc ; ' , . / [ ] - = `\n"

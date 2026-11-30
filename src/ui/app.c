@@ -1130,7 +1130,7 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
     }
     cy += 90.0f + 34.0f * (float)((n + 1) / 2);
   }
-  snprintf(tmp, sizeof(tmp), "VibeType %s", vt_version_string());
+  snprintf(tmp, sizeof(tmp), "VibeType %s  \xc2\xb7  " VT_VENDOR, vt_version_string());
   label(a, VT_FONT_SMALL, x, cy, tmp, u->th.text_dim);
 }
 
@@ -1166,8 +1166,11 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   {
     uint32_t c = !strcmp(a->state, "running") ? u->th.good
                  : (!strcmp(a->state, "offline") ? u->th.bad : u->th.warn);
-    cv_rect(cv, 24.0f, h - 44.0f, 10.0f, 10.0f, 5.0f, c);
-    cv_text(cv, VT_FONT_SMALL, 42.0f, h - 49.0f,
+    cv_text(cv, VT_FONT_SMALL, 24.0f, h - 84.0f, "Powered by", u->th.text_dim);
+    cv_text(cv, VT_FONT_BODY, 24.0f, h - 68.0f, VT_VENDOR, u->th.text);
+    cv_rect(cv, 24.0f, h - 34.0f, side - 48.0f, 1.0f, 0.0f, u->th.border);
+    cv_rect(cv, 24.0f, h - 44.0f + 20.0f - 4.0f, 10.0f, 10.0f, 5.0f, c);
+    cv_text(cv, VT_FONT_SMALL, 42.0f, h - 29.0f,
             a->we_paused ? "paused for practice" : a->state, u->th.text_dim);
   }
 

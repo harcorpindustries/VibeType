@@ -60,13 +60,14 @@ int vt_tray_create(const vt_tray_callbacks *cb) {
     g_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
     if (!g_item) return -1;
     g_item.button.title = @"⌨";
-    g_item.button.toolTip = @"VibeType";
+    g_item.button.toolTip = @"VibeType by Harcorp Industries";
     menu = [NSMenu new];
     [[menu addItemWithTitle:@"Open VibeType" action:@selector(openUI:) keyEquivalent:@""]
         setTarget:g_target];
     g_pause_item = [menu addItemWithTitle:@"Pause" action:@selector(togglePause:) keyEquivalent:@""];
     [g_pause_item setTarget:g_target];
     [menu addItem:[NSMenuItem separatorItem]];
+    [[menu addItemWithTitle:@"Harcorp Industries" action:nil keyEquivalent:@""] setEnabled:NO];
     [[menu addItemWithTitle:@"Quit VibeType" action:@selector(quit:) keyEquivalent:@""]
         setTarget:g_target];
     g_item.menu = menu;
@@ -84,7 +85,7 @@ void vt_tray_update(int state) {
   @autoreleasepool {
     g_pause_item.title = state == 1 ? @"Resume" : @"Pause";
     g_item.button.appearsDisabled = state != 0;
-    g_item.button.toolTip = state == 0   ? @"VibeType — running"
+    g_item.button.toolTip = state == 0   ? @"VibeType by Harcorp Industries — running"
                             : state == 1 ? @"VibeType — paused"
                                          : @"VibeType — waiting for permission";
   }
