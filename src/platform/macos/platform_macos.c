@@ -70,6 +70,8 @@ static uint64_t event_time_us(CGEventRef ev) {
   return (us <= now && now - us < 2000000u) ? us : now;
 }
 
+const char *vt_platform_name(void) { return "macos-eventtap"; }
+
 static int modifier_down(uint8_t hid, CGEventFlags flags) {
   size_t i;
   for (i = 0; i < sizeof(k_mod_bits) / sizeof(k_mod_bits[0]); i++)
