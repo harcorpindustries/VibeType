@@ -15,6 +15,7 @@
 
 #include "ipc.h"
 #include "sys.h"
+#include "osd.h"
 #include "tray.h"
 #include "vibetype/dict.h"
 #include "vibetype/engine.h"
@@ -70,6 +71,8 @@ typedef struct svc {
   vt_keyset stats_held;    /* to ignore auto-repeat */
   char stats_path[1100];
   uint64_t next_stats_save_us;
+  char layout_desc[160]; /* keyboard layout used to type (Linux) */
+  char layout_setting[64];
 } svc;
 
 static void vt_log(const char *fmt, ...) {
@@ -212,6 +215,7 @@ static int reload(svc *d, char *msg, size_t cap) {
   }
   d->last_error[0] = '\0';
   vt_log("loaded %zu entries from %s", d->dict.n_entries, d->config_path);
+  update_layout(d, 0);
   /* re-check the focused app against a possibly changed disabled_apps */
   d->app[0] = '\0';
   d->app_off = 0;
@@ -219,6 +223,24 @@ static int reload(svc *d, char *msg, size_t cap) {
   d->next_focus_us = 0;
   snprintf(msg, cap, "ok reloaded %zu entries", d->dict.n_entries);
   return 0;
+}
+
+/* Applies the keyboard_layout setting (Linux types through the layout) and
+ * follows the desktop when it changes. */
+static void update_layout(svc *d, int force) {
+  char desc[160];
+  if (!d->plat) return;
+  if (force || strcmp(d->layout_setting, d->dict.settings.keyboard_layout) != 0) {
+    memcpy(d->layout_setting, d->dict.settings.keyboard_layout, sizeof(d->layout_setting));
+    vt_platform_set_layout(d->plat, d->layout_setting);
+  } else {
+    vt_platform_check_layout(d->plat);
+  }
+  vt_platform_layout_desc(d->plat, desc, sizeof(desc));
+  if (strcmp(desc, d->layout_desc) != 0) {
+    memcpy(d->layout_desc, desc, sizeof(desc));
+    vt_log("keyboard layout: %s", desc);
+  }
 }
 
 /* ---- actions --------------------------------------------------------- */
@@ -343,9 +365,38 @@ static void type_text_entry(svc *d, const vt_entry *en, uint32_t idx, uint32_t f
   vt_expansion_free(&ex);
 }
 
+/* "t+h+e" and what it did, for the pop-up. */
+static void show_popup(svc *d, const vt_entry *en) {
+  char body[160];
+  size_t i, n = 0;
+  const char *src = en->payload ? en->payload : "";
+  if (en->action != VT_ACTION_TEXT) {
+    n = (size_t)snprintf(body, sizeof(body), "%s ", vt_action_name(en->action));
+    if (n >= sizeof(body)) n = sizeof(body) - 1;
+  }
+  for (i = 0; src[i] && n + 4 < sizeof(body); i++) {
+    char c = src[i];
+    if (c == '\n') break;
+    body[n++] = (c == '\t') ? ' ' : c;
+  }
+  if (src[i] && src[i] != '\n') {
+    /* too long: do not cut a UTF-8 sequence in half */
+    while (n > 0 && ((unsigned char)body[n - 1] & 0xC0) == 0x80) n--;
+    if (n > 0 && ((unsigned char)body[n - 1] & 0xC0) == 0xC0) n--;
+  }
+  if (src[i]) {
+    memcpy(body + n, "\xe2\x80\xa6", 3); /* "..." */
+    n += 3;
+  }
+  body[n] = '\0';
+  vt_osd_show(en->keys_spec ? en->keys_spec : "chord", body);
+  (void)d;
+}
+
 static void execute(svc *d, uint32_t idx, uint32_t flags) {
   const vt_entry *en = &d->dict.entries[idx];
   d->fired++;
+  if (d->dict.settings.popup) show_popup(d, en);
   d->counters[idx]++;
   d->last_was_text = 0;
   switch (en->action) {
@@ -475,6 +526,7 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
              chords, seqs, d->fired, d->app[0] ? d->app : "-", d->config_path);
     if (d->last_error[0]) append(resp, cap, "error %s\n", d->last_error);
     if (d->input_error[0]) append(resp, cap, "input %s\n", d->input_error);
+    if (d->layout_desc[0]) append(resp, cap, "layout %s\n", d->layout_desc);
     if (vt_engine_paused(d->eng))
       append(resp, cap, "paused-by %s\n",
              d->user_paused ? "you" : d->lease_until_us ? "practice" : "app");
@@ -664,6 +716,7 @@ static void housekeeping(svc *d, uint64_t now) {
       char msg[600];
       reload(d, msg, sizeof(msg));
     }
+    update_layout(d, 0);
   }
 }
 
@@ -783,6 +836,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
         if (vt_platform_create(&d->plat, &cb, &po, err, sizeof(err)) == 0) {
           vt_log("input backend: %s", vt_platform_name());
           d->input_error[0] = '\0';
+          update_layout(d, 1);
         } else {
           /* Usually a missing permission: keep answering requests and try
            * again, so granting access starts VibeType without a restart. */
@@ -815,6 +869,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
     }
   }
   if (d->tray) vt_tray_destroy();
+  vt_osd_shutdown();
   stats_save(d);
   vt_log("stopping");
 

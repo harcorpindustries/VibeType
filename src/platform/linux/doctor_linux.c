@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "vibetype/platform.h"
+#include "xkb_map.h"
 
 static int in_group(const char *name) {
   struct group *g = getgrnam(name);
@@ -47,9 +48,26 @@ void vt_platform_doctor(vt_doctor_report report, void *ud) {
 
   snprintf(msg, sizeof(msg), "session type: %s", session && *session ? session : "unknown");
   report(ud, VT_DOCTOR_OK, msg);
-  report(ud, VT_DOCTOR_OK,
-         "chord text is typed as US-keyboard keys: on other layouts, or for characters "
-         "such as accents, the output can differ (see the guide)");
+  {
+    char layout[64], variant[64], source[64], err[200];
+    vt_xkb_map *m = NULL;
+    vt_linux_detect_layout(NULL, layout, sizeof(layout), variant, sizeof(variant), source,
+                           sizeof(source));
+    if (vt_xkb_map_load(&m, layout, variant, err, sizeof(err)) == 0) {
+      snprintf(msg, sizeof(msg),
+               "keyboard layout %s%s%s%s (from %s): chord text is typed with it "
+               "(set keyboard_layout in Settings if this is wrong)",
+               layout, variant[0] ? "(" : "", variant, variant[0] ? ")" : "", source);
+      report(ud, VT_DOCTOR_OK, msg);
+      vt_xkb_map_free(m);
+    } else {
+      snprintf(msg, sizeof(msg),
+               "%.150s: chord text is typed as on a US keyboard, so on other layouts some "
+               "characters can come out wrong (install libxkbcommon to fix this)",
+               err);
+      report(ud, VT_DOCTOR_WARN, msg);
+    }
+  }
 
   if (access("/dev/uinput", W_OK) == 0) {
     report(ud, VT_DOCTOR_OK, "/dev/uinput is writable");

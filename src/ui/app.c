@@ -71,6 +71,8 @@ static void parse_status(vt_app *a, const char *r) {
     else if (!strncmp(line, "backend ", 8)) snprintf(a->backend, sizeof(a->backend), "%.63s", line + 8);
     else if (!strncmp(line, "simd ", 5)) snprintf(a->simd, sizeof(a->simd), "%.15s", line + 5);
     else if (!strncmp(line, "fired ", 6)) a->fired = strtoul(line + 6, NULL, 10);
+    else if (!strncmp(line, "layout ", 7))
+      snprintf(a->layout, sizeof(a->layout), "%.159s", line + 7);
     else if (!strncmp(line, "input ", 6))
       snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 6);
     p = nl ? nl + 1 : NULL;
@@ -273,6 +275,9 @@ static void load_dict(vt_app *a) {
   a->set_auto_space = a->dict.settings.auto_space;
   a->set_auto_cap = a->dict.settings.auto_capitalize;
   a->set_undo = a->dict.settings.undo_enabled;
+  a->set_popup = a->dict.settings.popup;
+  snprintf(a->set_layout, sizeof(a->set_layout), "%s", a->dict.settings.keyboard_layout);
+  memcpy(a->saved_layout, a->set_layout, sizeof(a->saved_layout));
   a->settings_dirty = 0;
   {
     int j;
@@ -1051,8 +1056,9 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
                 : !strcmp(a->state, "paused") || !strcmp(a->state, "waiting") ? u->th.warn
                                                                              : u->th.bad;
   ui_badge(u, x + 110.0f, cy + 18.0f, a->state, state_color, VT_RGBA(20, 20, 20, 255));
-  snprintf(tmp, sizeof(tmp), "input %s  \xc2\xb7  simd %s  \xc2\xb7  %lu chords fired",
-           a->backend[0] ? a->backend : "-", a->simd[0] ? a->simd : "-", a->fired);
+  snprintf(tmp, sizeof(tmp), "input %s  \xc2\xb7  simd %s  \xc2\xb7  %lu chords fired%s%.150s",
+           a->backend[0] ? a->backend : "-", a->simd[0] ? a->simd : "-", a->fired,
+           a->layout[0] ? "  \xc2\xb7  layout " : "", a->layout);
   label(a, VT_FONT_BODY, x + 20.0f, cy + 54.0f, a->service_up ? tmp : "VibeType is not running",
         u->th.text_dim);
   if (a->input_error[0]) {
@@ -1075,39 +1081,48 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
     vt_platform_open(a->config_path);
 
   cy += 170.0f;
-  card(a, x, cy, w, 260.0f);
+  card(a, x, cy, w, 272.0f);
   label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Timing and typing", u->th.text);
   snprintf(tmp, sizeof(tmp), "Chord window: %.0f ms (all keys must go down within this)",
            (double)a->set_window);
-  label(a, VT_FONT_BODY, x + 20.0f, cy + 56.0f, tmp, u->th.text);
-  if (ui_slider(u, ui_id("s_win", 0), x + 20.0f, cy + 80.0f, w - 40.0f, &a->set_window, 20.0f,
+  label(a, VT_FONT_BODY, x + 20.0f, cy + 50.0f, tmp, u->th.text);
+  if (ui_slider(u, ui_id("s_win", 0), x + 20.0f, cy + 72.0f, w - 40.0f, &a->set_window, 20.0f,
                 200.0f)) {
     a->set_window = floorf(a->set_window + 0.5f);
     a->settings_dirty = 1;
   }
   snprintf(tmp, sizeof(tmp), "Minimum hold: %.0f ms (shorter overlaps count as normal typing)",
            (double)a->set_overlap);
-  label(a, VT_FONT_BODY, x + 20.0f, cy + 112.0f, tmp, u->th.text);
-  if (ui_slider(u, ui_id("s_ovl", 0), x + 20.0f, cy + 136.0f, w - 40.0f, &a->set_overlap, 0.0f,
+  label(a, VT_FONT_BODY, x + 20.0f, cy + 100.0f, tmp, u->th.text);
+  if (ui_slider(u, ui_id("s_ovl", 0), x + 20.0f, cy + 122.0f, w - 40.0f, &a->set_overlap, 0.0f,
                 120.0f)) {
     a->set_overlap = floorf(a->set_overlap + 0.5f);
     a->settings_dirty = 1;
   }
-  if (ui_toggle(u, ui_id("s_space", 0), x + 20.0f, cy + 174.0f, &a->set_auto_space,
+  if (ui_toggle(u, ui_id("s_space", 0), x + 20.0f, cy + 156.0f, &a->set_auto_space,
                 "Add a space after words"))
     a->settings_dirty = 1;
-  if (ui_toggle(u, ui_id("s_cap", 0), x + 300.0f, cy + 174.0f, &a->set_auto_cap,
+  if (ui_toggle(u, ui_id("s_cap", 0), x + 300.0f, cy + 156.0f, &a->set_auto_cap,
                 "Shift capitalises"))
     a->settings_dirty = 1;
-  if (ui_toggle(u, ui_id("s_undo", 0), x + 540.0f, cy + 174.0f, &a->set_undo,
+  if (ui_toggle(u, ui_id("s_undo", 0), x + 540.0f, cy + 156.0f, &a->set_undo,
                 "Backspace undoes a chord"))
     a->settings_dirty = 1;
-  ui_text_field(u, ui_id("s_apps", 0), x + 20.0f, cy + 210.0f, w - 190.0f, 34.0f,
+  if (ui_toggle(u, ui_id("s_popup", 0), x + 20.0f, cy + 190.0f, &a->set_popup,
+                "Pop-up when a chord fires"))
+    a->settings_dirty = 1;
+#if defined(__linux__)
+  /* Linux types through the keyboard layout, so it must be the right one. */
+  ui_text_field(u, ui_id("s_layout", 0), x + 300.0f, cy + 186.0f, 300.0f, 30.0f, a->set_layout,
+                sizeof(a->set_layout), "Keyboard layout: auto (or de, fr, us(intl))", 0);
+  if (strcmp(a->set_layout, a->saved_layout) != 0) a->settings_dirty = 1;
+#endif
+  ui_text_field(u, ui_id("s_apps", 0), x + 20.0f, cy + 226.0f, w - 190.0f, 34.0f,
                 a->set_disabled, sizeof(a->set_disabled),
                 "Turn chords off in these apps, e.g. steam, minecraft", 0);
   if (strcmp(a->set_disabled, a->saved_disabled) != 0) a->settings_dirty = 1;
   if (a->settings_dirty &&
-      ui_button(u, ui_id("s_save", 0), x + w - 140.0f, cy + 210.0f, 120.0f, 34.0f, "Save", 1)) {
+      ui_button(u, ui_id("s_save", 0), x + w - 140.0f, cy + 226.0f, 120.0f, 34.0f, "Save", 1)) {
     char err[512], v[32];
     int ok = 1;
     snprintf(v, sizeof(v), "%.0f", (double)a->set_window);
@@ -1120,6 +1135,23 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
                              a->set_auto_cap ? "true" : "false", err, sizeof(err)) == 0;
     ok &= vt_cfg_set_setting(a->config_path, "undo", a->set_undo ? "true" : "false", err,
                              sizeof(err)) == 0;
+    ok &= vt_cfg_set_setting(a->config_path, "popup", a->set_popup ? "true" : "false", err,
+                             sizeof(err)) == 0;
+    if (strcmp(a->set_layout, a->saved_layout) != 0) {
+      /* keep only characters a layout name can have */
+      char v[80];
+      size_t i, n = 0;
+      v[n++] = '"';
+      for (i = 0; a->set_layout[i] && n + 2 < sizeof(v); i++) {
+        char c = a->set_layout[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '_' || c == '-' || c == '(' || c == ')' || c == '+' || c == ':')
+          v[n++] = c;
+      }
+      v[n++] = '"';
+      v[n] = '\0';
+      ok &= vt_cfg_set_setting(a->config_path, "keyboard_layout", v, err, sizeof(err)) == 0;
+    }
     {
       /* "steam, Minecraft" -> ["steam", "minecraft"] */
       char list[700];
@@ -1165,7 +1197,7 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
           x + w - 20.0f - vt_text_width(u->cv->fonts, VT_FONT_BODY, a->flash), cy + 20.0f,
           a->flash, a->flash_ok ? u->th.good : u->th.bad);
 
-  cy += 280.0f;
+  cy += 288.0f;
   {
     const vt_pack *p;
     int n = 0;
@@ -1207,7 +1239,7 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
         }
       }
     }
-    cy += 90.0f + 34.0f * (float)((n + 1) / 2);
+    cy += 84.0f + 34.0f * (float)((n + 1) / 2);
   }
   snprintf(tmp, sizeof(tmp), "VibeType %s  \xc2\xb7  " VT_VENDOR, vt_version_string());
   label(a, VT_FONT_SMALL, x, cy, tmp, u->th.text_dim);

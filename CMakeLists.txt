@@ -54,6 +54,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(vt_platform PRIVATE
     src/platform/linux/platform_linux.c
     src/platform/linux/keymap.c
+    src/platform/linux/xkb_map.c
     src/platform/linux/actions_linux.c
     src/platform/linux/doctor_linux.c
     src/platform/posix/spawn.c)
@@ -99,15 +100,16 @@ add_library(vt_service STATIC
 target_link_libraries(vt_service PUBLIC vt_platform)
 target_include_directories(vt_service PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/daemon)
 if(WIN32)
-  target_sources(vt_service PRIVATE src/daemon/tray_win32.c)
+  target_sources(vt_service PRIVATE src/daemon/tray_win32.c src/daemon/osd_win32.c)
   target_link_libraries(vt_service PUBLIC gdi32)
 elseif(APPLE)
-  target_sources(vt_service PRIVATE src/daemon/tray_macos.m)
-  set_source_files_properties(src/daemon/tray_macos.m PROPERTIES
+  target_sources(vt_service PRIVATE src/daemon/tray_macos.m src/daemon/osd_macos.m)
+  set_source_files_properties(src/daemon/tray_macos.m src/daemon/osd_macos.m PROPERTIES
     COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic;-Wno-conversion")
   target_link_libraries(vt_service PUBLIC "-framework Cocoa")
 else()
-  target_sources(vt_service PRIVATE src/daemon/tray_stub.c)
+  target_sources(vt_service PRIVATE src/daemon/tray_stub.c src/daemon/osd_linux.c)
+  target_link_libraries(vt_service PUBLIC ${CMAKE_DL_LIBS})
 endif()
 if(NOT WIN32)
   find_package(Threads REQUIRED)

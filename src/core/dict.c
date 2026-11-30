@@ -267,10 +267,23 @@ static int on_settings_value(load_ctx *c, const char *key,
         if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
     }
     return 0;
-  } else if (strcmp(key, "stats") == 0) {
+  } else if (strcmp(key, "stats") == 0 || strcmp(key, "popup") == 0) {
     if (v->type != VT_TOML_BOOL)
       return fail(err, errlen, line, "expected true/false for", key);
-    s->stats_enabled = v->b;
+    if (key[0] == 's') s->stats_enabled = v->b;
+    else s->popup = v->b;
+    return 0;
+  } else if (strcmp(key, "keyboard_layout") == 0) {
+    size_t i;
+    if (v->type != VT_TOML_STRING || v->str_len >= sizeof(s->keyboard_layout))
+      return fail(err, errlen, line, "expected a layout name such as \"de\" for", key);
+    for (i = 0; i < v->str_len; i++) {
+      char c = v->str[i];
+      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '_' || c == '-' || c == '(' || c == ')' || c == '+' || c == ':'))
+        return fail(err, errlen, line, "invalid keyboard layout", v->str);
+    }
+    memcpy(s->keyboard_layout, v->str, v->str_len + 1);
     return 0;
   } else if (strcmp(key, "undo") == 0 || strcmp(key, "auto_space") == 0 ||
            strcmp(key, "auto_capitalize") == 0) {

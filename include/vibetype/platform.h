@@ -58,6 +58,17 @@ int vt_platform_send_key(vt_platform *p, uint8_t key, int down);
 /* Types UTF-8 text. Returns 0, or -1 if some characters could not be typed. */
 int vt_platform_type_text(vt_platform *p, const char *utf8, size_t len);
 
+/* Keyboard layout used to type text. Only Linux needs one: there the
+ * virtual keyboard sends key codes that the desktop turns into characters
+ * with its own layout (Windows and macOS type Unicode directly). setting is
+ * "" or "auto" to follow the desktop, or an XKB name such as "de",
+ * "fr(bepo)" or "us(intl)". */
+void vt_platform_set_layout(vt_platform *p, const char *setting);
+/* Follows a layout change on the desktop (cheap; call every second or so). */
+void vt_platform_check_layout(vt_platform *p);
+/* The layout in use, e.g. "de (from GNOME)"; "system" where not needed. */
+void vt_platform_layout_desc(vt_platform *p, char *buf, size_t cap);
+
 /* Monotonic clock in microseconds (same base as key event timestamps). */
 uint64_t vt_platform_now_us(void);
 

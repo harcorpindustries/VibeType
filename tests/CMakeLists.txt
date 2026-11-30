@@ -49,6 +49,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   vt_set_warnings(test_linux_focus)
   add_test(NAME test_linux_focus COMMAND test_linux_focus)
 
+  add_executable(test_xkb test_xkb.c)
+  target_link_libraries(test_xkb PRIVATE vt_platform)
+  target_include_directories(test_xkb PRIVATE ${PROJECT_SOURCE_DIR}/src/platform/linux)
+  vt_set_warnings(test_xkb)
+  add_test(NAME test_xkb COMMAND test_xkb)
+  set_tests_properties(test_xkb PROPERTIES SKIP_RETURN_CODE 77)
+
   add_executable(test_linux_e2e integration/test_linux_e2e.c)
   target_link_libraries(test_linux_e2e PRIVATE vt_platform Threads::Threads)
   vt_set_warnings(test_linux_e2e)
