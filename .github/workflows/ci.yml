@@ -220,8 +220,10 @@ jobs:
           & $exe doctor
           Get-ScheduledTask -TaskName VibeType | Format-List TaskName,State
           & $exe uninstall
-          Start-Sleep 6
-          if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\VibeType')) { throw 'install dir still present' }
+          # The uninstaller runs in the background (this exe lives in the folder it removes).
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\VibeType'
+          for ($i = 0; $i -lt 60 -and (Test-Path $dir); $i++) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $dir) { throw 'install dir still present' }
           if (Get-ScheduledTask -TaskName VibeType -ErrorAction SilentlyContinue) { throw 'task still registered' }
           if (Get-Process vibetype-service -ErrorAction SilentlyContinue) { throw 'service still running' }
 

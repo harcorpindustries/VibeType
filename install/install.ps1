@@ -40,7 +40,11 @@ function Uninstall-VibeType {
   try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch {}
   Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'VibeType' -ErrorAction SilentlyContinue
   Remove-FromUserPath $InstallDir
-  if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
+  # A file can stay locked for a moment after its process exits: retry.
+  for ($i = 0; $i -lt 10 -and (Test-Path $InstallDir); $i++) {
+    try { Remove-Item -Recurse -Force $InstallDir -ErrorAction Stop } catch { Start-Sleep -Milliseconds 500 }
+  }
+  if (Test-Path $InstallDir) { Write-Warning "Could not remove $InstallDir; delete it by hand." }
   Say "VibeType removed. Your chords are kept in $env:USERPROFILE\.config\vibetype (delete it to remove them too)."
 }
 
