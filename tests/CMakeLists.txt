@@ -83,6 +83,11 @@ if(VT_BUILD_UI)
   target_link_libraries(ui_docs_shots PRIVATE vt_ui_core)
   vt_set_warnings(ui_docs_shots)
 
+  add_executable(test_speed test_speed.c)
+  target_link_libraries(test_speed PRIVATE vt_ui_core)
+  vt_set_warnings(test_speed)
+  add_test(NAME test_speed COMMAND test_speed)
+
   add_executable(test_lessons test_lessons.c)
   target_link_libraries(test_lessons PRIVATE vt_ui_core)
   vt_set_warnings(test_lessons)

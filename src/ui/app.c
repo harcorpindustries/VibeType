@@ -324,6 +324,7 @@ void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
   load_dict(a);
   new_speed_test(a);
   a->focused = 1;
+  a->last_frame_screen = -1;
   snprintf(a->state, sizeof(a->state), "offline");
 }
 
@@ -342,6 +343,7 @@ int vt_app_captures_keys(const vt_app *a) {
 }
 
 void vt_app_focus(vt_app *a, int focused) {
+  if (focused && !a->focused) a->target_shown = a->now; /* back from elsewhere */
   a->focused = focused;
   want_pause(a, focused && vt_app_captures_keys(a));
 }
@@ -385,7 +387,10 @@ static void practice_result(vt_app *a, uint32_t entry) {
   t->attempts++;
   a->total_attempts++;
   if (entry == t->entry) {
-    double ms = (a->now - a->target_shown) * 1000.0;
+    /* From the word appearing to the chord's last key going down: holding
+     * and releasing the keys does not count. */
+    double ms = (a->last_down - a->target_shown) * 1000.0;
+    if (ms < 0.0) ms = 0.0;
     t->correct++;
     if (t->box < 4) t->box++;
     a->streak++;
@@ -462,6 +467,7 @@ void vt_app_key(vt_app *a, uint8_t hid, int down, double t) {
   vt_key_event ev;
   if (!vt_app_captures_keys(a) || !a->eng || hid == 0) return;
   a->now = t;
+  if (down) a->last_down = t;
   if (down) vt_keyset_add((vt_keyset *)(void *)a->held, hid);
   else vt_keyset_remove((vt_keyset *)(void *)a->held, hid);
   if (vt_key_is_shift(hid)) {
@@ -471,7 +477,15 @@ void vt_app_key(vt_app *a, uint8_t hid, int down, double t) {
   ev.t_us = (uint64_t)(t * 1e6);
   ev.key = hid;
   ev.dir = (uint8_t)(down ? VT_DOWN : VT_UP);
-  vt_engine_feed(a->eng, &ev, on_engine_output, a);
+  if (vt_engine_feed(a->eng, &ev, on_engine_output, a) == VT_PASS) {
+    /* Keys that are not part of any chord (space, for one) pass straight
+     * through without an output event; they are typed all the same. */
+    vt_output o;
+    memset(&o, 0, sizeof(o));
+    o.kind = VT_OUT_REPLAY;
+    o.ev = ev;
+    on_engine_output(a, &o);
+  }
 }
 
 double vt_app_next_wakeup(const vt_app *a) {
@@ -1140,6 +1154,9 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   int i, prev = a->screen;
 
   a->now = in->time;
+  /* The practice clock starts when the page is actually on screen. */
+  if (a->screen == VT_SCREEN_PRACTICE && a->last_frame_screen != VT_SCREEN_PRACTICE)
+    a->target_shown = a->now;
   if (a->now >= a->next_poll) {
     int64_t m = vt_file_mtime(a->config_path);
     poll_status(a);
@@ -1183,6 +1200,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   }
   ui_end(u);
 
+  a->last_frame_screen = a->screen;
   if (a->screen != prev) {
     if (a->eng) vt_engine_flush(a->eng, NULL, NULL);
     memset(a->held, 0, sizeof(a->held));
