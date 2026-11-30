@@ -72,7 +72,10 @@ int main(void) {
   vt_dict_free(&d);
 
   vt_dict_init(&d);
-  VT_CHECK_EQ_INT(vt_dict_load_string(&d, "[settings]\npacks = [\"nope\"]\n", 26, err, sizeof(err)), 0);
+  {
+    const char *bad = "[settings]\npacks = [\"nope\"]\n";
+    VT_CHECK_EQ_INT(vt_dict_load_string(&d, bad, strlen(bad), err, sizeof(err)), 0);
+  }
   VT_CHECK_EQ_INT(vt_dict_apply_packs(&d, err, sizeof(err)), -1);
   VT_CHECK_EQ_STR(err, "unknown chord pack 'nope'");
   vt_dict_free(&d);
