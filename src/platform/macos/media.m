@@ -25,3 +25,15 @@ int vt_mac_media_key(int nx_key) {
   }
   return 0;
 }
+
+/* Opt out of App Nap and timer coalescing: chord timing needs timers that
+ * fire on time even when VibeType is not the frontmost app. */
+void vt_mac_latency_critical(void);
+
+void vt_mac_latency_critical(void) {
+  static id activity = nil;
+  if (activity) return;
+  activity = [[NSProcessInfo processInfo]
+      beginActivityWithOptions:(NSActivityUserInitiated | NSActivityLatencyCritical)
+                        reason:@"Keyboard chord timing"];
+}

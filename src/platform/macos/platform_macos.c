@@ -157,6 +157,8 @@ static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
   return ev;
 }
 
+void vt_mac_latency_critical(void); /* media.m */
+
 int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
                        const vt_platform_options *opt, char *err,
                        size_t errlen) {
@@ -171,6 +173,7 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
     return -1;
   }
   p->cb = *cb;
+  vt_mac_latency_critical();
   atomic_init(&p->stop, 0);
   atomic_init(&p->wake, 0);
   p->tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap,
@@ -254,7 +257,7 @@ int vt_platform_run(vt_platform *p) {
 
 
 
-int vt_mac_media_key(int nx_key); /* media.m */
+int vt_mac_media_key(int nx_key);    /* media.m */
 
 /* NX_KEYTYPE_* codes for keys that macOS handles as system events. */
 static int nx_key_for(uint8_t hid) {

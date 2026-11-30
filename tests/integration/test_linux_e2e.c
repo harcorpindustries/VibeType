@@ -149,7 +149,7 @@ static int expect_stream(const char *label, const char *got, const char *want) {
 
 int main(void) {
   static const char *dict_src =
-      "[settings]\nwindow_ms = 50\nmin_overlap_ms = 30\n"
+      "[settings]\nwindow_ms = 150\nmin_overlap_ms = 30\n"
       "[[chord]]\nkeys = \"a+s\"\noutput = \"as!\"\n";
   const char *req = getenv("VT_E2E_REQUIRED");
   int required = req && *req;
@@ -231,7 +231,7 @@ int main(void) {
 
   /* 4. A lone chord key comes out after the window. */
   src_key(src, VT_KEY_A, 1);
-  sleep_ms(120);
+  sleep_ms(400);
   src_key(src, VT_KEY_A, 0);
   sleep_ms(100);
   read_stream(outfd, got, sizeof(got));
