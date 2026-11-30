@@ -138,6 +138,16 @@ jobs:
           sleep 4
           for i in $(seq 1 50); do vibetype status && break; sleep 0.3; done
           vibetype status | grep -q "state running"
+      - name: Service logs on failure (Linux / macOS)
+        if: failure() && runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            systemctl --user status vibetype.service --no-pager || true
+            journalctl --user -u vibetype.service --no-pager -n 80 || true
+          else
+            launchctl print "gui/$(id -u)/com.harcorpindustries.vibetype" || true
+            tail -n 80 "$HOME/Library/Logs/vibetype.log" || true
+          fi
       - name: Uninstall (Linux / macOS)
         if: runner.os != 'Windows'
         run: |

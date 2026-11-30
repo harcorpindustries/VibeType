@@ -240,9 +240,9 @@ static int cmd_uninstall(void) {
     return 1;
   }
   snprintf(line, sizeof(line), "sh '%s' --uninstall", script);
-#endif
   fflush(stdout);
   return system(line) == 0 ? 0 : 1;
+#endif
 }
 
 int vt_cli_main(int argc, char **argv) {
