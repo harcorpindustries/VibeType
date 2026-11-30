@@ -155,6 +155,8 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           export PATH="$HOME/.local/bin:$PATH"
+          # Every program from the archive is installed (the window too).
+          for prog in vibetype vibetype-ui; do test -x "$HOME/.local/bin/$prog"; done
           for i in $(seq 1 50); do vibetype status && break; sleep 0.3; done
           vibetype status
           vibetype doctor || true
@@ -190,6 +192,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           vibetype uninstall
           test ! -e "$HOME/.local/bin/vibetype"
+          test ! -e "$HOME/.local/bin/vibetype-ui"
           test ! -e "$HOME/.local/share/vibetype"
           test ! -e "$HOME/.config/systemd/user/vibetype.service"
           test ! -e "$HOME/Library/LaunchAgents/com.harcorpindustries.vibetype.plist"
@@ -208,6 +211,9 @@ jobs:
         shell: pwsh
         run: |
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\VibeType\vibetype.exe'
+          foreach ($p in 'vibetype.exe','vibetype-ui.exe','vibetype-service.exe') {
+            if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\VibeType\$p"))) { throw "$p not installed" }
+          }
           $ok = $false
           for ($i = 0; $i -lt 50; $i++) { & $exe status; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; Start-Sleep -Milliseconds 300 }
           if (-not $ok) { Get-Content "$env:LOCALAPPDATA\VibeType\vibetype.log" -ErrorAction SilentlyContinue; throw 'service did not start' }

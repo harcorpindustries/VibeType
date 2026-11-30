@@ -70,7 +70,7 @@ uninstall() {
   if [ "$PLATFORM" = linux ] && command -v systemctl >/dev/null 2>&1; then
     systemctl --user daemon-reload >/dev/null 2>&1 || true
   fi
-  rm -f "$BIN_DIR/vibetype"
+  rm -f "$BIN_DIR/vibetype" "$BIN_DIR/vibetype-ui"
   rm -rf "$SHARE_DIR"
   if [ "$PLATFORM" = linux ] && [ -f "$UDEV_RULE" ]; then
     say "Removing $UDEV_RULE (needs sudo)"
@@ -121,15 +121,21 @@ tar -xzf "$TMP/$ASSET" -C "$TMP/x"
 stop_service
 say "Installing to $BIN_DIR"
 mkdir -p "$BIN_DIR" "$SHARE_DIR"
-cp "$TMP/x/bin/vibetype" "$BIN_DIR/vibetype.new"
-chmod 755 "$BIN_DIR/vibetype.new"
-mv -f "$BIN_DIR/vibetype.new" "$BIN_DIR/vibetype"
+# Every program in the archive: vibetype, and the window (vibetype-ui).
+for prog in "$TMP"/x/bin/*; do
+  name="$(basename "$prog")"
+  cp "$prog" "$BIN_DIR/$name.new"
+  chmod 755 "$BIN_DIR/$name.new"
+  mv -f "$BIN_DIR/$name.new" "$BIN_DIR/$name"
+done
 cp -R "$TMP/x/share/vibetype/." "$SHARE_DIR/"
 cp "$0" "$SHARE_DIR/install.sh" 2>/dev/null || true
 if [ "$PLATFORM" = macos ]; then
   # Downloaded binaries are quarantined; this one was fetched over HTTPS
   # from the official release and checksum-verified.
-  xattr -d com.apple.quarantine "$BIN_DIR/vibetype" 2>/dev/null || true
+  for prog in "$TMP"/x/bin/*; do
+    xattr -d com.apple.quarantine "$BIN_DIR/$(basename "$prog")" 2>/dev/null || true
+  done
 fi
 
 # ---- permissions -----------------------------------------------------------
