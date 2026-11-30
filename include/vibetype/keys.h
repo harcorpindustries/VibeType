@@ -73,7 +73,16 @@ enum {
   VT_KEY_RCTRL = 0xE4,
   VT_KEY_RSHIFT = 0xE5,
   VT_KEY_RALT = 0xE6,
-  VT_KEY_RMETA = 0xE7
+  VT_KEY_RMETA = 0xE7,
+  /* 0xE8.. are reserved by HID; used here (as Linux does) for media keys. */
+  VT_KEY_MEDIA_PLAYPAUSE = 0xE8,
+  VT_KEY_MEDIA_STOP = 0xE9,
+  VT_KEY_MEDIA_PREV = 0xEA,
+  VT_KEY_MEDIA_NEXT = 0xEB,
+  VT_KEY_SLEEP = 0xF8,
+  VT_KEY_SCREENLOCK = 0xF9,
+  VT_KEY_BRIGHTNESS_DOWN = 0xFC,
+  VT_KEY_BRIGHTNESS_UP = 0xFD
 };
 
 /* Looks up a key by name ("a", "space", "lshift", ";", "f5" ...), ignoring

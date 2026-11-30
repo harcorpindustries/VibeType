@@ -1,0 +1,37 @@
+/* Placeholder backend for platforms whose input layer is not built yet. */
+#include <stdio.h>
+#include <time.h>
+
+#include "vibetype/platform.h"
+
+int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
+                       const vt_platform_options *opt, char *err,
+                       size_t errlen) {
+  (void)cb;
+  (void)opt;
+  *out = NULL;
+  snprintf(err, errlen, "input capture is not implemented on this platform yet");
+  return -1;
+}
+
+void vt_platform_destroy(vt_platform *p) { (void)p; }
+int vt_platform_run(vt_platform *p) { (void)p; return -1; }
+void vt_platform_stop(vt_platform *p) { (void)p; }
+
+int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
+  (void)p; (void)key; (void)down;
+  return -1;
+}
+
+int vt_platform_type_text(vt_platform *p, const char *utf8, size_t len) {
+  (void)p; (void)utf8; (void)len;
+  return -1;
+}
+
+uint64_t vt_platform_now_us(void) {
+  struct timespec ts;
+  timespec_get(&ts, TIME_UTC);
+  return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+
+const char *vt_platform_name(void) { return "stub"; }
