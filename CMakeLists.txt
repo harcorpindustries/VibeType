@@ -35,6 +35,21 @@ target_include_directories(vt_core PUBLIC
 )
 vt_set_warnings(vt_core)
 
+# ---- OS input layer ------------------------------------------------------
+add_library(vt_platform STATIC src/platform/ascii_map.c)
+target_link_libraries(vt_platform PUBLIC vt_core)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_sources(vt_platform PRIVATE
+    src/platform/linux/platform_linux.c
+    src/platform/linux/keymap.c)
+  set(VT_PLATFORM_BACKEND linux)
+else()
+  target_sources(vt_platform PRIVATE src/platform/platform_stub.c)
+  set(VT_PLATFORM_BACKEND stub)
+endif()
+vt_set_warnings(vt_platform)
+message(STATUS "VibeType input backend: ${VT_PLATFORM_BACKEND}")
+
 option(VT_BUILD_BENCH "Build micro-benchmarks" ON)
 
 if(VT_BUILD_TESTS)

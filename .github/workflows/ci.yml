@@ -54,6 +54,22 @@ jobs:
           [ -f build/bench/Release/bench_scan.exe ] && exe=build/bench/Release/bench_scan.exe
           "$exe" 3000
 
+  linux-e2e:
+    name: linux-e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Enable uinput
+        run: |
+          sudo modprobe uinput || (sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uinput)
+          ls -l /dev/uinput
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_WERROR=ON -DVT_SANITIZE=ON -DCMAKE_C_COMPILER=clang
+          cmake --build build --parallel --target test_linux_e2e
+      - name: End-to-end input test
+        run: sudo VT_E2E_REQUIRED=1 ./build/tests/test_linux_e2e
+
   sanitizers:
     name: linux-sanitizers
     runs-on: ubuntu-latest

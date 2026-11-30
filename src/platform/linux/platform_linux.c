@@ -1,0 +1,381 @@
+/* Linux backend: grab keyboards through evdev and re-emit what should pass
+ * through a uinput virtual keyboard. Works on X11, Wayland and the console.
+ * Needs read access to /dev/input/event* and write access to /dev/uinput. */
+#define _GNU_SOURCE
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <linux/uinput.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/eventfd.h>
+#include <sys/inotify.h>
+#include <sys/ioctl.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "keymap.h"
+#include "vibetype/keys.h"
+#include "vibetype/keyset.h"
+#include "vibetype/platform.h"
+
+#define VT_UINPUT_NAME "VibeType Virtual Keyboard"
+#define VT_MAX_DEVS 32
+#define VT_BITS_LONGS(n) (((n) + 8 * sizeof(long) - 1) / (8 * sizeof(long)))
+
+typedef struct {
+  int fd;
+  char path[300];
+} vt_dev;
+
+struct vt_platform {
+  vt_platform_callbacks cb;
+  char filter[128];
+  int ufd;
+  int stop_fd;
+  int ino_fd;
+  vt_dev devs[VT_MAX_DEVS];
+  int ndev;
+  vt_keyset out_down; /* keys held on the virtual keyboard */
+  uint64_t rescan_at;
+  int stopping;
+};
+
+uint64_t vt_platform_now_us(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+
+const char *vt_platform_name(void) { return "linux-evdev"; }
+
+static int test_bit(const unsigned long *bits, unsigned bit) {
+  return (int)((bits[bit / (8 * sizeof(long))] >> (bit % (8 * sizeof(long)))) & 1ul);
+}
+
+static int is_keyboard(int fd) {
+  unsigned long bits[VT_BITS_LONGS(KEY_CNT)];
+  memset(bits, 0, sizeof(bits));
+  if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(bits)), bits) < 0) return 0;
+  return test_bit(bits, KEY_A) && test_bit(bits, KEY_Z) &&
+         test_bit(bits, KEY_SPACE) && test_bit(bits, KEY_ENTER);
+}
+
+static int any_key_held(int fd) {
+  unsigned long bits[VT_BITS_LONGS(KEY_CNT)];
+  size_t i;
+  memset(bits, 0, sizeof(bits));
+  if (ioctl(fd, EVIOCGKEY(sizeof(bits)), bits) < 0) return 0;
+  for (i = 0; i < sizeof(bits) / sizeof(bits[0]); i++)
+    if (bits[i]) return 1;
+  return 0;
+}
+
+static void uemit(vt_platform *p, uint16_t type, uint16_t code, int32_t value) {
+  struct input_event ev;
+  ssize_t w;
+  memset(&ev, 0, sizeof(ev));
+  ev.type = type;
+  ev.code = code;
+  ev.value = value;
+  do {
+    w = write(p->ufd, &ev, sizeof(ev));
+  } while (w < 0 && errno == EINTR);
+}
+
+static void uemit_key(vt_platform *p, uint16_t code, int32_t value) {
+  uemit(p, EV_KEY, code, value);
+  uemit(p, EV_SYN, SYN_REPORT, 0);
+}
+
+static int create_uinput(vt_platform *p, char *err, size_t errlen) {
+  struct uinput_setup us;
+  int code;
+  p->ufd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+  if (p->ufd < 0) {
+    snprintf(err, errlen,
+             "cannot open /dev/uinput: %s (see 'vibetype doctor' for the udev rule)",
+             strerror(errno));
+    return -1;
+  }
+  ioctl(p->ufd, UI_SET_EVBIT, EV_KEY);
+  ioctl(p->ufd, UI_SET_EVBIT, EV_SYN);
+  for (code = 1; code < KEY_MAX; code++) ioctl(p->ufd, UI_SET_KEYBIT, code);
+  memset(&us, 0, sizeof(us));
+  us.id.bustype = BUS_VIRTUAL;
+  us.id.vendor = 0x1209;
+  us.id.product = 0x5654;
+  us.id.version = 1;
+  snprintf(us.name, sizeof(us.name), "%s", VT_UINPUT_NAME);
+  if (ioctl(p->ufd, UI_DEV_SETUP, &us) < 0 || ioctl(p->ufd, UI_DEV_CREATE) < 0) {
+    snprintf(err, errlen, "cannot create uinput device: %s", strerror(errno));
+    close(p->ufd);
+    p->ufd = -1;
+    return -1;
+  }
+  return 0;
+}
+
+static int dev_index(const vt_platform *p, const char *path) {
+  int i;
+  for (i = 0; i < p->ndev; i++)
+    if (strcmp(p->devs[i].path, path) == 0) return i;
+  return -1;
+}
+
+static void dev_remove(vt_platform *p, int i) {
+  ioctl(p->devs[i].fd, EVIOCGRAB, 0);
+  close(p->devs[i].fd);
+  p->devs[i] = p->devs[--p->ndev];
+}
+
+/* Returns 1 if grabbed, 0 if skipped, -1 if permission denied. */
+static int try_open_device(vt_platform *p, const char *path, uint64_t now) {
+  char name[256];
+  int fd;
+  if (dev_index(p, path) >= 0 || p->ndev >= VT_MAX_DEVS) return 0;
+  fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+  if (fd < 0) return errno == EACCES ? -1 : 0;
+  memset(name, 0, sizeof(name));
+  ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+  if (strcmp(name, VT_UINPUT_NAME) == 0 || !is_keyboard(fd) ||
+      (p->filter[0] && !strstr(name, p->filter))) {
+    close(fd);
+    return 0;
+  }
+  if (any_key_held(fd)) {
+    /* Grabbing now would leave that key stuck down; try again shortly. */
+    close(fd);
+    if (!p->rescan_at || p->rescan_at > now + 200000u) p->rescan_at = now + 200000u;
+    return 0;
+  }
+  if (ioctl(fd, EVIOCGRAB, 1) < 0) {
+    close(fd);
+    return 0;
+  }
+  p->devs[p->ndev].fd = fd;
+  snprintf(p->devs[p->ndev].path, sizeof(p->devs[p->ndev].path), "%s", path);
+  p->ndev++;
+  return 1;
+}
+
+/* Returns number grabbed, or -1 if every candidate was permission denied. */
+static int scan_devices(vt_platform *p) {
+  DIR *d = opendir("/dev/input");
+  struct dirent *de;
+  int grabbed = 0, denied = 0;
+  uint64_t now = vt_platform_now_us();
+  if (!d) return 0;
+  while ((de = readdir(d)) != NULL) {
+    char path[300];
+    int r;
+    if (strncmp(de->d_name, "event", 5) != 0) continue;
+    snprintf(path, sizeof(path), "/dev/input/%s", de->d_name);
+    r = try_open_device(p, path, now);
+    if (r > 0) grabbed++;
+    else if (r < 0) denied++;
+  }
+  closedir(d);
+  return (grabbed == 0 && denied > 0 && p->ndev == 0) ? -1 : grabbed;
+}
+
+int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
+                       const vt_platform_options *opt, char *err,
+                       size_t errlen) {
+  vt_platform *p;
+  *out = NULL;
+  p = (vt_platform *)calloc(1, sizeof(*p));
+  if (!p) {
+    snprintf(err, errlen, "out of memory");
+    return -1;
+  }
+  p->cb = *cb;
+  p->ufd = p->stop_fd = p->ino_fd = -1;
+  if (opt && opt->device_filter)
+    snprintf(p->filter, sizeof(p->filter), "%s", opt->device_filter);
+
+  if (create_uinput(p, err, errlen)) goto fail;
+  p->stop_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+  if (p->stop_fd < 0) {
+    snprintf(err, errlen, "eventfd: %s", strerror(errno));
+    goto fail;
+  }
+  p->ino_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  if (p->ino_fd >= 0) inotify_add_watch(p->ino_fd, "/dev/input", IN_CREATE | IN_ATTRIB);
+  if (scan_devices(p) < 0) {
+    snprintf(err, errlen,
+             "no permission to read /dev/input/event* (add your user to the "
+             "'input' group, then log out and back in)");
+    goto fail;
+  }
+  *out = p;
+  return 0;
+fail:
+  vt_platform_destroy(p);
+  return -1;
+}
+
+void vt_platform_destroy(vt_platform *p) {
+  int k;
+  if (!p) return;
+  while (p->ndev > 0) dev_remove(p, p->ndev - 1);
+  if (p->ufd >= 0) {
+    /* Release anything still held on the virtual keyboard. */
+    for (k = 0; k < 256; k++) {
+      if (vt_keyset_has(&p->out_down, (uint8_t)k)) {
+        uint16_t code = vt_linux_from_hid((uint8_t)k);
+        if (code) uemit_key(p, code, 0);
+      }
+    }
+    ioctl(p->ufd, UI_DEV_DESTROY);
+    close(p->ufd);
+  }
+  if (p->stop_fd >= 0) close(p->stop_fd);
+  if (p->ino_fd >= 0) close(p->ino_fd);
+  free(p);
+}
+
+void vt_platform_stop(vt_platform *p) {
+  uint64_t one = 1;
+  ssize_t w = write(p->stop_fd, &one, sizeof(one));
+  (void)w;
+}
+
+static void track_out(vt_platform *p, uint8_t hid, int down) {
+  if (!hid) return;
+  if (down) vt_keyset_add(&p->out_down, hid);
+  else vt_keyset_remove(&p->out_down, hid);
+}
+
+int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
+  uint16_t code = vt_linux_from_hid(key);
+  if (!code) return -1;
+  uemit_key(p, code, down ? 1 : 0);
+  track_out(p, key, down);
+  return 0;
+}
+
+int vt_platform_type_text(vt_platform *p, const char *s, size_t len) {
+  static const uint8_t mods[] = {VT_KEY_LSHIFT, VT_KEY_RSHIFT, VT_KEY_LCTRL,
+                                 VT_KEY_RCTRL,  VT_KEY_LALT,   VT_KEY_RALT,
+                                 VT_KEY_LMETA,  VT_KEY_RMETA};
+  uint8_t released[sizeof(mods)];
+  size_t nrel = 0, i;
+  int rc = 0;
+
+  /* Held modifiers would change what the keys produce: lift them. */
+  for (i = 0; i < sizeof(mods); i++) {
+    if (vt_keyset_has(&p->out_down, mods[i])) {
+      vt_platform_send_key(p, mods[i], 0);
+      released[nrel++] = mods[i];
+    }
+  }
+  for (i = 0; i < len; i++) {
+    uint8_t key;
+    int shift;
+    if ((unsigned char)s[i] >= 0x80 || vt_ascii_to_key(s[i], &key, &shift)) {
+      rc = -1; /* not typeable on a US layout via key codes */
+      continue;
+    }
+    if (shift) vt_platform_send_key(p, VT_KEY_LSHIFT, 1);
+    vt_platform_send_key(p, key, 1);
+    vt_platform_send_key(p, key, 0);
+    if (shift) vt_platform_send_key(p, VT_KEY_LSHIFT, 0);
+  }
+  for (i = 0; i < nrel; i++) vt_platform_send_key(p, released[i], 1);
+  return rc;
+}
+
+static void handle_key(vt_platform *p, uint16_t code, int32_t value) {
+  vt_key_event ev;
+  uint8_t hid = vt_linux_to_hid(code);
+  if (!hid) { /* a key VibeType does not know: forward untouched */
+    uemit_key(p, code, value);
+    return;
+  }
+  ev.t_us = vt_platform_now_us();
+  ev.key = hid;
+  ev.dir = (uint8_t)(value == 0 ? VT_UP : VT_DOWN);
+  if (p->cb.on_key(p->cb.ud, &ev) == VT_PASS) {
+    uemit_key(p, code, value);
+    track_out(p, hid, value != 0);
+  }
+}
+
+static void read_device(vt_platform *p, int i) {
+  struct input_event evs[64];
+  for (;;) {
+    ssize_t n = read(p->devs[i].fd, evs, sizeof(evs));
+    size_t k, cnt;
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      if (errno != EAGAIN) dev_remove(p, i); /* unplugged */
+      return;
+    }
+    if (n == 0) return;
+    cnt = (size_t)n / sizeof(evs[0]);
+    for (k = 0; k < cnt; k++)
+      if (evs[k].type == EV_KEY) handle_key(p, evs[k].code, evs[k].value);
+  }
+}
+
+static void run_timers(vt_platform *p) {
+  int guard = 0;
+  for (;;) {
+    uint64_t dl = p->cb.next_deadline ? p->cb.next_deadline(p->cb.ud) : 0;
+    uint64_t now = vt_platform_now_us();
+    if (!dl || now < dl || guard++ > 16) return;
+    p->cb.on_timer(p->cb.ud, now);
+  }
+}
+
+int vt_platform_run(vt_platform *p) {
+  while (!p->stopping) {
+    struct pollfd fds[VT_MAX_DEVS + 2];
+    int nf = 0, i, timeout = -1, r;
+    uint64_t now = vt_platform_now_us(), wake = 0;
+    uint64_t dl = p->cb.next_deadline ? p->cb.next_deadline(p->cb.ud) : 0;
+    int ndev_polled = p->ndev;
+
+    if (dl) wake = dl;
+    if (p->rescan_at && (!wake || p->rescan_at < wake)) wake = p->rescan_at;
+    if (wake) timeout = wake <= now ? 0 : (int)((wake - now + 999u) / 1000u);
+
+    fds[nf].fd = p->stop_fd;
+    fds[nf++].events = POLLIN;
+    fds[nf].fd = p->ino_fd;
+    fds[nf++].events = POLLIN;
+    for (i = 0; i < ndev_polled; i++) {
+      fds[nf].fd = p->devs[i].fd;
+      fds[nf++].events = POLLIN;
+    }
+    r = poll(fds, (nfds_t)nf, timeout);
+    if (r < 0 && errno != EINTR) return -1;
+
+    if (r > 0) {
+      if (fds[0].revents & POLLIN) break;
+      if (p->ino_fd >= 0 && (fds[1].revents & POLLIN)) {
+        char buf[4096];
+        while (read(p->ino_fd, buf, sizeof(buf)) > 0) {
+        }
+        /* New node: give udev a moment to apply permissions. */
+        p->rescan_at = vt_platform_now_us() + 150000u;
+      }
+      /* Walk backwards so removals do not disturb unvisited entries. */
+      for (i = ndev_polled - 1; i >= 0; i--) {
+        if (i < p->ndev && (fds[2 + i].revents & (POLLIN | POLLERR | POLLHUP)))
+          read_device(p, i);
+      }
+    }
+    run_timers(p);
+    if (p->rescan_at && vt_platform_now_us() >= p->rescan_at) {
+      p->rescan_at = 0;
+      scan_devices(p);
+    }
+  }
+  return 0;
+}

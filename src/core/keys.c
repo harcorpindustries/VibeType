@@ -67,6 +67,12 @@ static const key_name k_names[] = {
   {"cmd", VT_KEY_LMETA}, {"win", VT_KEY_LMETA},
   {"rctrl", VT_KEY_RCTRL}, {"rshift", VT_KEY_RSHIFT}, {"ralt", VT_KEY_RALT},
   {"rmeta", VT_KEY_RMETA},
+  {"playpause", VT_KEY_MEDIA_PLAYPAUSE}, {"play", VT_KEY_MEDIA_PLAYPAUSE},
+  {"stop", VT_KEY_MEDIA_STOP}, {"prev", VT_KEY_MEDIA_PREV},
+  {"previous", VT_KEY_MEDIA_PREV}, {"next", VT_KEY_MEDIA_NEXT},
+  {"sleep", VT_KEY_SLEEP}, {"lock", VT_KEY_SCREENLOCK},
+  {"brightnessdown", VT_KEY_BRIGHTNESS_DOWN},
+  {"brightnessup", VT_KEY_BRIGHTNESS_UP},
 };
 
 #define K_NAME_COUNT (sizeof(k_names) / sizeof(k_names[0]))

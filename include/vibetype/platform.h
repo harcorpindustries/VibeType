@@ -1,0 +1,71 @@
+/* OS input layer: captures physical key events system-wide, lets the caller
+ * decide per event whether to pass or swallow it, and injects keys/text.
+ *
+ *   Linux:   evdev (exclusive grab) + uinput virtual keyboard
+ *   Windows: low-level keyboard hook + SendInput
+ *   macOS:   CGEventTap + CGEventPost
+ *
+ * All callbacks run on the thread that called vt_platform_run(). The
+ * injection functions must be called from that thread too (typically from
+ * inside the callbacks). */
+#ifndef VIBETYPE_PLATFORM_H
+#define VIBETYPE_PLATFORM_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "vibetype/engine.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct vt_platform vt_platform;
+
+typedef struct vt_platform_callbacks {
+  /* Every physical key event. Return VT_PASS to deliver it unchanged. */
+  vt_verdict (*on_key)(void *ud, const vt_key_event *ev);
+  /* Timer: called once now_us >= next_deadline(). */
+  void (*on_timer)(void *ud, uint64_t now_us);
+  /* Next timer deadline in vt_platform_now_us() time, or 0 for none. */
+  uint64_t (*next_deadline)(void *ud);
+  void *ud;
+} vt_platform_callbacks;
+
+typedef struct vt_platform_options {
+  /* Linux: only grab input devices whose name contains this (NULL = all
+   * keyboards). Ignored elsewhere. */
+  const char *device_filter;
+} vt_platform_options;
+
+/* Returns 0 on success; on failure err explains what is missing (for
+ * example a permission) and *out is NULL. */
+int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
+                       const vt_platform_options *opt, char *err,
+                       size_t errlen);
+void vt_platform_destroy(vt_platform *p);
+
+/* Blocks, dispatching input and timers, until vt_platform_stop(). */
+int vt_platform_run(vt_platform *p);
+/* Thread-safe: makes vt_platform_run() return soon. */
+void vt_platform_stop(vt_platform *p);
+
+int vt_platform_send_key(vt_platform *p, uint8_t key, int down);
+/* Types UTF-8 text. Returns 0, or -1 if some characters could not be typed. */
+int vt_platform_type_text(vt_platform *p, const char *utf8, size_t len);
+
+/* Monotonic clock in microseconds (same base as key event timestamps). */
+uint64_t vt_platform_now_us(void);
+
+/* Short backend name: "linux-evdev", "win32-hook", "macos-eventtap". */
+const char *vt_platform_name(void);
+
+/* US-QWERTY: key and shift state that produce an ASCII character.
+ * Returns 0, or -1 if the character is not typeable. */
+int vt_ascii_to_key(char c, uint8_t *key, int *shift);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* VIBETYPE_PLATFORM_H */
