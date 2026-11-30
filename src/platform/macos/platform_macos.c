@@ -36,6 +36,11 @@ struct vt_platform {
   CGEventSourceRef esrc;
   vt_keyset held;
   atomic_int stop;
+  /* Posted events not yet seen back at our tap. While any are in flight,
+   * events that should pass are re-posted instead so they cannot overtake
+   * earlier output. */
+  long in_flight;
+  uint64_t last_post_us;
 };
 
 uint64_t vt_platform_now_us(void) {
@@ -51,6 +56,14 @@ static int modifier_down(uint8_t hid, CGEventFlags flags) {
   for (i = 0; i < sizeof(k_mod_bits) / sizeof(k_mod_bits[0]); i++)
     if (k_mod_bits[i].hid == hid) return ((uint64_t)flags & k_mod_bits[i].bit) != 0;
   return -1;
+}
+
+static void post(vt_platform *p, CGEventRef e, int64_t mark) {
+  CGEventSetIntegerValueField(e, kCGEventSourceUserData, mark);
+  CGEventPost(kCGHIDEventTap, e);
+  CFRelease(e);
+  p->in_flight++;
+  p->last_post_us = vt_platform_now_us();
 }
 
 static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
@@ -69,7 +82,10 @@ static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
   if (type != kCGEventKeyDown && type != kCGEventKeyUp && type != kCGEventFlagsChanged)
     return ev;
   mark = CGEventGetIntegerValueField(ev, kCGEventSourceUserData);
-  if (mark == VT_MARK_KEY || mark == VT_MARK_TEXT) return ev;
+  if (mark == VT_MARK_KEY || mark == VT_MARK_TEXT) {
+    if (p->in_flight > 0) p->in_flight--;
+    return ev;
+  }
 
   hid = vt_mac_to_hid((uint16_t)CGEventGetIntegerValueField(ev, kCGKeyboardEventKeycode));
   if (!hid || hid == VT_KEY_CAPSLOCK) return ev; /* caps lock only toggles */
@@ -87,6 +103,14 @@ static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
   ke.key = hid;
   ke.dir = (uint8_t)(down ? VT_DOWN : VT_UP);
   if (p->cb.on_key(p->cb.ud, &ke) == VT_SUPPRESS) return NULL;
+  if (p->in_flight > 0 && ke.t_us - p->last_post_us > 500000u) p->in_flight = 0;
+  if (p->in_flight > 0) {
+    CGEventRef copy = CGEventCreateCopy(ev);
+    if (copy) {
+      post(p, copy, VT_MARK_KEY);
+      return NULL;
+    }
+  }
   return ev;
 }
 
@@ -175,11 +199,7 @@ int vt_platform_run(vt_platform *p) {
   return 0;
 }
 
-static void post(CGEventRef e, int64_t mark) {
-  CGEventSetIntegerValueField(e, kCGEventSourceUserData, mark);
-  CGEventPost(kCGHIDEventTap, e);
-  CFRelease(e);
-}
+
 
 int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
   int vk = vt_mac_from_hid(key);
@@ -187,7 +207,7 @@ int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
   if (vk < 0) return -1;
   e = CGEventCreateKeyboardEvent(p->esrc, (CGKeyCode)vk, down ? true : false);
   if (!e) return -1;
-  post(e, VT_MARK_KEY);
+  post(p, e, VT_MARK_KEY);
   return 0;
 }
 
@@ -198,7 +218,7 @@ static int post_unicode(vt_platform *p, const UniChar *s, size_t n) {
     if (!e) return -1;
     CGEventKeyboardSetUnicodeString(e, (UniCharCount)n, s);
     CGEventSetFlags(e, (CGEventFlags)0); /* ignore held modifiers */
-    post(e, VT_MARK_TEXT);
+    post(p, e, VT_MARK_TEXT);
   }
   return 0;
 }
