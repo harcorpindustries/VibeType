@@ -15,6 +15,7 @@
 
 #include "ipc.h"
 #include "sys.h"
+#include "tray.h"
 #include "vibetype/dict.h"
 #include "vibetype/engine.h"
 #include "vibetype/expand.h"
@@ -56,6 +57,7 @@ typedef struct svc {
   int resp_ready;
 
   volatile int quit;
+  int tray;
 } svc;
 
 static void vt_log(const char *fmt, ...) {
@@ -344,6 +346,10 @@ static void append(char *buf, size_t cap, const char *fmt, ...) {
 static void describe_keys(const vt_entry *en, char *out, size_t cap) {
   int k, first = 1;
   out[0] = '\0';
+  if (en->keys_spec) {
+    snprintf(out, cap, "%s", en->keys_spec);
+    return;
+  }
   if (en->kind == VT_ENTRY_SEQUENCE) {
     for (k = 0; k < en->seq_len; k++) {
       const char *n = vt_key_name(en->seq[k]);
@@ -473,6 +479,38 @@ static void ipc_handler(void *ud, const char *cmd, char *resp, size_t cap) {
   }
 }
 
+/* ---- tray ------------------------------------------------------------- */
+
+static void tray_open_ui(void *ud) {
+  char exe[1024], line[1200];
+  (void)ud;
+  if (vt_self_exe(exe, sizeof(exe)) != 0) return;
+  vt_path_dirname(exe);
+#if defined(_WIN32)
+  snprintf(line, sizeof(line), "start \"\" \"%s\\vibetype-ui.exe\"", exe);
+#else
+  snprintf(line, sizeof(line), "'%s/vibetype-ui'", exe);
+#endif
+  if (vt_platform_shell(line) != 0) vt_log("cannot open the VibeType window");
+}
+
+static void tray_toggle(void *ud) {
+  svc *d = (svc *)ud;
+  set_paused(d, !vt_engine_paused(d->eng));
+}
+
+static void tray_quit(void *ud) {
+  svc *d = (svc *)ud;
+  vt_log("quit from the menu");
+  d->quit = 1;
+  if (d->plat) vt_platform_stop(d->plat);
+}
+
+static void tray_refresh(svc *d) {
+  if (d->tray)
+    vt_tray_update(d->input_error[0] ? 2 : (vt_engine_paused(d->eng) ? 1 : 0));
+}
+
 /* ---- platform callbacks ---------------------------------------------- */
 
 static vt_verdict cb_key(void *ud, const vt_key_event *ev) {
@@ -505,6 +543,7 @@ static void cb_timer(void *ud, uint64_t now) {
   uint64_t dl = vt_engine_deadline(d->eng);
   if (dl && now >= dl) vt_engine_tick(d->eng, now, on_output, d);
   housekeeping(d, now);
+  tray_refresh(d);
 }
 
 static uint64_t cb_deadline(void *ud) {
@@ -571,6 +610,15 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
   vt_log("VibeType %s, simd %s, control %s", vt_version_string(),
          vt_simd_name(vt_simd_active()), d->socket_path);
 
+  if (!d->no_input && !opts->no_tray) {
+    vt_tray_callbacks tc;
+    tc.open_ui = tray_open_ui;
+    tc.toggle_pause = tray_toggle;
+    tc.quit = tray_quit;
+    tc.ud = d;
+    d->tray = vt_tray_create(&tc) == 0;
+  }
+
   d->next_config_us = now_us();
   d->next_focus_us = d->no_input ? (uint64_t)-1 : now_us();
   {
@@ -616,9 +664,12 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
         d->next_config_us = t + HOUSEKEEP_CONFIG_US / 4;
         if (m != d->config_mtime && m >= 0) reload(d, msg, sizeof(msg));
       }
-      vt_sleep_ms(2);
+      tray_refresh(d);
+      if (d->tray) vt_tray_pump(2);
+      else vt_sleep_ms(2);
     }
   }
+  if (d->tray) vt_tray_destroy();
   vt_log("stopping");
 
 out:

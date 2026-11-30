@@ -62,12 +62,12 @@ static void parse_status(vt_app *a, const char *r) {
     if (n >= sizeof(line)) n = sizeof(line) - 1;
     memcpy(line, p, n);
     line[n] = '\0';
-    if (!strncmp(line, "state ", 6)) snprintf(a->state, sizeof(a->state), "%s", line + 6);
-    else if (!strncmp(line, "backend ", 8)) snprintf(a->backend, sizeof(a->backend), "%s", line + 8);
-    else if (!strncmp(line, "simd ", 5)) snprintf(a->simd, sizeof(a->simd), "%s", line + 5);
+    if (!strncmp(line, "state ", 6)) snprintf(a->state, sizeof(a->state), "%.31s", line + 6);
+    else if (!strncmp(line, "backend ", 8)) snprintf(a->backend, sizeof(a->backend), "%.63s", line + 8);
+    else if (!strncmp(line, "simd ", 5)) snprintf(a->simd, sizeof(a->simd), "%.15s", line + 5);
     else if (!strncmp(line, "fired ", 6)) a->fired = strtoul(line + 6, NULL, 10);
     else if (!strncmp(line, "input ", 6))
-      snprintf(a->input_error, sizeof(a->input_error), "%s", line + 6);
+      snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 6);
     p = nl ? nl + 1 : NULL;
   }
 }
@@ -398,6 +398,10 @@ static void keys_text(const vt_entry *e, char *out, size_t cap) {
   int k, first = 1;
   size_t n = 0;
   out[0] = '\0';
+  if (e->keys_spec) { /* as the user wrote it */
+    snprintf(out, cap, "%s", e->keys_spec);
+    return;
+  }
   if (e->kind == VT_ENTRY_SEQUENCE) {
     for (k = 0; k < e->seq_len; k++) {
       const char *nm = vt_key_name(e->seq[k]);

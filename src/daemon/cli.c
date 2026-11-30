@@ -302,6 +302,7 @@ int vt_cli_main(int argc, char **argv) {
     o.config_path = config;
     o.socket_path = sock;
     o.no_input = has_flag(argc, argv, "--no-input");
+    o.no_tray = has_flag(argc, argv, "--no-tray");
     o.device_filter = opt_value(argc, argv, "--device");
     return vt_daemon_run(&o);
   }

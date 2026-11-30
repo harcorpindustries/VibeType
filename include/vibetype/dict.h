@@ -38,6 +38,7 @@ typedef struct vt_entry {
   vt_action_kind action;
   char *payload;             /* text, app, command, key spec or URL */
   char *app;                 /* optional: only active in this app */
+  char *keys_spec;           /* the keys as written in the file (display) */
   uint32_t window_ms;        /* 0 = use settings.window_ms */
   int line;                  /* source line, for messages */
 } vt_entry;

@@ -8,6 +8,7 @@ typedef struct vt_daemon_opts {
   const char *socket_path;   /* NULL: default per-user location */
   const char *device_filter; /* Linux: only grab matching devices */
   int no_input;              /* do not capture input (tests, headless) */
+  int no_tray;               /* no notification-area / menu-bar icon */
 } vt_daemon_opts;
 
 /* Runs until "quit" (or a fatal error). Returns a process exit code. */

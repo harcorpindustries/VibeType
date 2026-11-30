@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 #if defined(_WIN32)
 #define GLFW_EXPOSE_NATIVE_WIN32
