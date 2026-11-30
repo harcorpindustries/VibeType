@@ -50,7 +50,7 @@ static unsigned rnd(vt_app *a, unsigned n) {
 }
 
 static void flash(vt_app *a, int ok, const char *msg) {
-  snprintf(a->flash, sizeof(a->flash), "%s", msg);
+  snprintf(a->flash, sizeof(a->flash), "%.500s", msg);
   a->flash_ok = ok;
   a->flash_until = a->now + 4.0;
 }

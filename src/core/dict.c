@@ -252,6 +252,11 @@ static int on_settings_value(load_ctx *c, const char *key,
       strcpy(s->packs[s->n_packs++], v->items[i]);
     }
     return 0;
+  } else if (strcmp(key, "stats") == 0) {
+    if (v->type != VT_TOML_BOOL)
+      return fail(err, errlen, line, "expected true/false for", key);
+    s->stats_enabled = v->b;
+    return 0;
   } else if (strcmp(key, "undo") == 0 || strcmp(key, "auto_space") == 0 ||
            strcmp(key, "auto_capitalize") == 0) {
     if (v->type != VT_TOML_BOOL)
