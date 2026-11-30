@@ -106,6 +106,24 @@ int main(void) {
   VT_CHECK_EQ_STR(a->speed_typed, "the end");
   VT_CHECK(a->speed_end > 0.0);
 
+  /* Practice timing: from the word appearing (when the page is shown, not
+   * when the app started) to the last key of the chord going down. */
+  g_t += 30.0; /* time spent on other pages */
+  a->screen = VT_SCREEN_PRACTICE;
+  frame(a);
+  {
+    vt_keyset ks;
+    int k;
+    vt_parse_chord_keys("t+h+;", &ks);
+    for (k = 0; k < 256; k++)
+      if (vt_keyset_has(&ks, (uint8_t)k)) vt_app_key(a, (uint8_t)k, 1, g_t + 0.25);
+    /* held for a while before letting go: not part of the time */
+    for (k = 0; k < 256; k++)
+      if (vt_keyset_has(&ks, (uint8_t)k)) vt_app_key(a, (uint8_t)k, 0, g_t + 0.60);
+  }
+  VT_CHECK(a->result_ok);
+  VT_CHECK_EQ_STR(a->result, "Correct  250 ms");
+
   vt_app_shutdown(a);
   free(a);
   cv_free(&g_cv);

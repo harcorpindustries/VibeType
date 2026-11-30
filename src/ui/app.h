@@ -59,6 +59,8 @@ typedef struct vt_app {
   int unlocked;      /* lesson progress: items[0..unlocked) are in play */
   char unlocked_msg[160];
   double target_shown;
+  double last_down;      /* time of the latest key press (chord timing) */
+  int last_frame_screen;  /* to notice when Practice becomes visible */
   char result[160];
   int result_ok;
   double result_time;
