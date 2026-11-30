@@ -27,6 +27,8 @@ add_library(vt_core STATIC
   src/core/engine.c
   src/core/expand.c
   src/core/macro.c
+  src/core/conflict.c
+  src/core/words_en.c
   src/core/simd/dispatch.c
 )
 if(MSVC)
@@ -144,6 +146,7 @@ if(VT_BUILD_UI)
 
   add_library(vt_ui_core STATIC
     src/ui/gpu.c src/ui/font.c src/ui/canvas.c src/ui/ui.c src/ui/app.c
+    src/ui/conflict_gpu.c
     ${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_mono.c)
   target_include_directories(vt_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
   target_link_libraries(vt_ui_core PUBLIC vt_service vt_wgpu vt_stb)

@@ -7,6 +7,7 @@
 #include "daemon.h"
 #include "ipc.h"
 #include "sys.h"
+#include "vibetype/conflict.h"
 #include "vibetype/dict.h"
 #include "vibetype/platform.h"
 #include "vibetype/simd.h"
@@ -110,6 +111,7 @@ static void usage(void) {
       "  add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n"
       "                         add a chord, e.g. vibetype add \"t+h+e\" \"the\"\n"
       "  ui                     open the VibeType window (chords, practice, settings)\n"
+      "  check                  rate how likely each chord fires during normal typing\n"
       "  doctor                 check permissions and conflicts\n"
       "  config-path            print the chord file location\n"
       "  daemon [--config PATH] [--no-input]\n"
@@ -207,6 +209,51 @@ static int cmd_doctor(const char *config, const char *sock) {
   vt_platform_doctor(doctor_line, &t);
   printf("\n%d problem(s), %d warning(s)\n", t.fails, t.warns);
   return t.fails ? 1 : 0;
+}
+
+/* Typing-risk report for every chord (CPU reference implementation). */
+static int cmd_check(const char *config) {
+  vt_dict d;
+  vt_corpus c;
+  uint64_t *masks;
+  vt_conflict *out;
+  char err[512];
+  size_t i;
+  int risky = 0;
+  vt_dict_init(&d);
+  if (vt_dict_load_file(&d, config, err, sizeof(err)) != 0) {
+    fprintf(stderr, "%s: %s\n", config, err);
+    return 1;
+  }
+  if (vt_corpus_builtin(&c) != 0 || d.n_entries == 0) {
+    vt_dict_free(&d);
+    printf("no chords to check\n");
+    return 0;
+  }
+  masks = (uint64_t *)calloc(d.n_entries, sizeof(uint64_t));
+  out = (vt_conflict *)calloc(d.n_entries, sizeof(vt_conflict));
+  if (!masks || !out) return 1;
+  for (i = 0; i < d.n_entries; i++)
+    masks[i] = d.entries[i].kind == VT_ENTRY_CHORD ? vt_chord_mask64(&d.entries[i].keys) : 0;
+  vt_conflict_cpu(&c, masks, (uint32_t)d.n_entries, out);
+  printf("%-18s %-8s %s\n", "KEYS", "RISK", "EXAMPLE WORD");
+  for (i = 0; i < d.n_entries; i++) {
+    int lvl;
+    if (d.entries[i].kind != VT_ENTRY_CHORD) continue;
+    lvl = vt_conflict_level(out[i].score);
+    if (lvl >= 2) risky++;
+    printf("%-18s %-8s %s\n", d.entries[i].keys_spec ? d.entries[i].keys_spec : "?",
+           vt_conflict_level_name(lvl), out[i].example >= 0 ? c.words[out[i].example] : "");
+  }
+  if (risky)
+    printf("\n%d chord(s) may fire while typing common words. Raise min_overlap_ms or\n"
+           "pick keys that are rarely typed next to each other (add ; or , for example).\n",
+           risky);
+  free(masks);
+  free(out);
+  vt_corpus_free(&c);
+  vt_dict_free(&d);
+  return 0;
 }
 
 /* Runs the uninstaller that the installer placed next to the binary. */
@@ -340,6 +387,7 @@ int vt_cli_main(int argc, char **argv) {
     return 0;
   }
   if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
+  if (!strcmp(cmd, "check")) return cmd_check(config);
   if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
   if (!strcmp(cmd, "ui")) return cmd_ui();
 

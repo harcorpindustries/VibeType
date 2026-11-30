@@ -7,7 +7,13 @@
 #include <time.h>
 
 #include "app.h"
+
+static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint32_t n,
+                         vt_conflict *out) {
+  return vt_conflict_gpu((vt_gpu *)ctx, c, m, n, out);
+}
 #include "canvas.h"
+#include "conflict_gpu.h"
 #include "font.h"
 #include "gpu.h"
 #include "sys.h"
@@ -174,6 +180,14 @@ int main(void) {
   vt_app_init(app, path, "/nonexistent/vibetype-test.sock");
   VT_CHECK_EQ_INT((int)app->dict.n_entries, 5);
   VT_CHECK_EQ_INT(app->n_items, 3); /* text chords only */
+  vt_app_set_conflict_engine(app, gpu_conflicts, &gpu, "GPU");
+  VT_CHECK(app->conflicts != NULL);
+  if (app->conflicts) {
+    VT_CHECK_EQ_INT(vt_conflict_level(app->conflicts[0].score), 3); /* t+h+e vs "the" */
+    VT_CHECK_EQ_STR(app->corpus.words[app->conflicts[0].example], "the");
+    VT_CHECK_EQ_INT(app->conflicts[2].score, 0); /* f+n+; cannot be typed in a word */
+  }
+  VT_CHECK_EQ_STR(app->conflict_engine, "GPU");
 
   for (s = 0; s < VT_SCREEN_COUNT; s++) {
     static const char *const names[] = {"chords", "practice", "speed", "settings"};

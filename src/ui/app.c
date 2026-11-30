@@ -137,6 +137,40 @@ static void load_progress(vt_app *a) {
 
 static void on_engine_output(void *ud, const vt_output *o);
 
+static void compute_conflicts(vt_app *a) {
+  uint64_t *masks;
+  size_t i, n = a->dict.n_entries;
+  free(a->conflicts);
+  a->conflicts = NULL;
+  if (n == 0 || a->corpus.n == 0) return;
+  masks = (uint64_t *)calloc(n, sizeof(uint64_t));
+  a->conflicts = (vt_conflict *)calloc(n, sizeof(vt_conflict));
+  if (!masks || !a->conflicts) {
+    free(masks);
+    return;
+  }
+  for (i = 0; i < n; i++) {
+    const vt_entry *e = &a->dict.entries[i];
+    masks[i] = e->kind == VT_ENTRY_CHORD ? vt_chord_mask64(&e->keys) : 0;
+  }
+  if (!a->conflict_fn ||
+      a->conflict_fn(a->conflict_ctx, &a->corpus, masks, (uint32_t)n, a->conflicts) != 0) {
+    vt_conflict_cpu(&a->corpus, masks, (uint32_t)n, a->conflicts);
+    if (a->conflict_fn) snprintf(a->conflict_engine, sizeof(a->conflict_engine), "CPU (GPU failed)");
+  }
+  free(masks);
+}
+
+void vt_app_set_conflict_engine(vt_app *a,
+                                int (*fn)(void *ctx, const vt_corpus *c, const uint64_t *masks,
+                                          uint32_t n, vt_conflict *out),
+                                void *ctx, const char *name) {
+  a->conflict_fn = fn;
+  a->conflict_ctx = ctx;
+  snprintf(a->conflict_engine, sizeof(a->conflict_engine), "%s", name ? name : "CPU");
+  compute_conflicts(a);
+}
+
 static void pick_target(vt_app *a) {
   int i, best = -1, ties = 0;
   for (i = 0; i < a->n_items; i++) {
@@ -181,6 +215,7 @@ static void load_dict(vt_app *a) {
     a->n_items++;
   }
   load_progress(a);
+  compute_conflicts(a);
   a->target = -1;
   pick_target(a);
   a->set_window = (float)a->dict.settings.window_ms;
@@ -229,6 +264,8 @@ void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
     if (vt_ascii_to_key((char)c, &key, &shift) == 0) a->char_of[key][shift] = (uint8_t)c;
   }
   vt_dict_init(&a->dict);
+  vt_corpus_builtin(&a->corpus);
+  snprintf(a->conflict_engine, sizeof(a->conflict_engine), "CPU");
   vt_ensure_config(a->config_path);
   load_dict(a);
   new_speed_test(a);
@@ -241,6 +278,8 @@ void vt_app_shutdown(vt_app *a) {
   if (a->n_items) save_progress(a);
   if (a->eng) vt_engine_destroy(a->eng);
   vt_dict_free(&a->dict);
+  vt_corpus_free(&a->corpus);
+  free(a->conflicts);
 }
 
 int vt_app_captures_keys(const vt_app *a) {
@@ -445,7 +484,8 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   int clicked_add;
 
   label(a, VT_FONT_TITLE, x, y, "Chords", u->th.text);
-  snprintf(sub, sizeof(sub), "%zu entries  \xc2\xb7  %s", a->dict.n_entries, a->config_path);
+  snprintf(sub, sizeof(sub), "%zu entries  \xc2\xb7  typing risk checked on %s  \xc2\xb7  %s",
+           a->dict.n_entries, a->conflict_engine, a->config_path);
   cv_clip_push(u->cv, x, y + 38.0f, w, 24.0f);
   label(a, VT_FONT_SMALL, x, y + 40.0f, sub, u->th.text_dim);
   cv_clip_pop(u->cv);
@@ -506,6 +546,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   label(a, VT_FONT_SMALL, x + 18.0f, ly + 14.0f, "KEYS", u->th.text_dim);
   label(a, VT_FONT_SMALL, x + 250.0f, ly + 14.0f, "ACTION", u->th.text_dim);
   label(a, VT_FONT_SMALL, x + 340.0f, ly + 14.0f, "OUTPUT", u->th.text_dim);
+  label(a, VT_FONT_SMALL, x + w - 330.0f, ly + 14.0f, "TYPING RISK", u->th.text_dim);
   label(a, VT_FONT_SMALL, x + w - 170.0f, ly + 14.0f, "APP", u->th.text_dim);
   content_h = (float)a->dict.n_entries * row;
   if (ui_hover(u, x, ly, w, list_h)) a->scroll -= u->in.wheel * 40.0f;
@@ -525,9 +566,23 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
     ui_badge(u, x + 250.0f, ry + 9.0f, vt_action_name(e->action),
              e->action == VT_ACTION_TEXT ? u->th.border : VT_RGBA(70, 60, 140, 255), u->th.text);
     one_line(e->payload, out, sizeof(out));
-    cv_clip_push(u->cv, x + 340.0f, ry, w - 340.0f - 190.0f, row);
+    cv_clip_push(u->cv, x + 340.0f, ry, w - 340.0f - 340.0f, row);
     label(a, VT_FONT_BODY, x + 340.0f, ry + 10.0f, out, u->th.text);
     cv_clip_pop(u->cv);
+    if (a->conflicts && e->kind == VT_ENTRY_CHORD) {
+      const vt_conflict *cf = &a->conflicts[i];
+      int lvl = vt_conflict_level(cf->score);
+      uint32_t bg = lvl == 3 ? u->th.bad : lvl == 2 ? u->th.warn : lvl == 1 ? u->th.border
+                                                                            : u->th.panel2;
+      char risk[96];
+      if (cf->example >= 0)
+        snprintf(risk, sizeof(risk), "%s \xc2\xb7 \"%.20s\"", vt_conflict_level_name(lvl),
+                 a->corpus.words[cf->example]);
+      else
+        snprintf(risk, sizeof(risk), "none");
+      ui_badge(u, x + w - 330.0f, ry + 9.0f, risk, bg,
+               lvl >= 2 ? VT_RGBA(20, 20, 20, 255) : u->th.text);
+    }
     label(a, VT_FONT_BODY, x + w - 170.0f, ry + 10.0f, e->app ? e->app : "any", u->th.text_dim);
     if (ui_button(u, ui_id("del", (int)i), x + w - 52.0f, ry + 6.0f, 30.0f, 28.0f, "\xc3\x97", 0)) {
       char err[512];

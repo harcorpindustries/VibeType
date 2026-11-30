@@ -16,7 +16,13 @@
 #endif
 
 #include "app.h"
+
+static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint32_t n,
+                         vt_conflict *out) {
+  return vt_conflict_gpu((vt_gpu *)ctx, c, m, n, out);
+}
 #include "canvas.h"
+#include "conflict_gpu.h"
 #include "daemon.h"
 #include "font.h"
 #include "gpu.h"
@@ -216,6 +222,11 @@ int main(int argc, char **argv) {
   glfwSetWindowFocusCallback(win, on_focus);
 
   vt_app_init(&g_app, config, sock);
+  {
+    char name[200];
+    snprintf(name, sizeof(name), "GPU (%.120s)", gpu.adapter_name[0] ? gpu.adapter_name : "wgpu");
+    vt_app_set_conflict_engine(&g_app, gpu_conflicts, &gpu, name);
+  }
   cv.fonts = &fonts;
 
   while (!glfwWindowShouldClose(win)) {
