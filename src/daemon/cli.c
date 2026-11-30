@@ -7,7 +7,10 @@
 #include "daemon.h"
 #include "ipc.h"
 #include "sys.h"
+#include "vibetype/conflict.h"
 #include "vibetype/dict.h"
+#include "vibetype/packs.h"
+#include "config_edit.h"
 #include "vibetype/platform.h"
 #include "vibetype/simd.h"
 #include "vibetype/version.h"
@@ -99,7 +102,7 @@ int vt_cli_add_entry(const char *config_path, const char *kind,
 
 static void usage(void) {
   printf(
-      "VibeType %s - keyboard chording engine\n"
+      "VibeType %s - keyboard chording engine by " VT_VENDOR "\n"
       "\n"
       "usage: vibetype <command> [options]\n"
       "\n"
@@ -110,6 +113,8 @@ static void usage(void) {
       "  add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n"
       "                         add a chord, e.g. vibetype add \"t+h+e\" \"the\"\n"
       "  ui                     open the VibeType window (chords, practice, settings)\n"
+      "  check                  rate how likely each chord fires during normal typing\n"
+      "  packs [enable|disable NAME]  built-in chord packs (english-core, python, ...)\n"
       "  doctor                 check permissions and conflicts\n"
       "  config-path            print the chord file location\n"
       "  daemon [--config PATH] [--no-input]\n"
@@ -209,6 +214,114 @@ static int cmd_doctor(const char *config, const char *sock) {
   return t.fails ? 1 : 0;
 }
 
+/* Typing-risk report for every chord (CPU reference implementation). */
+static int cmd_check(const char *config) {
+  vt_dict d;
+  vt_corpus c;
+  uint64_t *masks;
+  vt_conflict *out;
+  char err[512];
+  size_t i;
+  int risky = 0;
+  vt_dict_init(&d);
+  if (vt_dict_load_file(&d, config, err, sizeof(err)) != 0 ||
+      vt_dict_apply_packs(&d, err, sizeof(err)) != 0) {
+    fprintf(stderr, "%s: %s\n", config, err);
+    return 1;
+  }
+  if (vt_corpus_builtin(&c) != 0 || d.n_entries == 0) {
+    vt_dict_free(&d);
+    printf("no chords to check\n");
+    return 0;
+  }
+  masks = (uint64_t *)calloc(d.n_entries, sizeof(uint64_t));
+  out = (vt_conflict *)calloc(d.n_entries, sizeof(vt_conflict));
+  if (!masks || !out) return 1;
+  for (i = 0; i < d.n_entries; i++)
+    masks[i] = d.entries[i].kind == VT_ENTRY_CHORD ? vt_chord_mask64(&d.entries[i].keys) : 0;
+  vt_conflict_cpu(&c, masks, (uint32_t)d.n_entries, out);
+  printf("%-18s %-8s %s\n", "KEYS", "RISK", "EXAMPLE WORD");
+  for (i = 0; i < d.n_entries; i++) {
+    int lvl;
+    if (d.entries[i].kind != VT_ENTRY_CHORD) continue;
+    lvl = vt_conflict_level(out[i].score);
+    if (lvl >= 2) risky++;
+    printf("%-18s %-8s %s\n", d.entries[i].keys_spec ? d.entries[i].keys_spec : "?",
+           vt_conflict_level_name(lvl), out[i].example >= 0 ? c.words[out[i].example] : "");
+  }
+  if (risky)
+    printf("\n%d chord(s) may fire while typing common words. Raise min_overlap_ms or\n"
+           "pick keys that are rarely typed next to each other (add ; or , for example).\n",
+           risky);
+  free(masks);
+  free(out);
+  vt_corpus_free(&c);
+  vt_dict_free(&d);
+  return 0;
+}
+
+/* vibetype packs [enable|disable NAME] */
+static int cmd_packs(const char *config, const char *sock, int argc, char **argv) {
+  vt_dict d;
+  char err[512], value[400], desc[160];
+  const vt_pack *p;
+  int i, j;
+  vt_ensure_config(config);
+  vt_dict_init(&d);
+  if (vt_dict_load_file(&d, config, err, sizeof(err)) != 0) {
+    fprintf(stderr, "%s: %s\n", config, err);
+    return 1;
+  }
+  if (argc >= 4 && (!strcmp(argv[2], "enable") || !strcmp(argv[2], "disable"))) {
+    int enable = !strcmp(argv[2], "enable"), found = -1;
+    char *resp;
+    if (!vt_pack_find(argv[3])) {
+      fprintf(stderr, "unknown pack '%s' (see: vibetype packs)\n", argv[3]);
+      vt_dict_free(&d);
+      return 1;
+    }
+    for (i = 0; i < d.settings.n_packs; i++)
+      if (!strcmp(d.settings.packs[i], argv[3])) found = i;
+    if (enable && found < 0 && d.settings.n_packs < 8)
+      snprintf(d.settings.packs[d.settings.n_packs++], sizeof(d.settings.packs[0]), "%s", argv[3]);
+    if (!enable && found >= 0) {
+      for (j = found; j + 1 < d.settings.n_packs; j++)
+        memcpy(d.settings.packs[j], d.settings.packs[j + 1], sizeof(d.settings.packs[0]));
+      d.settings.n_packs--;
+    }
+    snprintf(value, sizeof(value), "[");
+    for (i = 0; i < d.settings.n_packs; i++) {
+      size_t n = strlen(value);
+      snprintf(value + n, sizeof(value) - n, "%s\"%s\"", i ? ", " : "", d.settings.packs[i]);
+    }
+    strcat(value, "]");
+    vt_dict_free(&d);
+    if (vt_cfg_set_setting(config, "packs", value, err, sizeof(err)) != 0) {
+      fprintf(stderr, "not changed: %s\n", err);
+      return 1;
+    }
+    printf("%s %s\n", enable ? "enabled" : "disabled", argv[3]);
+    resp = vt_ipc_request(sock, "reload", 3000);
+    free(resp);
+    return 0;
+  }
+  printf("%-14s %-8s %-7s %s\n", "PACK", "ENABLED", "CHORDS", "DESCRIPTION");
+  for (p = vt_builtin_packs; p->name; p++) {
+    vt_dict pd;
+    int on = 0;
+    for (i = 0; i < d.settings.n_packs; i++)
+      if (!strcmp(d.settings.packs[i], p->name)) on = 1;
+    vt_dict_init(&pd);
+    vt_dict_load_string(&pd, p->text, p->len, err, sizeof(err));
+    printf("%-14s %-8s %-7zu %s\n", p->name, on ? "yes" : "no", pd.n_entries,
+           vt_pack_description(p, desc, sizeof(desc)));
+    vt_dict_free(&pd);
+  }
+  printf("\nvibetype packs enable NAME   |   vibetype packs disable NAME\n");
+  vt_dict_free(&d);
+  return 0;
+}
+
 /* Runs the uninstaller that the installer placed next to the binary. */
 static int cmd_uninstall(void) {
   char exe[1024], script[1200], line[1400];
@@ -286,7 +399,7 @@ int vt_cli_main(int argc, char **argv) {
     return 0;
   }
   if (!strcmp(cmd, "version") || !strcmp(cmd, "--version")) {
-    printf("vibetype %s\n", vt_version_string());
+    printf("vibetype %s (" VT_VENDOR ")\n", vt_version_string());
     return 0;
   }
   if (!strcmp(cmd, "config-path")) {
@@ -340,6 +453,8 @@ int vt_cli_main(int argc, char **argv) {
     return 0;
   }
   if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
+  if (!strcmp(cmd, "check")) return cmd_check(config);
+  if (!strcmp(cmd, "packs")) return cmd_packs(config, sock, argc, argv);
   if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
   if (!strcmp(cmd, "ui")) return cmd_ui();
 

@@ -76,11 +76,7 @@ uninstall() {
     say "Removing $UDEV_RULE (needs sudo)"
     sudo_run rm -f "$UDEV_RULE" /etc/modules-load.d/vibetype.conf || warn "could not remove $UDEV_RULE"
   fi
-  if [ "$PLATFORM" = linux ]; then
-    cfg="${XDG_CONFIG_HOME:-$HOME/.config}/vibetype"
-  else
-    cfg="$HOME/Library/Application Support/VibeType"
-  fi
+  cfg="${XDG_CONFIG_HOME:-$HOME/.config}/vibetype"
   say "VibeType removed. Your chords are kept in $cfg (delete it to remove them too)."
 }
 

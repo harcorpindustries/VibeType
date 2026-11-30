@@ -39,6 +39,7 @@ typedef struct vt_entry {
   char *payload;             /* text, app, command, key spec or URL */
   char *app;                 /* optional: only active in this app */
   char *keys_spec;           /* the keys as written in the file (display) */
+  char *pack;                /* built-in pack it came from, or NULL */
   uint32_t window_ms;        /* 0 = use settings.window_ms */
   int line;                  /* source line, for messages */
 } vt_entry;
@@ -51,6 +52,9 @@ typedef struct vt_settings {
   int undo_enabled;
   int auto_space;              /* add a space after single-line text */
   int auto_capitalize;         /* capitalise when Shift is held */
+  int stats_enabled;           /* keep usage counts (off by default) */
+  char packs[8][32];           /* enabled built-in chord packs */
+  int n_packs;
 } vt_settings;
 
 typedef struct vt_dict {

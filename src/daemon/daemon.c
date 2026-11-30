@@ -21,6 +21,8 @@
 #include "vibetype/expand.h"
 #include "vibetype/keys.h"
 #include "vibetype/macro.h"
+#include "vibetype/packs.h"
+#include "vibetype/stats.h"
 #include "vibetype/platform.h"
 #include "vibetype/simd.h"
 #include "vibetype/version.h"
@@ -58,6 +60,11 @@ typedef struct svc {
 
   volatile int quit;
   int tray;
+
+  vt_stats stats;          /* only filled while settings.stats_enabled */
+  vt_keyset stats_held;    /* to ignore auto-repeat */
+  char stats_path[1100];
+  uint64_t next_stats_save_us;
 } svc;
 
 static void vt_log(const char *fmt, ...) {
@@ -94,6 +101,34 @@ int vt_default_config_path(char *buf, size_t cap) {
   return 0;
 }
 
+/* Copies chords.toml and practice progress from the folder older versions
+ * used, when the new default file does not exist yet. */
+static int migrate_legacy(const char *path, const char *dir) {
+  static const char *const files[] = {"chords.toml", "practice.tsv"};
+  char legacy[900], def[1024], from[1100], to[1100];
+  size_t i;
+  int copied = 0;
+  if (vt_default_config_path(def, sizeof(def)) != 0 || strcmp(def, path) != 0) return 0;
+  if (vt_legacy_config_dir(legacy, sizeof(legacy)) != 0) return 0;
+  for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+    char *data;
+    size_t len = 0;
+#if defined(_WIN32)
+    snprintf(from, sizeof(from), "%s\\%s", legacy, files[i]);
+    snprintf(to, sizeof(to), "%s\\%s", dir, files[i]);
+#else
+    snprintf(from, sizeof(from), "%s/%s", legacy, files[i]);
+    snprintf(to, sizeof(to), "%s/%s", dir, files[i]);
+#endif
+    data = vt_read_file(from, &len);
+    if (!data) continue;
+    if (vt_write_file(to, data, len) == 0) copied++;
+    free(data);
+  }
+  if (copied) vt_log("moved your chords from %s to %s", legacy, dir);
+  return copied;
+}
+
 int vt_ensure_config(const char *path) {
   char dir[1024];
   const char *text;
@@ -101,11 +136,13 @@ int vt_ensure_config(const char *path) {
   snprintf(dir, sizeof(dir), "%s", path);
   vt_path_dirname(dir);
   vt_mkdirs(dir);
+  if (migrate_legacy(path, dir) && vt_file_exists(path)) return 0;
   text = vt_default_config_text();
   return vt_write_file(path, text, strlen(text));
 }
 
 static void on_output(void *ud, const vt_output *o);
+static void stats_save(svc *d);
 
 /* Loads the config into a fresh dictionary and swaps it in. On error the
  * running configuration stays as it was. */
@@ -122,7 +159,7 @@ static int load_config(svc *d, char *err, size_t errlen) {
     return -1;
   }
   vt_dict_init(&nd);
-  if (vt_dict_load_string(&nd, text, len, err, errlen)) {
+  if (vt_dict_load_string(&nd, text, len, err, errlen) || vt_dict_apply_packs(&nd, err, errlen)) {
     free(text);
     vt_dict_free(&nd);
     return -1;
@@ -278,6 +315,10 @@ static void type_text_entry(svc *d, const vt_entry *en, uint32_t idx, uint32_t f
   d->last_typed = ex.typed_chars;
   d->last_cursor_back = ex.cursor_back;
   d->last_was_text = 1;
+  if (d->dict.settings.stats_enabled)
+    vt_stats_add_chord(&d->stats, en->keys_spec ? en->keys_spec : "?", en->payload, ex.typed_chars,
+                   en->kind == VT_ENTRY_CHORD ? vt_keyset_count(&en->keys) : en->seq_len,
+                   time(NULL));
   vt_expansion_free(&ex);
 }
 
@@ -427,6 +468,14 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     append(resp, cap, "\n");
   } else if (strcmp(cmd, "list") == 0) {
     cmd_list(d, resp, cap);
+  } else if (strcmp(cmd, "flush") == 0) {
+    stats_save(d);
+    snprintf(resp, cap, "ok\n");
+  } else if (strcmp(cmd, "stats-reset") == 0) {
+    vt_stats_free(&d->stats);
+    vt_stats_init(&d->stats);
+    remove(d->stats_path);
+    snprintf(resp, cap, "ok statistics deleted\n");
   } else if (strcmp(cmd, "quit") == 0) {
     d->quit = 1;
     if (d->plat) vt_platform_stop(d->plat);
@@ -515,7 +564,22 @@ static void tray_refresh(svc *d) {
 
 static vt_verdict cb_key(void *ud, const vt_key_event *ev) {
   svc *d = (svc *)ud;
+  if (d->dict.settings.stats_enabled) {
+    if (ev->dir == VT_DOWN) {
+      if (!vt_keyset_has(&d->stats_held, ev->key)) {
+        vt_keyset_add(&d->stats_held, ev->key);
+        vt_stats_add_key(&d->stats, ev->key, time(NULL));
+      }
+    } else {
+      vt_keyset_remove(&d->stats_held, ev->key);
+    }
+  }
   return vt_engine_feed(d->eng, ev, on_output, d);
+}
+
+static void stats_save(svc *d) {
+  if (d->stats.dirty && vt_stats_save(&d->stats, d->stats_path) != 0)
+    vt_log("cannot save statistics to %s", d->stats_path);
 }
 
 static void housekeeping(svc *d, uint64_t now) {
@@ -527,6 +591,10 @@ static void housekeeping(svc *d, uint64_t now) {
       memcpy(d->app, app, sizeof(app));
       vt_engine_set_app(d->eng, app[0] ? app : NULL, on_output, d);
     }
+  }
+  if (now >= d->next_stats_save_us) {
+    d->next_stats_save_us = now + 60000000u;
+    stats_save(d);
   }
   if (now >= d->next_config_us) {
     int64_t m = vt_file_mtime(d->config_path);
@@ -601,13 +669,27 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
     vt_log("loaded %zu entries from %s", d->dict.n_entries, d->config_path);
   }
 
+  vt_stats_init(&d->stats);
+  snprintf(d->stats_path, sizeof(d->stats_path), "%s", d->config_path);
+  vt_path_dirname(d->stats_path);
+  {
+    size_t n = strlen(d->stats_path);
+#if defined(_WIN32)
+    snprintf(d->stats_path + n, sizeof(d->stats_path) - n, "\\stats.tsv");
+#else
+    snprintf(d->stats_path + n, sizeof(d->stats_path) - n, "/stats.tsv");
+#endif
+  }
+  vt_stats_load(&d->stats, d->stats_path);
+  d->next_stats_save_us = now_us() + 60000000u;
+
   if (vt_ipc_server_start(&srv, d->socket_path, ipc_handler, d, err, sizeof(err))) {
     vt_log("%s", err);
     rc = 2;
     goto out;
   }
 
-  vt_log("VibeType %s, simd %s, control %s", vt_version_string(),
+  vt_log("VibeType %s by " VT_VENDOR ", simd %s, control %s", vt_version_string(),
          vt_simd_name(vt_simd_active()), d->socket_path);
 
   if (!d->no_input && !opts->no_tray) {
@@ -670,6 +752,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
     }
   }
   if (d->tray) vt_tray_destroy();
+  stats_save(d);
   vt_log("stopping");
 
 out:
@@ -677,6 +760,7 @@ out:
   if (d->plat) vt_platform_destroy(d->plat);
   if (d->eng) vt_engine_destroy(d->eng);
   vt_dict_free(&d->dict);
+  vt_stats_free(&d->stats);
   free(d->counters);
   free(d->resp);
   vt_mutex_free(d->mu);

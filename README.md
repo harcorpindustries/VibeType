@@ -1,5 +1,7 @@
 # VibeType
 
+*A [Harcorp Industries](https://github.com/harcorpindustries) project.*
+
 A fast, cross-platform **keyboard chording engine** for Linux, Windows and macOS.
 
 Press several keys at once to type whole words, expand code snippets, launch apps,
@@ -31,7 +33,9 @@ The installer puts `vibetype` in your user folder, registers it to start at logi
   VibeType waits until you grant them and then starts by itself.
 
 Check everything with `vibetype doctor`. Remove it with `vibetype uninstall`
-(your chord file is kept).
+(your chords in `~/.config/vibetype` are kept).
+
+**New here? Read the [user guide](docs/guide.md)** — with screenshots of every page.
 
 ## Use
 
@@ -46,9 +50,24 @@ vibetype config-path # where your chord file lives
 
 The default chord `z+q` pauses and resumes VibeType from any app.
 
+### Chord packs
+
+Built-in packs give you a head start. Each chord was chosen so that VibeType's
+typing-risk check rates it safe to leave on while typing normally.
+
+```sh
+vibetype packs                      # list them
+vibetype packs enable english-core  # 100 common words
+vibetype packs enable python        # also: javascript, c
+vibetype check                      # how likely each of your chords fires by accident
+```
+
+Your own chords always take precedence over a pack's chord with the same keys.
+
 ## Chord file
 
-Chords live in a TOML file (`vibetype config-path`). Save it and VibeType reloads it
+Chords live in `~/.config/vibetype/chords.toml` on every system (Windows:
+`%USERPROFILE%\.config\vibetype`). Save it and VibeType reloads it
 immediately; if the file has a mistake, the previous chords keep working and
 `vibetype status` tells you the line.
 
@@ -130,3 +149,7 @@ Configure with `-DVT_BUILD_UI=OFF` to build only the engine, service and CLI.
 ## License
 
 MIT — see [LICENSE](LICENSE). Third-party components: [third_party/THIRD_PARTY_NOTICES.md](third_party/THIRD_PARTY_NOTICES.md).
+
+---
+
+VibeType is built and maintained by **Harcorp Industries**.

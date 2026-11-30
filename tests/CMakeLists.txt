@@ -11,6 +11,9 @@ vt_add_test(test_toml test_toml.c)
 vt_add_test(test_dict test_dict.c)
 vt_add_test(test_engine test_engine.c)
 vt_add_test(test_expand test_expand.c)
+vt_add_test(test_conflict test_conflict.c)
+vt_add_test(test_packs test_packs.c)
+vt_add_test(test_stats test_stats.c)
 vt_add_test(test_simd test_simd.c)
 
 add_executable(test_ascii test_ascii.c)
@@ -23,6 +26,11 @@ target_link_libraries(test_service PRIVATE vt_service)
 vt_set_warnings(test_service)
 add_test(NAME test_service COMMAND test_service)
 set_tests_properties(test_service PROPERTIES TIMEOUT 60)
+
+add_executable(test_config_dir test_config_dir.c)
+target_link_libraries(test_config_dir PRIVATE vt_service)
+vt_set_warnings(test_config_dir)
+add_test(NAME test_config_dir COMMAND test_config_dir)
 
 add_executable(test_config_edit test_config_edit.c)
 target_link_libraries(test_config_edit PRIVATE vt_service)
@@ -69,12 +77,28 @@ if(VT_BUILD_UI)
   target_link_libraries(test_ui_render PRIVATE vt_ui_core)
   vt_set_warnings(test_ui_render)
   add_test(NAME test_ui_render COMMAND test_ui_render)
+  # Screenshot tool for docs/guide.md (not a test).
+  add_executable(ui_docs_shots ${PROJECT_SOURCE_DIR}/tools/ui_docs_shots.c)
+  target_include_directories(ui_docs_shots PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(ui_docs_shots PRIVATE vt_ui_core)
+  vt_set_warnings(ui_docs_shots)
+
+  add_executable(test_lessons test_lessons.c)
+  target_link_libraries(test_lessons PRIVATE vt_ui_core)
+  vt_set_warnings(test_lessons)
+  add_test(NAME test_lessons COMMAND test_lessons)
+
+  add_executable(test_conflict_gpu test_conflict_gpu.c)
+  target_link_libraries(test_conflict_gpu PRIVATE vt_ui_core)
+  vt_set_warnings(test_conflict_gpu)
+  add_test(NAME test_conflict_gpu COMMAND test_conflict_gpu)
+  set_tests_properties(test_conflict_gpu PROPERTIES SKIP_RETURN_CODE 77 LABELS ui)
   set_tests_properties(test_ui_render PROPERTIES SKIP_RETURN_CODE 77 LABELS ui TIMEOUT 120
     ENVIRONMENT "VT_UI_SHOTS=${CMAKE_BINARY_DIR}/ui-shots")
   if(VT_SANITIZE)
     # The GPU driver (e.g. Mesa's software Vulkan, loaded with dlopen) keeps
     # allocations for the process lifetime. Memory errors are still checked.
-    set_property(TEST test_ui_render APPEND PROPERTY ENVIRONMENT
+    set_property(TEST test_ui_render test_conflict_gpu APPEND PROPERTY ENVIRONMENT
       "ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
   endif()
 endif()

@@ -68,7 +68,7 @@ static HICON make_icon(COLORREF color) {
 }
 
 static void apply_state(void) {
-  static const wchar_t *const tips[3] = {L"VibeType \x2014 running", L"VibeType \x2014 paused",
+  static const wchar_t *const tips[3] = {L"VibeType by Harcorp Industries \x2014 running", L"VibeType \x2014 paused",
                                          L"VibeType \x2014 waiting for keyboard access"};
   g_nid.uFlags = NIF_ICON | NIF_TIP;
   g_nid.hIcon = g_icons[g_state];
@@ -83,6 +83,7 @@ static void show_menu(HWND hwnd) {
   AppendMenuW(m, MF_STRING, ID_OPEN, L"Open VibeType");
   AppendMenuW(m, MF_STRING, ID_PAUSE, g_state == 1 ? L"Resume" : L"Pause");
   AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+  AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"Harcorp Industries");
   AppendMenuW(m, MF_STRING, ID_QUIT, L"Quit VibeType");
   SetMenuDefaultItem(m, ID_OPEN, FALSE);
   GetCursorPos(&pt);
@@ -134,7 +135,7 @@ int vt_tray_create(const vt_tray_callbacks *cb) {
   g_nid.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
   g_nid.uCallbackMessage = WM_VT_TRAY;
   g_nid.hIcon = g_icons[0];
-  wcsncpy(g_nid.szTip, L"VibeType", 63);
+  wcsncpy(g_nid.szTip, L"VibeType by Harcorp Industries", 63);
   if (!Shell_NotifyIconW(NIM_ADD, &g_nid)) return -1;
   g_state = 0;
   return 0;

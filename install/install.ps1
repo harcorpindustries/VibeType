@@ -41,7 +41,7 @@ function Uninstall-VibeType {
   Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'VibeType' -ErrorAction SilentlyContinue
   Remove-FromUserPath $InstallDir
   if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
-  Say "VibeType removed. Your chords are kept in $env:APPDATA\VibeType (delete it to remove them too)."
+  Say "VibeType removed. Your chords are kept in $env:USERPROFILE\.config\vibetype (delete it to remove them too)."
 }
 
 if ($env:VIBETYPE_UNINSTALL -or ($args -contains '-Uninstall')) {

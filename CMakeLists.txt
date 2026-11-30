@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(VibeType VERSION 0.1.0 LANGUAGES C)
+project(VibeType VERSION 0.2.0 LANGUAGES C)
 if(APPLE)
   enable_language(OBJC)
 endif()
@@ -14,6 +14,8 @@ option(VT_SANITIZE "Build with address/undefined sanitizers" OFF)
 option(VT_WERROR "Treat warnings as errors" OFF)
 
 include(cmake/Warnings.cmake)
+include(cmake/Packs.cmake)
+vt_generate_packs(${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c)
 
 configure_file(include/vibetype/version.h.in
                ${CMAKE_CURRENT_BINARY_DIR}/generated/vibetype/version.h @ONLY)
@@ -27,6 +29,11 @@ add_library(vt_core STATIC
   src/core/engine.c
   src/core/expand.c
   src/core/macro.c
+  src/core/conflict.c
+  src/core/words_en.c
+  src/core/packs.c
+  src/core/stats.c
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c
   src/core/simd/dispatch.c
 )
 if(MSVC)
@@ -136,6 +143,9 @@ if(VT_BUILD_UI)
 
   add_library(vt_stb STATIC src/ui/stb_impl.c)
   target_include_directories(vt_stb SYSTEM PUBLIC ${VT_UI_GEN})
+  if(UNIX AND NOT APPLE)
+    target_link_libraries(vt_stb PUBLIC m)
+  endif()
   if(MSVC)
     target_compile_options(vt_stb PRIVATE /W0)
   else()
@@ -144,6 +154,7 @@ if(VT_BUILD_UI)
 
   add_library(vt_ui_core STATIC
     src/ui/gpu.c src/ui/font.c src/ui/canvas.c src/ui/ui.c src/ui/app.c
+    src/ui/conflict_gpu.c
     ${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_mono.c)
   target_include_directories(vt_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
   target_link_libraries(vt_ui_core PUBLIC vt_service vt_wgpu vt_stb)

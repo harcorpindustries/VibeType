@@ -1,5 +1,6 @@
 #include "ui.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,19 +16,20 @@ uint32_t ui_id(const char *s, int n) {
 }
 
 void ui_theme_dark(vt_theme *t) {
-  t->bg = VT_RGBA(17, 19, 24, 255);
-  t->panel = VT_RGBA(27, 30, 38, 255);
-  t->panel2 = VT_RGBA(36, 40, 51, 255);
-  t->border = VT_RGBA(52, 57, 71, 255);
-  t->text = VT_RGBA(230, 233, 240, 255);
-  t->text_dim = VT_RGBA(140, 147, 163, 255);
+  /* Near-black surfaces; text and borders tuned to keep good contrast. */
+  t->bg = VT_RGBA(7, 8, 11, 255);
+  t->panel = VT_RGBA(14, 16, 21, 255);
+  t->panel2 = VT_RGBA(22, 25, 32, 255);
+  t->border = VT_RGBA(38, 42, 53, 255);
+  t->text = VT_RGBA(232, 235, 242, 255);
+  t->text_dim = VT_RGBA(142, 149, 166, 255);
   t->accent = VT_RGBA(124, 108, 255, 255);
   t->accent_text = VT_RGBA(255, 255, 255, 255);
   t->good = VT_RGBA(74, 222, 128, 255);
   t->bad = VT_RGBA(248, 113, 113, 255);
   t->warn = VT_RGBA(251, 191, 36, 255);
-  t->key = VT_RGBA(44, 48, 61, 255);
-  t->key_text = VT_RGBA(200, 205, 218, 255);
+  t->key = VT_RGBA(27, 30, 39, 255);
+  t->key_text = VT_RGBA(196, 202, 216, 255);
   t->key_target = VT_RGBA(124, 108, 255, 255);
   t->key_down = VT_RGBA(56, 189, 248, 255);
 }
@@ -268,11 +270,29 @@ static int bit(const uint64_t s[4], uint8_t k) {
 
 float ui_keyboard_width(float unit) { return unit * 15.0f; }
 
-void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
-                 const uint64_t down[4]) {
+uint32_t ui_mix(uint32_t a, uint32_t b, float t) {
+  uint32_t out = 0;
+  int i;
+  if (t < 0.0f) t = 0.0f;
+  if (t > 1.0f) t = 1.0f;
+  for (i = 0; i < 4; i++) {
+    float ca = (float)((a >> (8 * i)) & 0xFF), cb = (float)((b >> (8 * i)) & 0xFF);
+    out |= (uint32_t)(ca + (cb - ca) * t + 0.5f) << (8 * i);
+  }
+  return out;
+}
+
+static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
+                    const uint64_t down[4], const uint64_t *heat) {
   static const kb_key *rows[5] = {k_row0, k_row1, k_row2, k_row3, k_row4};
+  uint64_t max = 0;
   int r;
   float gap = unit * 0.08f;
+  if (heat) {
+    int k;
+    for (k = 0; k < 256; k++)
+      if (heat[k] > max) max = heat[k];
+  }
   for (r = 0; r < 5; r++) {
     float px = x, py = y + (float)r * unit;
     const kb_key *k;
@@ -281,10 +301,25 @@ void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4
       int t = bit(target, k->key), d = bit(down, k->key);
       uint32_t bg = d ? u->th.key_down : (t ? u->th.key_target : u->th.key);
       uint32_t fg = (t || d) ? VT_RGBA(255, 255, 255, 255) : u->th.key_text;
+      if (heat && max > 0 && heat[k->key] > 0) {
+        /* square-root scale so rarely used keys still show */
+        float v = sqrtf((float)heat[k->key] / (float)max);
+        bg = ui_mix(u->th.key, u->th.accent, 0.15f + 0.85f * v);
+        if (v > 0.5f) fg = VT_RGBA(255, 255, 255, 255);
+      }
       cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, unit * 0.14f, bg);
-      cv_text_center(u->cv, k->width > 1.0f ? VT_FONT_SMALL : VT_FONT_BODY, px, py, w, unit,
-                     k->label, fg);
+      cv_text_center(u->cv, (k->width > 1.0f || unit < 34.0f) ? VT_FONT_SMALL : VT_FONT_BODY, px,
+                     py, w, unit, k->label, fg);
       px += w;
     }
   }
+}
+
+void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
+                 const uint64_t down[4]) {
+  kb_draw(u, x, y, unit, target, down, NULL);
+}
+
+void ui_keyboard_heat(vt_ui *u, float x, float y, float unit, const uint64_t counts[256]) {
+  kb_draw(u, x, y, unit, NULL, NULL, counts);
 }

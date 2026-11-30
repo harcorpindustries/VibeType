@@ -1,0 +1,370 @@
+# VibeType user guide
+
+*VibeType is a Harcorp Industries project.*
+
+VibeType lets you press several keys **at the same time** to type a whole word, a
+snippet of code, or to run an action such as opening an app. This guide takes you
+from installation to typing your first chords, then covers everything you can
+customise.
+
+- [1. Install](#1-install)
+- [2. Give VibeType access to the keyboard](#2-give-vibetype-access-to-the-keyboard)
+- [3. Your first chords](#3-your-first-chords)
+- [4. Practice](#4-practice)
+- [5. Speed test](#5-speed-test)
+- [6. Statistics](#6-statistics)
+- [7. Adding your own chords](#7-adding-your-own-chords)
+- [8. Settings](#8-settings)
+- [9. The chord file](#9-the-chord-file)
+- [10. Command line](#10-command-line)
+- [11. Troubleshooting](#11-troubleshooting)
+- [12. Uninstall](#12-uninstall)
+
+---
+
+## 1. Install
+
+**Linux and macOS** — run in a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/harcorpindustries/VibeType/main/install/install.sh | sh
+```
+
+**Windows** — run in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/harcorpindustries/VibeType/main/install/install.ps1 | iex
+```
+
+The installer:
+
+- puts the `vibetype` command in your user folder (`~/.local/bin` on Linux and
+  macOS, `%LOCALAPPDATA%\Programs\VibeType` on Windows) and adds it to your `PATH`;
+- starts VibeType in the background and registers it to start whenever you log in
+  (a systemd user service on Linux, a LaunchAgent on macOS, a logon task on Windows);
+- restarts it automatically if it ever crashes.
+
+Open a **new** terminal afterwards and check that it runs:
+
+```sh
+vibetype status
+```
+
+## 2. Give VibeType access to the keyboard
+
+VibeType has to see every key you press, so each system asks for permission once.
+
+| System | What to do |
+|--------|------------|
+| **Linux** | The installer adds a small udev rule and adds you to the `input` group (it asks before using `sudo`). **Log out and back in once** so the group change applies. |
+| **macOS** | Open **System Settings → Privacy & Security** and enable `vibetype` under both **Accessibility** and **Input Monitoring**. |
+| **Windows** | Nothing to do. Note that VibeType cannot type into apps that run as administrator unless it runs as administrator too. |
+
+Until access is granted, VibeType keeps running and waits: `vibetype status`
+shows `state waiting` and the reason. It starts working by itself as soon as
+access is granted.
+
+`vibetype doctor` checks everything in one go and tells you exactly what to fix:
+
+```text
+$ vibetype doctor
+VibeType 0.2.0, input backend linux-evdev, simd avx2
+
+[  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
+[  ok  ] service is running
+[  ok  ] /dev/uinput is writable
+[  ok  ] keyboards under /dev/input are readable
+[  ok  ] user is in the 'input' group
+```
+
+## 3. Your first chords
+
+Open the VibeType window:
+
+```sh
+vibetype ui
+```
+
+(On Windows and macOS you can also use the VibeType icon in the notification area
+or menu bar: **Open VibeType**.)
+
+A fresh install has no chords yet. Go to **Practice** and press
+**Start with English basics**. This switches on the built-in `english-core`
+pack: 100 of the most common English words, each with its own chord.
+
+![Practice page on a fresh install](images/practice-start.png)
+
+**How a chord works:** press all of its keys down together (within about 50 ms of
+each other), hold them for a moment, and let go. For example, `t+h+;` types
+**the**. Typing normally is not affected: when you roll quickly over keys while
+typing a word, VibeType sees that the keys were not held together and passes them
+through unchanged, in order.
+
+Two things to know from the start:
+
+- **Backspace right after a chord** removes the whole word it typed.
+- **`z+q`** pauses and resumes VibeType from any app (this chord keeps working
+  while paused). You can also pause from the tray / menu-bar icon.
+
+## 4. Practice
+
+The **Practice** page teaches you chords a few at a time.
+
+![Practice page](images/practice.png)
+
+- The word to type is shown large, with its keys below it and highlighted on the
+  keyboard. Keys you are currently holding are shown in blue.
+- Chords are introduced **five at a time**. A chord you have never tried is marked
+  **New chord**. Once every chord in the current set is familiar (two correct in a
+  row), the next five unlock.
+- Chords you get wrong come back sooner (spaced repetition); chords you know well
+  come back less often.
+- **Lesson N of M** and the progress bar show how far you are. Your progress is
+  saved, so you can stop at any time.
+- If you press the keys one after another instead of together, the page tells you:
+  *Not a chord: press the keys together*.
+
+VibeType's background service is paused while the window has focus on this page, so
+practising never types into other apps.
+
+## 5. Speed test
+
+The **Speed test** page measures your typing speed with chords counted in.
+
+![Speed test](images/speed-test.png)
+
+Type the text shown — with normal typing, chords, or both. Mistakes are marked in
+red. When you finish you get your words per minute (WPM), accuracy and the number
+of chords you used. **New text** starts again with a different set of words. Try
+it once without chords and once with them to see the difference.
+
+## 6. Statistics
+
+The **Stats** page shows how much chording helps you. Statistics are **off until you
+turn them on** (button on the page, or `stats = true` in the chord file).
+
+![Stats page](images/stats.png)
+
+- **Keystrokes saved** — today and in total: for every chord, the characters it typed
+  minus the keys you pressed.
+- **Chords per day** — the last two weeks.
+- **Most used** — your top chords.
+- **Key heatmap** — which keys you press most (brighter = more often).
+- **Speed tests** — every finished speed test; purple dots are tests where you used
+  chords.
+
+Only counts are stored — how often each key and each chord was pressed, and daily
+totals. VibeType never records what you type or in which order. The numbers live in
+`~/.config/vibetype/stats.tsv` and `speed.tsv`; **Delete statistics** removes them,
+**Turn off** stops counting.
+
+## 7. Adding your own chords
+
+Open the **Chords** page. It lists every chord: yours, and those from any packs you
+have switched on (marked **pack**).
+
+![Chords page](images/chords.png)
+
+The **TYPING RISK** column tells you how likely a chord is to fire by accident
+while you type normally. VibeType checks every chord against a list of common
+words on your graphics card: if a word contains the chord's keys next to each
+other (like `t+h+e` in "the"), fast typing could trigger it.
+
+| Risk | Meaning |
+|------|---------|
+| none | No common word types these keys together. Safe. |
+| low / medium | Some words do; you may occasionally trigger it while typing. |
+| high | A very common word does (the example is shown). Pick other keys. |
+
+A good trick is to add `;` or `,` to a chord: those rarely appear next to letters
+in normal words.
+
+To add a chord, fill in the form at the top and press **Add**:
+
+![Adding a chord](images/add-chord.png)
+
+| Field | What to enter |
+|-------|---------------|
+| keys | The keys joined by `+`, for example `c+l+;`. Turn on **sequence** to enter keys pressed one after another instead, separated by spaces (`; g c`). |
+| output | The text to type — or, for other actions, the app, URL or command. |
+| action button | Click to cycle: **text**, **launch** (open an app), **open** (URL, file or folder), **shell** (run a command), **media** (`playpause`, `next`, `prev`, `volumeup`, `volumedown`, `mute`), **keys** (a shortcut such as `ctrl+shift+t`). |
+| any app | Leave empty for everywhere, or enter an app name (e.g. `code`, `firefox`) to make the chord work only in that app. |
+
+Remove one of your chords with **×**. Pack chords cannot be removed one by one;
+switch the pack off in Settings instead, or add your own chord with the same keys
+(yours always wins).
+
+## 8. Settings
+
+![Settings page](images/settings.png)
+
+- **Service** — whether VibeType is running, which input method it uses, and how
+  many chords it has typed. **Pause / Resume**, **Reload** the chord file, or
+  **Open chord file** in your editor.
+- **Chord window** — how close together all the keys of a chord must go down.
+  Raise it if chords sometimes come out as separate letters.
+- **Minimum hold** — how long the keys must be held together. Raise it if chords
+  fire by accident while you type quickly; lower it if you have to hold chords too
+  long.
+- **Add a space after words** — types a space after single-line text chords.
+- **Shift capitalises** — hold Shift while chording to get "The" instead of "the".
+- **Backspace undoes a chord** — Backspace right after a chord removes all of it.
+- **Chord packs** — switch the built-in packs on or off:
+
+| Pack | Contents |
+|------|----------|
+| `english-core` | 100 common English words |
+| `python` | `print()`, `def`, `class`, `import`, `for … in`, `self.`, … |
+| `javascript` | `console.log()`, `function`, `const`, `=>`, `await`, … |
+| `c` | `#include <>`, `main`, `printf`, `struct`, `sizeof`, … |
+
+The code packs use `,` as their extra key, so they never clash with the English pack.
+
+## 9. The chord file
+
+Everything you do in the window is stored in one text file you can also edit by
+hand. It lives in the same place on every system:
+
+```text
+~/.config/vibetype/chords.toml        (Windows: %USERPROFILE%\.config\vibetype\chords.toml)
+```
+
+There is nothing to configure: VibeType creates it on first start. If you set
+`XDG_CONFIG_HOME`, it uses `$XDG_CONFIG_HOME/vibetype` instead, and the
+`VIBETYPE_CONFIG_DIR` environment variable overrides the folder completely.
+`vibetype config-path` always prints the file in use. Your practice progress is
+kept next to it (`practice.tsv`), so backing up or syncing that one folder keeps
+everything.
+
+Save the file and VibeType reloads it immediately. If you make a mistake, the
+previous chords keep working and `vibetype status` shows the line with the problem.
+
+```toml
+[settings]
+window_ms = 50
+min_overlap_ms = 30
+auto_space = true
+auto_capitalize = true
+undo = true
+packs = ["english-core", "python"]
+
+# A word
+[[chord]]
+keys = "m+y+;"
+output = "My name is Alex, nice to meet you!"
+
+# A snippet that only works in VS Code; $0 is where the cursor ends up
+[[chord]]
+keys = "f+n+;"
+app = "code"
+output = '''
+function $1() {
+  $0
+}'''
+
+# Today's date
+[[chord]]
+keys = "d+t+;"
+output = "${date}"
+
+# Open an app, a website, run a command
+[[chord]]
+keys = "b+r+;"
+action = "launch"
+target = "firefox"
+
+[[chord]]
+keys = "g+h+;"
+action = "open"
+target = "https://github.com"
+
+# Media keys and shortcuts
+[[chord]]
+keys = "m+,"
+action = "media"
+target = "playpause"
+
+[[chord]]
+keys = "r+t+;"
+action = "keys"
+target = "ctrl+shift+t"
+
+# A sequence: tap ; then g then c
+[[sequence]]
+keys = "; g c"
+action = "shell"
+command = "git commit"
+```
+
+**Text you can insert in an output:** `$0` (cursor position), `${date}`, `${time}`,
+`${datetime}`, `${clipboard}`, `${selection}`, `${env:NAME}`, `${counter}` (how many
+times this chord has fired). Write `$$` for a literal `$`.
+
+**Key names:** `a`–`z`, `0`–`9`, `space`, `enter`, `tab`, `backspace`, `esc`, and
+`; ' , . / [ ] - = \` (or `semicolon`, `quote`, `comma`, …), `lshift`, `rshift`,
+`lctrl`, `rctrl`, `lalt`, `ralt`, `lmeta`, `rmeta`, `f1`–`f24`, arrows (`left`,
+`right`, `up`, `down`), `home`, `end`, `pageup`, `pagedown`, `insert`, `delete`.
+
+Chords follow the **physical** key positions of a US keyboard, so they keep working
+whatever keyboard layout you use.
+
+**Per-app chords** match the focused app's process name. They work on Windows,
+macOS, Linux on X11, and on Wayland with Hyprland or sway; on other Wayland desktops
+they only see apps running through XWayland (`vibetype doctor` tells you which).
+
+## 10. Command line
+
+| Command | What it does |
+|---------|--------------|
+| `vibetype ui` | Open the window |
+| `vibetype status` | Is VibeType running, paused or waiting for access? |
+| `vibetype pause` / `resume` / `toggle` | Switch chords off and on |
+| `vibetype add "KEYS" "OUTPUT" [--app NAME] [--action KIND] [--sequence]` | Add a chord |
+| `vibetype list` | All chords and how often each has been used |
+| `vibetype check` | Typing risk of every chord |
+| `vibetype packs` / `packs enable NAME` / `packs disable NAME` | Built-in chord packs |
+| `vibetype reload` | Reload the chord file now |
+| `vibetype doctor` | Check permissions and known conflicts |
+| `vibetype config-path` | Where the chord file is |
+| `vibetype quit` | Stop VibeType until your next login |
+| `vibetype uninstall` | Remove VibeType |
+
+## 11. Troubleshooting
+
+**`vibetype status` says "not running".** Log out and back in, or start it by hand
+with `vibetype daemon`. Run `vibetype doctor` to see what is missing.
+
+**`state waiting`.** VibeType has no access to the keyboard yet — see
+[section 2](#2-give-vibetype-access-to-the-keyboard). On Linux, remember to log out
+and back in after installing.
+
+**Chords come out as separate letters.** Press the keys closer together, or raise
+**Chord window** in Settings.
+
+**Chords fire while I type normally.** Raise **Minimum hold** in Settings, and check
+the **TYPING RISK** column (or `vibetype check`): change the keys of chords rated
+medium or high, for example by adding `;`.
+
+**A snippet is indented twice.** Your editor indents new lines automatically. Leave
+the indentation out of the snippet and let the editor add it.
+
+**Another keyboard tool is running.** Tools such as Karabiner-Elements, AutoHotkey,
+kanata or keyd also intercept keys and can interfere. `vibetype doctor` warns about
+them.
+
+**The service log.** Linux: `journalctl --user -u vibetype`; macOS:
+`~/Library/Logs/vibetype.log`; Windows: `%LOCALAPPDATA%\VibeType\vibetype.log`.
+
+## 12. Uninstall
+
+```sh
+vibetype uninstall
+```
+
+This stops VibeType, removes it from login and deletes the program files (and, on
+Linux, the udev rule). Your chords and practice progress in `~/.config/vibetype`
+are kept; delete that folder too if you want to remove them.
+
+---
+
+*VibeType — built by Harcorp Industries.*

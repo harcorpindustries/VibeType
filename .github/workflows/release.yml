@@ -55,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -68,5 +70,10 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "VibeType $TAG" --generate-notes
+            if [ -f "release-notes/$TAG.md" ]; then
+              gh release create "$TAG" dist/* --title "VibeType $TAG — Harcorp Industries" \
+                --notes-file "release-notes/$TAG.md"
+            else
+              gh release create "$TAG" dist/* --title "VibeType $TAG — Harcorp Industries" --generate-notes
+            fi
           fi

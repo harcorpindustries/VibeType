@@ -5,6 +5,7 @@
 #define VT_VERSION_MINOR @PROJECT_VERSION_MINOR@
 #define VT_VERSION_PATCH @PROJECT_VERSION_PATCH@
 #define VT_VERSION_STRING "@PROJECT_VERSION@"
+#define VT_VENDOR "Harcorp Industries"
 
 #ifdef __cplusplus
 extern "C" {

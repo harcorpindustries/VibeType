@@ -4,7 +4,7 @@
  * fast typing until you are used to them, so most examples start
  * commented out. */
 static const char k_default[] =
-"# VibeType chord configuration\n"
+"# VibeType chord configuration (Harcorp Industries)\n"
 "#\n"
 "# Edit and save: VibeType reloads this file automatically.\n"
 "# Key names: a-z 0-9 space enter tab backspace esc ; ' , . / [ ] - = `\n"
@@ -20,6 +20,9 @@ static const char k_default[] =
 "undo_window_ms = 1500\n"
 "auto_space = false      # add a space after single-line text\n"
 "auto_capitalize = true  # hold Shift while chording to capitalise\n"
+"# Built-in chord packs (see: vibetype packs). Your own chords always win.\n"
+"# packs = [\"english-core\", \"python\"]\n"
+"stats = false           # keep usage counts for the Stats page (never text)\n"
 "\n"
 "# Pause / resume VibeType. Control chords work even while paused.\n"
 "[[chord]]\n"

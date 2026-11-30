@@ -6,11 +6,13 @@
 #include <stdint.h>
 
 #include "ui.h"
+#include "vibetype/conflict.h"
 #include "vibetype/dict.h"
 #include "vibetype/engine.h"
+#include "vibetype/stats.h"
 
-enum { VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED, VT_SCREEN_SETTINGS,
-       VT_SCREEN_COUNT };
+enum { VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED, VT_SCREEN_STATS,
+       VT_SCREEN_SETTINGS, VT_SCREEN_COUNT };
 
 #define VT_MAX_PRACTICE 512
 
@@ -54,6 +56,8 @@ typedef struct vt_app {
   int shift;
   vt_practice_item items[VT_MAX_PRACTICE];
   int n_items, target;
+  int unlocked;      /* lesson progress: items[0..unlocked) are in play */
+  char unlocked_msg[160];
   double target_shown;
   char result[160];
   int result_ok;
@@ -69,10 +73,26 @@ typedef struct vt_app {
   double speed_start, speed_end;
   int speed_chords;
 
+  /* statistics */
+  vt_stats stats;
+  vt_speed_result speeds[30];
+  size_t n_speeds;
+  int speed_saved;
+  char stats_path[1100], speed_path[1100];
+  double next_stats_load;
+
   /* settings */
   float set_window, set_overlap;
   int set_auto_space, set_auto_cap, set_undo;
   int settings_dirty;
+
+  /* accidental-trigger risk per dict entry */
+  vt_corpus corpus;
+  vt_conflict *conflicts;
+  int (*conflict_fn)(void *ctx, const vt_corpus *c, const uint64_t *masks, uint32_t n,
+                     vt_conflict *out);
+  void *conflict_ctx;
+  char conflict_engine[96];
 
   unsigned rng;
   double now;
@@ -91,7 +111,16 @@ void vt_app_key(vt_app *a, uint8_t hid, int down, double t);
 int vt_app_captures_keys(const vt_app *a);
 /* Window focus changes: the service is only paused while we have focus. */
 void vt_app_focus(vt_app *a, int focused);
+
+#define VT_LESSON_SIZE 5
+/* How many practice items are unlocked (exposed for tests). */
+int vt_app_lesson_unlocked(const vt_app *a);
 /* Next time the app needs a frame without input (0 = only on input). */
 double vt_app_next_wakeup(const vt_app *a);
+/* Compute conflict risk with fn (e.g. the GPU); NULL = CPU reference. */
+void vt_app_set_conflict_engine(vt_app *a,
+                                int (*fn)(void *ctx, const vt_corpus *c, const uint64_t *masks,
+                                          uint32_t n, vt_conflict *out),
+                                void *ctx, const char *name);
 
 #endif
