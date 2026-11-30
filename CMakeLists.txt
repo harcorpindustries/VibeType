@@ -43,6 +43,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     src/platform/linux/platform_linux.c
     src/platform/linux/keymap.c)
   set(VT_PLATFORM_BACKEND linux)
+elseif(WIN32)
+  target_sources(vt_platform PRIVATE
+    src/platform/win32/platform_win32.c
+    src/platform/win32/keymap.c)
+  target_link_libraries(vt_platform PUBLIC user32 winmm)
+  set(VT_PLATFORM_BACKEND win32)
 else()
   target_sources(vt_platform PRIVATE src/platform/platform_stub.c)
   set(VT_PLATFORM_BACKEND stub)
