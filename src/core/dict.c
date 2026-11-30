@@ -252,6 +252,21 @@ static int on_settings_value(load_ctx *c, const char *key,
       strcpy(s->packs[s->n_packs++], v->items[i]);
     }
     return 0;
+  } else if (strcmp(key, "disabled_apps") == 0) {
+    size_t i;
+    if (v->type != VT_TOML_STRING_ARRAY || v->n_items > 16)
+      return fail(err, errlen, line, "expected a list of up to 16 app names for", key);
+    s->n_disabled_apps = 0;
+    for (i = 0; i < v->n_items; i++) {
+      char *q;
+      if (strlen(v->items[i]) == 0 || strlen(v->items[i]) >= sizeof(s->disabled_apps[0]))
+        return fail(err, errlen, line, "invalid app name", v->items[i]);
+      q = s->disabled_apps[s->n_disabled_apps++];
+      strcpy(q, v->items[i]);
+      for (; *q; q++)
+        if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
+    }
+    return 0;
   } else if (strcmp(key, "stats") == 0) {
     if (v->type != VT_TOML_BOOL)
       return fail(err, errlen, line, "expected true/false for", key);

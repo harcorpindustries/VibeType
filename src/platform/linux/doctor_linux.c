@@ -47,6 +47,9 @@ void vt_platform_doctor(vt_doctor_report report, void *ud) {
 
   snprintf(msg, sizeof(msg), "session type: %s", session && *session ? session : "unknown");
   report(ud, VT_DOCTOR_OK, msg);
+  report(ud, VT_DOCTOR_OK,
+         "chord text is typed as US-keyboard keys: on other layouts, or for characters "
+         "such as accents, the output can differ (see the guide)");
 
   if (access("/dev/uinput", W_OK) == 0) {
     report(ud, VT_DOCTOR_OK, "/dev/uinput is writable");

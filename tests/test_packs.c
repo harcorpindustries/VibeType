@@ -1,6 +1,7 @@
 #include <stdlib.h>
 
 #include "vibetype/conflict.h"
+#include "vibetype/keys.h"
 #include "vibetype/packs.h"
 #include "vt_test.h"
 
@@ -45,6 +46,39 @@ int main(void) {
     vt_dict_free(&pd);
   }
   VT_CHECK(n_packs >= 4);
+
+  /* No pack chord may consist only of keys games use (holding W and D to
+   * move diagonally must never type a word). */
+  for (p = vt_builtin_packs; p->name; p++) {
+    vt_dict pd;
+    vt_keyset game;
+    const char *gk = "wasdqerfzxcv12345";
+    vt_keyset_clear(&game);
+    for (; *gk; gk++) vt_keyset_add(&game, vt_key_from_name(gk, 1));
+    vt_keyset_add(&game, VT_KEY_SPACE);
+    vt_keyset_add(&game, VT_KEY_LSHIFT);
+    vt_keyset_add(&game, VT_KEY_LCTRL);
+    vt_keyset_add(&game, VT_KEY_TAB);
+    vt_dict_init(&pd);
+    vt_dict_load_string(&pd, p->text, p->len, err, sizeof(err));
+    for (i = 0; i < pd.n_entries; i++) {
+      if (vt_keyset_subset(&pd.entries[i].keys, &game)) {
+        fprintf(stderr, "pack %s: %s uses only gaming keys\n", p->name, pd.entries[i].keys_spec);
+        VT_CHECK(0);
+      }
+    }
+    vt_dict_free(&pd);
+  }
+
+  /* disabled_apps: names are matched case-insensitively. */
+  {
+    const char *cfg = "[settings]\ndisabled_apps = [\"Steam\", \"minecraft\"]\n";
+    vt_dict_init(&d);
+    VT_CHECK_EQ_INT(vt_dict_load_string(&d, cfg, strlen(cfg), err, sizeof(err)), 0);
+    VT_CHECK_EQ_INT(d.settings.n_disabled_apps, 2);
+    VT_CHECK_EQ_STR(d.settings.disabled_apps[0], "steam");
+    vt_dict_free(&d);
+  }
   VT_CHECK(vt_pack_find("english-core") != NULL);
   VT_CHECK(vt_pack_find("klingon") == NULL);
 

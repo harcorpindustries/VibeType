@@ -78,7 +78,12 @@ static void parse_status(vt_app *a, const char *r) {
 }
 
 static void poll_status(vt_app *a) {
-  char *r = vt_ipc_request(a->socket_path, "status", 300);
+  char *r;
+  if (a->we_paused) { /* renew the practice pause */
+    r = vt_ipc_request(a->socket_path, "pause-for 5", 300);
+    free(r);
+  }
+  r = vt_ipc_request(a->socket_path, "status", 300);
   a->service_up = r != NULL;
   if (r) parse_status(a, r);
   else snprintf(a->state, sizeof(a->state), "offline");
@@ -92,12 +97,15 @@ static void service_cmd(vt_app *a, const char *cmd) {
   poll_status(a);
 }
 
+/* While you practise, the service is paused for a few seconds at a time and
+ * the window keeps renewing it; if the window disappears, chords come back
+ * on by themselves. A pause you made yourself is left alone. */
 static void want_pause(vt_app *a, int pause) {
   if (pause && !a->we_paused && a->service_up && !strcmp(a->state, "running")) {
-    service_cmd(a, "pause");
+    service_cmd(a, "pause-for 5");
     a->we_paused = 1;
   } else if (!pause && a->we_paused) {
-    service_cmd(a, "resume");
+    service_cmd(a, "resume-lease");
     a->we_paused = 0;
   }
 }
@@ -266,6 +274,15 @@ static void load_dict(vt_app *a) {
   a->set_auto_cap = a->dict.settings.auto_capitalize;
   a->set_undo = a->dict.settings.undo_enabled;
   a->settings_dirty = 0;
+  {
+    int j;
+    size_t n = 0;
+    a->set_disabled[0] = '\0';
+    for (j = 0; j < a->dict.settings.n_disabled_apps; j++)
+      n += (size_t)snprintf(a->set_disabled + n, sizeof(a->set_disabled) - n, "%s%s",
+                            j ? ", " : "", a->dict.settings.disabled_apps[j]);
+    memcpy(a->saved_disabled, a->set_disabled, sizeof(a->saved_disabled));
+  }
 }
 
 static void new_speed_test(vt_app *a) {
@@ -286,6 +303,7 @@ static void new_speed_test(vt_app *a) {
   a->speed_chords = 0;
   a->n_chord_len = 0;
   a->speed_saved = 0;
+  a->after_chord_space = 0;
 }
 
 void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
@@ -422,13 +440,19 @@ static void on_engine_output(void *ud, const vt_output *o) {
         while (n > cut && ((unsigned char)a->speed_typed[n - cut] & 0xC0) == 0x80) cut++;
         speed_erase(a, cut);
         a->n_chord_len = 0;
+        a->after_chord_space = 0;
       } else {
         uint8_t ch = a->char_of[o->ev.key][a->shift ? 1 : 0];
-        if (ch) {
+        if (ch == ' ' && a->after_chord_space) {
+          /* The chord already typed its space; pressing space after it out
+           * of habit should not count as an extra character. */
+          a->after_chord_space = 0;
+        } else if (ch) {
           char s[2];
           s[0] = (char)ch;
           s[1] = '\0';
           speed_append(a, s);
+          a->after_chord_space = 0;
         }
       }
     } else if (a->screen == VT_SCREEN_PRACTICE && a->target >= 0 && !a->miss_reported) {
@@ -455,6 +479,7 @@ static void on_engine_output(void *ud, const vt_output *o) {
         speed_append(a, ex.text);
         if (a->n_chord_len < 64) a->chord_len[a->n_chord_len++] = strlen(a->speed_typed) - before;
         a->speed_chords++;
+        a->after_chord_space = ex.len > 0 && ex.text[ex.len - 1] == ' ';
         vt_expansion_free(&ex);
       }
     }
@@ -1015,7 +1040,10 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
   (void)h;
 
   label(a, VT_FONT_TITLE, x, y, "Settings", u->th.text);
-  label(a, VT_FONT_SMALL, x, y + 40.0f, "Changes are saved to your chord file.", u->th.text_dim);
+  label(a, VT_FONT_SMALL, x, y + 40.0f,
+        "Changes are saved to your chord file. Games and other apps listed below switch chords off "
+        "while they are in front.",
+        u->th.text_dim);
 
   card(a, x, cy, w, 150.0f);
   label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Service", u->th.text);
@@ -1074,6 +1102,10 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
   if (ui_toggle(u, ui_id("s_undo", 0), x + 540.0f, cy + 174.0f, &a->set_undo,
                 "Backspace undoes a chord"))
     a->settings_dirty = 1;
+  ui_text_field(u, ui_id("s_apps", 0), x + 20.0f, cy + 210.0f, w - 190.0f, 34.0f,
+                a->set_disabled, sizeof(a->set_disabled),
+                "Turn chords off in these apps, e.g. steam, minecraft", 0);
+  if (strcmp(a->set_disabled, a->saved_disabled) != 0) a->settings_dirty = 1;
   if (a->settings_dirty &&
       ui_button(u, ui_id("s_save", 0), x + w - 140.0f, cy + 210.0f, 120.0f, 34.0f, "Save", 1)) {
     char err[512], v[32];
@@ -1088,6 +1120,37 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
                              a->set_auto_cap ? "true" : "false", err, sizeof(err)) == 0;
     ok &= vt_cfg_set_setting(a->config_path, "undo", a->set_undo ? "true" : "false", err,
                              sizeof(err)) == 0;
+    {
+      /* "steam, Minecraft" -> ["steam", "minecraft"] */
+      char list[700];
+      const char *p = a->set_disabled;
+      size_t n = 0;
+      list[n++] = '[';
+      while (*p && n + 70 < sizeof(list)) {
+        const char *e;
+        while (*p == ' ' || *p == ',') p++;
+        e = p;
+        while (*e && *e != ',') e++;
+        {
+          const char *t = e;
+          while (t > p && t[-1] == ' ') t--;
+          if (t > p) {
+            size_t k;
+            n += (size_t)snprintf(list + n, sizeof(list) - n, "%s\"", n > 1 ? ", " : "");
+            for (k = 0; p + k < t && k < 60 && n + 4 < sizeof(list); k++) {
+              char c = p[k];
+              if (c == '"' || c == '\\') continue;
+              list[n++] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+            }
+            list[n++] = '"';
+          }
+        }
+        p = e;
+      }
+      list[n++] = ']';
+      list[n] = '\0';
+      ok &= vt_cfg_set_setting(a->config_path, "disabled_apps", list, err, sizeof(err)) == 0;
+    }
     if (ok) {
       service_cmd(a, "reload");
       load_dict(a);
@@ -1098,7 +1161,9 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
     }
   }
   if (a->flash[0] && a->now < a->flash_until)
-    label(a, VT_FONT_BODY, x + 20.0f, cy + 218.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
+    label(a, VT_FONT_BODY,
+          x + w - 20.0f - vt_text_width(u->cv->fonts, VT_FONT_BODY, a->flash), cy + 20.0f,
+          a->flash, a->flash_ok ? u->th.good : u->th.bad);
 
   cy += 280.0f;
   {

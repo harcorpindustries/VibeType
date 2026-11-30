@@ -102,6 +102,8 @@ int main(void) {
   chord(a, "t+h+;");
   VT_CHECK_EQ_STR(a->speed_typed, "the ");
   VT_CHECK_EQ_INT(a->speed_chords, 1);
+  type(a, " "); /* habit: space after the word; the chord already added it */
+  VT_CHECK_EQ_STR(a->speed_typed, "the ");
   type(a, "end");
   VT_CHECK_EQ_STR(a->speed_typed, "the end");
   VT_CHECK(a->speed_end > 0.0);

@@ -68,7 +68,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.2.1, input backend linux-evdev, simd avx2
+VibeType 0.2.2, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -133,7 +133,8 @@ The **Speed test** page measures your typing speed with chords counted in.
 
 ![Speed test](images/speed-test.png)
 
-Type the text shown — with normal typing, chords, or both. Mistakes are marked in
+Type the text shown — with normal typing, chords, or both. A chord types its word
+and the space after it; if you press space anyway out of habit, it is ignored. Mistakes are marked in
 red. When you finish you get your words per minute (WPM), accuracy and the number
 of chords you used. **New text** starts again with a different set of words. Try
 it once without chords and once with them to see the difference.
@@ -209,6 +210,10 @@ switch the pack off in Settings instead, or add your own chord with the same key
 - **Add a space after words** — types a space after single-line text chords.
 - **Shift capitalises** — hold Shift while chording to get "The" instead of "the".
 - **Backspace undoes a chord** — Backspace right after a chord removes all of it.
+- **Turn chords off in these apps** — list apps (comma-separated process names, such
+  as `steam, minecraft`) where chords should switch off while the app is in front.
+  Useful for games, where keys are held together all the time. In the chord file:
+  `disabled_apps = ["steam", "minecraft"]`.
 - **Chord packs** — switch the built-in packs on or off:
 
 | Pack | Contents |
@@ -320,7 +325,7 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | `vibetype status` | Is VibeType running, paused or waiting for access? |
 | `vibetype pause` / `resume` / `toggle` | Switch chords off and on |
 | `vibetype add "KEYS" "OUTPUT" [--app NAME] [--action KIND] [--sequence]` | Add a chord |
-| `vibetype list` | All chords and how often each has been used |
+| `vibetype list` | All chords and how often each was used since the service started |
 | `vibetype check` | Typing risk of every chord |
 | `vibetype packs` / `packs enable NAME` / `packs disable NAME` | Built-in chord packs |
 | `vibetype reload` | Reload the chord file now |
@@ -345,8 +350,22 @@ and back in after installing.
 the **TYPING RISK** column (or `vibetype check`): change the keys of chords rated
 medium or high, for example by adding `;`.
 
+**Linux: a chord types the wrong characters.** On Linux, VibeType types text by
+pressing keys as on a US keyboard. With another keyboard layout (AZERTY, QWERTZ, …)
+or for characters that are not on a US keyboard (é, ñ, —, emoji) the result can
+differ. Windows and macOS type text exactly as written. Keeping chord outputs to
+plain English characters avoids it on Linux.
+
+**VibeType stopped working after I practised.** The window pauses chords while you
+practise and resumes them when you leave the page. If the window is closed abruptly,
+chords switch back on by themselves within a few seconds.
+
 **A snippet is indented twice.** Your editor indents new lines automatically. Leave
 the indentation out of the snippet and let the editor add it.
+
+**Chords fire in a game.** Add the game to *Turn chords off in these apps* in
+Settings. (The built-in packs avoid chords made only of typical game keys such as
+W, A, S, D.)
 
 **Another keyboard tool is running.** Tools such as Karabiner-Elements, AutoHotkey,
 kanata or keyd also intercept keys and can interfere. `vibetype doctor` warns about

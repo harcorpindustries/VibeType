@@ -154,7 +154,7 @@ static int send_simple(const char *sock, const char *cmd, int quiet_ok) {
 
 static void print_list(const char *resp) {
   const char *p = strchr(resp, '\n');
-  printf("%-9s %-18s %-8s %-6s %-6s %s\n", "KIND", "KEYS", "ACTION", "APP", "USED", "OUTPUT");
+  printf("%-9s %-18s %-8s %-6s %-6s %s\n", "KIND", "KEYS", "ACTION", "APP", "USED*", "OUTPUT");
   while (p && *++p) {
     char kind[16], keys[256], action[16], payload[256], app[128];
     unsigned long used = 0;
@@ -205,10 +205,29 @@ static int cmd_doctor(const char *config, const char *sock) {
     snprintf(msg, sizeof(msg), "no chord file yet at %s (created on first start)", config);
     doctor_line(&t, VT_DOCTOR_WARN, msg);
   }
-  resp = vt_ipc_request(sock, "ping", 2000);
-  doctor_line(&t, resp ? VT_DOCTOR_OK : VT_DOCTOR_WARN,
-              resp ? "service is running" : "service is not running");
-  free(resp);
+  /* What the service itself reports is what matters: it may have different
+   * permissions from this terminal. */
+  resp = vt_ipc_request(sock, "status", 2000);
+  if (!resp) {
+    doctor_line(&t, VT_DOCTOR_WARN, "service is not running (start it with: vibetype daemon)");
+  } else {
+    const char *st = strstr(resp, "state "), *in = strstr(resp, "\ninput ");
+    char state[32] = "", why[400] = "";
+    if (st) sscanf(st + 6, "%31s", state);
+    if (in) sscanf(in + 7, "%399[^\n]", why);
+    if (!strcmp(state, "waiting")) {
+      snprintf(msg, sizeof(msg), "service is running but cannot read the keyboard: %s", why);
+      doctor_line(&t, VT_DOCTOR_FAIL, msg);
+    } else if (!strcmp(state, "paused")) {
+      doctor_line(&t, VT_DOCTOR_WARN, "service is paused (vibetype resume, or your pause chord)");
+    } else {
+      doctor_line(&t, VT_DOCTOR_OK, "service is running and reading the keyboard");
+    }
+    free(resp);
+  }
+#if defined(__APPLE__)
+  printf("\nPermissions of this terminal (the service has its own, reported above):\n");
+#endif
   vt_platform_doctor(doctor_line, &t);
   printf("\n%d problem(s), %d warning(s)\n", t.fails, t.warns);
   return t.fails ? 1 : 0;
@@ -431,6 +450,7 @@ int vt_cli_main(int argc, char **argv) {
       return 3;
     }
     print_list(resp);
+    printf("\n* times used since the service started (turn on statistics for totals)\n");
     free(resp);
     return 0;
   }

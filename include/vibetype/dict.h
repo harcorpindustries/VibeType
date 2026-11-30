@@ -54,6 +54,8 @@ typedef struct vt_settings {
   int auto_capitalize;         /* capitalise when Shift is held */
   int stats_enabled;           /* keep usage counts (off by default) */
   char packs[8][32];           /* enabled built-in chord packs */
+  char disabled_apps[16][64];  /* chords are off while these apps have focus */
+  int n_disabled_apps;
   int n_packs;
 } vt_settings;
 

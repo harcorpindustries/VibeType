@@ -74,6 +74,7 @@ typedef struct vt_app {
   int n_chord_len;
   double speed_start, speed_end;
   int speed_chords;
+  int after_chord_space; /* last text came from a chord ending in a space */
 
   /* statistics */
   vt_stats stats;
@@ -87,6 +88,7 @@ typedef struct vt_app {
   float set_window, set_overlap;
   int set_auto_space, set_auto_cap, set_undo;
   int settings_dirty;
+  char set_disabled[512], saved_disabled[512]; /* comma-separated app names */
 
   /* accidental-trigger risk per dict entry */
   vt_corpus corpus;
