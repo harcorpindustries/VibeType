@@ -1,0 +1,185 @@
+/* Renders the screenshots used in docs/guide.md: the real UI through wgpu,
+ * offscreen at 2x, with a realistic demo setup.
+ *   ui_docs_shots OUTPUT_DIR */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "app.h"
+#include "canvas.h"
+#include "conflict_gpu.h"
+#include "font.h"
+#include "gpu.h"
+#include "sys.h"
+#include "vibetype/keys.h"
+#include "vibetype/platform.h"
+#include "vt_png.h"
+
+#define LW 1120.0f
+#define LH 740.0f
+#define SCALE 2.0f
+
+static vt_gpu g_gpu;
+static vt_fonts g_fonts;
+static vt_canvas g_cv;
+static uint8_t *g_img;
+
+static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint32_t n,
+                         vt_conflict *out) {
+  return vt_conflict_gpu((vt_gpu *)ctx, c, m, n, out);
+}
+
+static void shot(vt_app *a, const char *dir, const char *name, float mx, float my) {
+  vt_ui_input in;
+  char path[1200];
+  uint32_t w = (uint32_t)(LW * SCALE), h = (uint32_t)(LH * SCALE);
+  memset(&in, 0, sizeof(in));
+  in.mx = mx;
+  in.my = my;
+  in.time = a->now > 0.0 ? a->now : 100.0;
+  cv_begin(&g_cv, LW, LH, SCALE);
+  vt_app_frame(a, &g_cv, &in, LW, LH);
+  if (vt_gpu_render_offscreen(&g_gpu, w, h, g_cv.v, g_cv.nv, g_cv.cmds, g_cv.ncmd, a->ui.th.bg,
+                              g_img) != 0) {
+    fprintf(stderr, "render failed: %s\n", name);
+    exit(1);
+  }
+  snprintf(path, sizeof(path), "%s/%s.png", dir, name);
+  write_png(path, g_img, w, h);
+  printf("wrote %s\n", path);
+}
+
+static void fake_service(vt_app *a) {
+  a->service_up = 1;
+  snprintf(a->state, sizeof(a->state), "running");
+  snprintf(a->backend, sizeof(a->backend), "%s", vt_platform_name());
+  snprintf(a->simd, sizeof(a->simd), "avx2");
+  a->fired = 1432;
+  a->input_error[0] = '\0';
+  a->next_poll = 1e12; /* no real service in CI: keep the demo status */
+}
+
+static void write_config(const char *path, const char *text) {
+  if (vt_write_file(path, text, strlen(text)) != 0) {
+    fprintf(stderr, "cannot write %s\n", path);
+    exit(1);
+  }
+}
+
+int main(int argc, char **argv) {
+  static const char *demo =
+      "[settings]\n"
+      "window_ms = 50\nmin_overlap_ms = 30\nauto_space = true\nauto_capitalize = true\n"
+      "packs = [\"english-core\", \"python\"]\n\n"
+      "[[chord]]\nkeys = \"t+h+e\"\noutput = \"the\"\n\n"
+      "[[chord]]\nkeys = \"m+y+;\"\noutput = \"My name is Alex, nice to meet you!\"\n\n"
+      "[[chord]]\nkeys = \"f+n+;\"\napp = \"code\"\noutput = '''\nfunction $1() {\n  $0\n}'''\n\n"
+      "[[chord]]\nkeys = \"b+r+;\"\naction = \"launch\"\ntarget = \"firefox\"\n\n"
+      "[[chord]]\nkeys = \"m+,\"\naction = \"media\"\ntarget = \"playpause\"\n\n"
+      "[[chord]]\nkeys = \"d+t+;\"\noutput = \"${date}\"\n\n"
+      "[[sequence]]\nkeys = \"; g c\"\naction = \"shell\"\ncommand = \"git commit\"\n";
+  const char *out = argc > 1 ? argv[1] : "shots";
+  char dir[600], path[1200], err[512];
+  vt_app *a = (vt_app *)calloc(1, sizeof(vt_app));
+  int i;
+
+  if (!a || vt_gpu_init(&g_gpu, NULL, err, sizeof(err)) != 0) {
+    fprintf(stderr, "no GPU: %s\n", err);
+    return 1;
+  }
+  g_img = (uint8_t *)malloc((size_t)(LW * SCALE) * (size_t)(LH * SCALE) * 4u);
+  if (!g_img || vt_fonts_build(&g_fonts, SCALE) != 0) return 1;
+  vt_gpu_set_atlas(&g_gpu, g_fonts.atlas, g_fonts.aw, g_fonts.ah);
+  g_cv.fonts = &g_fonts;
+  crc_init();
+  vt_mkdirs(out);
+
+  snprintf(dir, sizeof(dir), "%s/demo-config", out);
+  vt_mkdirs(dir);
+  snprintf(path, sizeof(path), "%s/chords.toml", dir);
+
+  /* 0. a brand-new install: nothing to practice yet */
+  write_config(path, "[settings]\nwindow_ms = 50\n");
+  vt_app_init(a, path, "/nonexistent/vibetype.sock");
+  fake_service(a);
+  a->screen = VT_SCREEN_PRACTICE;
+  a->now = 100.0;
+  shot(a, out, "practice-start", 300.0f, 207.0f);
+  vt_app_shutdown(a);
+
+  /* demo setup */
+  memset(a, 0, sizeof(*a));
+  write_config(path, demo);
+  vt_app_init(a, path, "/nonexistent/vibetype.sock");
+  vt_app_set_conflict_engine(a, gpu_conflicts, &g_gpu, "GPU");
+  fake_service(a);
+  a->now = 100.0;
+  /* Show the path a real install uses (the file is not reloaded while the
+   * demo status is pinned). */
+  snprintf(a->config_path, sizeof(a->config_path), "~/.config/vibetype/chords.toml");
+
+  /* 1. chords list */
+  a->screen = VT_SCREEN_CHORDS;
+  shot(a, out, "chords", -100.0f, -100.0f);
+
+  /* 2. adding a chord */
+  snprintf(a->f_keys, sizeof(a->f_keys), "c+l+;");
+  snprintf(a->f_output, sizeof(a->f_output), "Can I call you back later?");
+  shot(a, out, "add-chord", 1040.0f, 189.0f);
+  a->f_keys[0] = a->f_output[0] = '\0';
+
+  /* 3. practice in progress */
+  a->screen = VT_SCREEN_PRACTICE;
+  a->unlocked = 10;
+  for (i = 0; i < a->n_items && i < 10; i++) {
+    a->items[i].box = i < 6 ? 2 + i % 3 : 0;
+    a->items[i].attempts = i < 9 ? 4 : 0;
+    a->items[i].correct = i < 9 ? 3 : 0;
+  }
+  a->target = 9;
+  a->target_shown = a->now;
+  a->total_attempts = 37;
+  a->total_correct = 33;
+  a->total_ms = 33.0 * 486.0;
+  a->streak = 6;
+  a->best_streak = 11;
+  snprintf(a->result, sizeof(a->result), "Correct  412 ms");
+  a->result_ok = 1;
+  a->result_time = a->now - 0.5;
+  {
+    const vt_keyset *ks = &a->dict.entries[a->items[9].entry].keys;
+    int k;
+    for (k = 0; k < 256; k++)
+      if (vt_keyset_has(ks, (uint8_t)k)) {
+        vt_keyset_add((vt_keyset *)(void *)a->held, (uint8_t)k);
+        break; /* one key already down */
+      }
+  }
+  shot(a, out, "practice", -100.0f, -100.0f);
+
+  /* 4. speed test in progress */
+  a->screen = VT_SCREEN_SPEED;
+  memset(a->held, 0, sizeof(a->held));
+  {
+    size_t n = strlen(a->speed_target) * 2 / 5;
+    memcpy(a->speed_typed, a->speed_target, n);
+    a->speed_typed[n] = '\0';
+    if (n > 12) a->speed_typed[n - 9] = 'x'; /* one typo */
+    a->speed_start = a->now - 7.5;
+    a->speed_chords = 6;
+  }
+  shot(a, out, "speed-test", -100.0f, -100.0f);
+
+  /* 5. settings */
+  a->screen = VT_SCREEN_SETTINGS;
+  shot(a, out, "settings", -100.0f, -100.0f);
+
+  vt_app_shutdown(a);
+  free(a);
+  free(g_img);
+  cv_free(&g_cv);
+  vt_fonts_free(&g_fonts);
+  vt_gpu_shutdown(&g_gpu);
+  return 0;
+}

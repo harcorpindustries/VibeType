@@ -95,6 +95,34 @@ int vt_default_config_path(char *buf, size_t cap) {
   return 0;
 }
 
+/* Copies chords.toml and practice progress from the folder older versions
+ * used, when the new default file does not exist yet. */
+static int migrate_legacy(const char *path, const char *dir) {
+  static const char *const files[] = {"chords.toml", "practice.tsv"};
+  char legacy[900], def[1024], from[1100], to[1100];
+  size_t i;
+  int copied = 0;
+  if (vt_default_config_path(def, sizeof(def)) != 0 || strcmp(def, path) != 0) return 0;
+  if (vt_legacy_config_dir(legacy, sizeof(legacy)) != 0) return 0;
+  for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+    char *data;
+    size_t len = 0;
+#if defined(_WIN32)
+    snprintf(from, sizeof(from), "%s\\%s", legacy, files[i]);
+    snprintf(to, sizeof(to), "%s\\%s", dir, files[i]);
+#else
+    snprintf(from, sizeof(from), "%s/%s", legacy, files[i]);
+    snprintf(to, sizeof(to), "%s/%s", dir, files[i]);
+#endif
+    data = vt_read_file(from, &len);
+    if (!data) continue;
+    if (vt_write_file(to, data, len) == 0) copied++;
+    free(data);
+  }
+  if (copied) vt_log("moved your chords from %s to %s", legacy, dir);
+  return copied;
+}
+
 int vt_ensure_config(const char *path) {
   char dir[1024];
   const char *text;
@@ -102,6 +130,7 @@ int vt_ensure_config(const char *path) {
   snprintf(dir, sizeof(dir), "%s", path);
   vt_path_dirname(dir);
   vt_mkdirs(dir);
+  if (migrate_legacy(path, dir) && vt_file_exists(path)) return 0;
   text = vt_default_config_text();
   return vt_write_file(path, text, strlen(text));
 }

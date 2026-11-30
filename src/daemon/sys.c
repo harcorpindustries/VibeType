@@ -324,33 +324,45 @@ void vt_path_dirname(char *path) {
 
 /* ---- per-user locations ----------------------------------------------- */
 
+/* ~/.config/vibetype on every system ($XDG_CONFIG_HOME/vibetype if set), so
+ * there is one place to look, back up or sync. */
 int vt_config_dir(char *buf, size_t cap) {
   const char *override = getenv("VIBETYPE_CONFIG_DIR");
+  const char *xdg = getenv("XDG_CONFIG_HOME");
+#if defined(_WIN32)
+  const char *home = getenv("USERPROFILE");
+  const char *sep = "\\";
+#else
+  const char *home = getenv("HOME");
+  const char *sep = "/";
+#endif
   if (override && *override) {
     snprintf(buf, cap, "%s", override);
     return 0;
   }
-#if defined(_WIN32)
-  {
-    const char *appdata = getenv("APPDATA");
-    if (!appdata) return -1;
-    snprintf(buf, cap, "%s\\VibeType", appdata);
-  }
-#elif defined(__APPLE__)
-  {
-    const char *home = getenv("HOME");
-    if (!home) return -1;
-    snprintf(buf, cap, "%s/Library/Application Support/VibeType", home);
-  }
-#else
-  {
-    const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
-    if (xdg && *xdg) snprintf(buf, cap, "%s/vibetype", xdg);
-    else if (home) snprintf(buf, cap, "%s/.config/vibetype", home);
-    else return -1;
-  }
-#endif
+  if (xdg && *xdg) snprintf(buf, cap, "%s%svibetype", xdg, sep);
+  else if (home && *home) snprintf(buf, cap, "%s%s.config%svibetype", home, sep, sep);
+  else return -1;
   return 0;
+}
+
+/* Where VibeType 0.1.0 kept its files on macOS and Windows. */
+int vt_legacy_config_dir(char *buf, size_t cap) {
+#if defined(_WIN32)
+  const char *appdata = getenv("APPDATA");
+  if (!appdata) return -1;
+  snprintf(buf, cap, "%s\\VibeType", appdata);
+  return 0;
+#elif defined(__APPLE__)
+  const char *home = getenv("HOME");
+  if (!home) return -1;
+  snprintf(buf, cap, "%s/Library/Application Support/VibeType", home);
+  return 0;
+#else
+  (void)buf;
+  (void)cap;
+  return -1;
+#endif
 }
 
 int vt_default_socket_path(char *buf, size_t cap) {

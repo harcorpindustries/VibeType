@@ -33,9 +33,11 @@ char *vt_read_file(const char *path, size_t *len);
 int vt_write_file(const char *path, const char *data, size_t len);
 int vt_append_file(const char *path, const char *data, size_t len);
 
-/* Per-user configuration directory for VibeType (created on demand by
- * the caller). */
+/* Per-user configuration directory: ~/.config/vibetype on every system
+ * ($XDG_CONFIG_HOME/vibetype if set; VIBETYPE_CONFIG_DIR overrides). */
 int vt_config_dir(char *buf, size_t cap);
+/* The folder older versions used on this system (macOS, Windows), or -1. */
+int vt_legacy_config_dir(char *buf, size_t cap);
 /* Default control socket / pipe path for this user. */
 int vt_default_socket_path(char *buf, size_t cap);
 /* Directory part of a path (in place). */
