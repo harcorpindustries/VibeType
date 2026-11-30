@@ -50,34 +50,25 @@ uint64_t vt_platform_now_us(void) {
 }
 
 /* CGEventTimestamp is in mach_absolute_time units on some systems and in
- * nanoseconds on others. Decide once by comparing a fresh event. */
+ * nanoseconds on others. On Apple Silicon the two differ ~41x, so comparing
+ * a real event (which is at most seconds old) against both clocks decides
+ * reliably. On Intel they are the same unit and either choice works. */
 static mach_timebase_info_data_t g_tb;
 static int g_ts_mach = -1;
 
-static void calibrate_timestamps(void) {
-  CGEventRef e = CGEventCreate(NULL);
-  uint64_t ts, mach, ns;
-  mach_timebase_info(&g_tb);
-  if (!e) {
-    g_ts_mach = 0;
-    return;
-  }
-  ts = CGEventGetTimestamp(e);
-  mach = mach_absolute_time();
-  ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-  CFRelease(e);
-  g_ts_mach = (ts > mach ? ts - mach : mach - ts) < (ts > ns ? ts - ns : ns - ts);
-}
-
 static uint64_t event_time_us(CGEventRef ev) {
   uint64_t ts = CGEventGetTimestamp(ev), now = vt_platform_now_us(), us;
-  if (g_ts_mach < 0) calibrate_timestamps();
+  if (ts == 0) return now;
+  if (g_ts_mach < 0) {
+    uint64_t mach = mach_absolute_time();
+    uint64_t ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    mach_timebase_info(&g_tb);
+    g_ts_mach = (ts > mach ? ts - mach : mach - ts) < (ts > ns ? ts - ns : ns - ts);
+  }
   if (g_ts_mach) us = ts / 1000u * g_tb.numer / g_tb.denom;
   else us = ts / 1000u;
-  return (us && us <= now && now - us < 2000000u) ? us : now;
+  return (us <= now && now - us < 2000000u) ? us : now;
 }
-
-const char *vt_platform_name(void) { return "macos-eventtap"; }
 
 static int modifier_down(uint8_t hid, CGEventFlags flags) {
   size_t i;

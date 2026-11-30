@@ -46,6 +46,7 @@ typedef struct svc {
   size_t last_typed, last_cursor_back;
   int last_was_text;
   char last_error[640];
+  char input_error[640]; /* why input capture is not running (if so) */
 
   /* One pending control request, handed from the IPC thread. */
   vt_mutex *mu;
@@ -399,10 +400,13 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     snprintf(resp, cap,
              "ok\nstate %s\nversion %s\nbackend %s\nsimd %s\nchords %zu\n"
              "sequences %zu\nfired %lu\napp %s\nconfig %s\n",
-             vt_engine_paused(d->eng) ? "paused" : "running", vt_version_string(),
+             d->input_error[0] ? "waiting"
+                               : (vt_engine_paused(d->eng) ? "paused" : "running"),
+             vt_version_string(),
              d->no_input ? "none" : vt_platform_name(), vt_simd_name(vt_simd_active()),
              chords, seqs, d->fired, d->app[0] ? d->app : "-", d->config_path);
     if (d->last_error[0]) append(resp, cap, "error %s\n", d->last_error);
+    if (d->input_error[0]) append(resp, cap, "input %s\n", d->input_error);
   } else if (strcmp(cmd, "pause") == 0) {
     set_paused(d, 1);
     snprintf(resp, cap, "ok paused\n");
@@ -567,37 +571,44 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
   vt_log("VibeType %s, simd %s, control %s", vt_version_string(),
          vt_simd_name(vt_simd_active()), d->socket_path);
 
-  if (!d->no_input) {
-    vt_platform_callbacks cb;
-    vt_platform_options po;
-    memset(&cb, 0, sizeof(cb));
-    memset(&po, 0, sizeof(po));
-    cb.on_key = cb_key;
-    cb.on_timer = cb_timer;
-    cb.next_deadline = cb_deadline;
-    cb.on_wake = cb_wake;
-    cb.ud = d;
-    po.device_filter = opts->device_filter;
-    if (vt_platform_create(&d->plat, &cb, &po, err, sizeof(err))) {
-      vt_log("input: %s", err);
-      rc = 3;
-      goto out;
-    }
-    vt_log("input backend: %s", vt_platform_name());
-    d->next_focus_us = d->next_config_us = now_us();
-    while (!d->quit) {
-      if (vt_platform_run(d->plat) != 0) {
-        vt_log("input loop failed");
-        rc = 4;
-        break;
-      }
-    }
-  } else {
-    /* Headless: just serve control requests and watch the config. */
-    d->next_config_us = now_us();
-    d->next_focus_us = (uint64_t)-1;
+  d->next_config_us = now_us();
+  d->next_focus_us = d->no_input ? (uint64_t)-1 : now_us();
+  {
+    uint64_t next_try = 0;
     while (!d->quit) {
       uint64_t t = now_us();
+      if (!d->no_input && !d->plat && t >= next_try) {
+        vt_platform_callbacks cb;
+        vt_platform_options po;
+        memset(&cb, 0, sizeof(cb));
+        memset(&po, 0, sizeof(po));
+        cb.on_key = cb_key;
+        cb.on_timer = cb_timer;
+        cb.next_deadline = cb_deadline;
+        cb.on_wake = cb_wake;
+        cb.ud = d;
+        po.device_filter = opts->device_filter;
+        if (vt_platform_create(&d->plat, &cb, &po, err, sizeof(err)) == 0) {
+          vt_log("input backend: %s", vt_platform_name());
+          d->input_error[0] = '\0';
+        } else {
+          /* Usually a missing permission: keep answering requests and try
+           * again, so granting access starts VibeType without a restart. */
+          if (strcmp(d->input_error, err) != 0) vt_log("input: %s (retrying)", err);
+          snprintf(d->input_error, sizeof(d->input_error), "%.600s", err);
+          next_try = t + 3000000u;
+        }
+      }
+      if (d->plat) {
+        if (vt_platform_run(d->plat) != 0) {
+          vt_log("input loop failed; restarting it");
+          vt_platform_destroy(d->plat);
+          d->plat = NULL;
+          next_try = now_us() + 1000000u;
+        }
+        continue;
+      }
+      /* No input capture: serve control requests and watch the config. */
       process_pending(d);
       if (t >= d->next_config_us) {
         int64_t m = vt_file_mtime(d->config_path);
