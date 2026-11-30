@@ -36,9 +36,11 @@ static void entry_free(vt_entry *e) {
   free(e->payload);
   free(e->app);
   free(e->keys_spec);
+  free(e->pack);
   e->payload = NULL;
   e->app = NULL;
   e->keys_spec = NULL;
+  e->pack = NULL;
 }
 
 void vt_dict_free(vt_dict *d) {
@@ -173,7 +175,9 @@ int vt_dict_add(vt_dict *d, const vt_entry *src) {
   e->payload = dup_str(src->payload);
   e->app = dup_str(src->app);
   e->keys_spec = dup_str(src->keys_spec);
-  if (!e->payload || (src->app && !e->app) || (src->keys_spec && !e->keys_spec)) {
+  e->pack = dup_str(src->pack);
+  if (!e->payload || (src->app && !e->app) || (src->keys_spec && !e->keys_spec) ||
+      (src->pack && !e->pack)) {
     entry_free(e);
     d->n_entries--;
     return -1;
@@ -237,7 +241,18 @@ static int on_settings_value(load_ctx *c, const char *key,
   else if (strcmp(key, "min_overlap_ms") == 0) target = &s->min_overlap_ms;
   else if (strcmp(key, "sequence_timeout_ms") == 0) target = &s->sequence_timeout_ms;
   else if (strcmp(key, "undo_window_ms") == 0) target = &s->undo_window_ms;
-  else if (strcmp(key, "undo") == 0 || strcmp(key, "auto_space") == 0 ||
+  else if (strcmp(key, "packs") == 0) {
+    size_t i;
+    if (v->type != VT_TOML_STRING_ARRAY || v->n_items > 8)
+      return fail(err, errlen, line, "expected a list of up to 8 pack names for", key);
+    s->n_packs = 0;
+    for (i = 0; i < v->n_items; i++) {
+      if (strlen(v->items[i]) == 0 || strlen(v->items[i]) >= sizeof(s->packs[0]))
+        return fail(err, errlen, line, "invalid pack name", v->items[i]);
+      strcpy(s->packs[s->n_packs++], v->items[i]);
+    }
+    return 0;
+  } else if (strcmp(key, "undo") == 0 || strcmp(key, "auto_space") == 0 ||
            strcmp(key, "auto_capitalize") == 0) {
     if (v->type != VT_TOML_BOOL)
       return fail(err, errlen, line, "expected true/false for", key);

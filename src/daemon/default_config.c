@@ -20,6 +20,8 @@ static const char k_default[] =
 "undo_window_ms = 1500\n"
 "auto_space = false      # add a space after single-line text\n"
 "auto_capitalize = true  # hold Shift while chording to capitalise\n"
+"# Built-in chord packs (see: vibetype packs). Your own chords always win.\n"
+"# packs = [\"english-core\", \"python\"]\n"
 "\n"
 "# Pause / resume VibeType. Control chords work even while paused.\n"
 "[[chord]]\n"

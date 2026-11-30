@@ -1,0 +1,45 @@
+# JavaScript / TypeScript: common statements. $0 marks where the cursor ends up.
+
+[[chord]]
+keys = "c+g+,"
+output = "console.log($0);"
+
+[[chord]]
+keys = "f+n+,"
+output = "function $0() {"
+
+[[chord]]
+keys = "a+f+,"
+output = "($0) => "
+
+[[chord]]
+keys = "c+s+,"
+output = "const "
+
+[[chord]]
+keys = "l+t+,"
+output = "let "
+
+[[chord]]
+keys = "i+m+,"
+output = "import "
+
+[[chord]]
+keys = "x+d+,"
+output = "export default "
+
+[[chord]]
+keys = "a+w+,"
+output = "await "
+
+[[chord]]
+keys = "r+t+,"
+output = "return "
+
+[[chord]]
+keys = "q+s+,"
+output = "document.querySelector('$0')"
+
+[[chord]]
+keys = "j+s+,"
+output = "JSON.stringify($0)"

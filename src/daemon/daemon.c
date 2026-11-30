@@ -21,6 +21,7 @@
 #include "vibetype/expand.h"
 #include "vibetype/keys.h"
 #include "vibetype/macro.h"
+#include "vibetype/packs.h"
 #include "vibetype/platform.h"
 #include "vibetype/simd.h"
 #include "vibetype/version.h"
@@ -122,7 +123,7 @@ static int load_config(svc *d, char *err, size_t errlen) {
     return -1;
   }
   vt_dict_init(&nd);
-  if (vt_dict_load_string(&nd, text, len, err, errlen)) {
+  if (vt_dict_load_string(&nd, text, len, err, errlen) || vt_dict_apply_packs(&nd, err, errlen)) {
     free(text);
     vt_dict_free(&nd);
     return -1;

@@ -46,6 +46,20 @@ vibetype config-path # where your chord file lives
 
 The default chord `z+q` pauses and resumes VibeType from any app.
 
+### Chord packs
+
+Built-in packs give you a head start. Each chord was chosen so that VibeType's
+typing-risk check rates it safe to leave on while typing normally.
+
+```sh
+vibetype packs                      # list them
+vibetype packs enable english-core  # 100 common words
+vibetype packs enable python        # also: javascript, c
+vibetype check                      # how likely each of your chords fires by accident
+```
+
+Your own chords always take precedence over a pack's chord with the same keys.
+
 ## Chord file
 
 Chords live in a TOML file (`vibetype config-path`). Save it and VibeType reloads it
