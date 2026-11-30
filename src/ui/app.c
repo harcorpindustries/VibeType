@@ -204,13 +204,10 @@ static void pick_target(vt_app *a) {
   int i, best = -1, ties = 0;
   clamp_unlocked(a);
   /* A chord never tried yet comes first, so new ones are introduced. */
-  for (i = 0; i < a->unlocked; i++) {
-    if (a->items[i].attempts == 0 && i != a->target) {
-      best = i;
-      break;
-    }
+  for (i = 0; best < 0 && i < a->unlocked; i++) {
+    if (a->items[i].attempts == 0 && i != a->target) best = i;
   }
-  for (i = 0; best < 0 && i >= 0 && i < a->unlocked; i++) {
+  for (i = 0; i < a->unlocked && (best < 0 || a->items[best].attempts > 0); i++) {
     const vt_practice_item *it = &a->items[i];
     if (i == a->target && a->unlocked > 1) continue;
     if (best < 0 || it->box < a->items[best].box ||
