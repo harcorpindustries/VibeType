@@ -1,0 +1,57 @@
+name: Term guard
+
+# Rejects changes that contain any of a private list of disallowed terms.
+# The list lives in the FORBIDDEN_TERMS repository secret as an extended
+# regular expression (case-insensitive), so it never appears in the repo.
+
+on:
+  push:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan files, paths, history, refs and PR text
+        env:
+          TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -u
+          if [ -z "${TERMS}" ]; then
+            if [ "${{ github.event_name }}" = "pull_request" ] && \
+               [ "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]; then
+              echo "Secret unavailable for fork PRs; skipping."
+              exit 0
+            fi
+            echo "::error::FORBIDDEN_TERMS secret is not configured"
+            exit 1
+          fi
+          fail=0
+          check() { # label, text (no pipe: keeps fail in this shell)
+            if printf '%s\n' "$2" | grep -i -E -q -- "${TERMS}"; then
+              echo "::error::disallowed term found in $1"
+              fail=1
+            fi
+          }
+          git grep -I -i -E -l -- "${TERMS}" > /tmp/hits || true
+          if [ -s /tmp/hits ]; then
+            echo "::error::disallowed term found in file contents:"; cat /tmp/hits; fail=1
+          fi
+          check "file paths" "$(git ls-files)"
+          check "commit history" "$(git log --all --format='%an%n%ae%n%cn%n%ce%n%B')"
+          check "ref names" "$(git for-each-ref --format='%(refname)')"
+          check "pull request metadata" "${PR_TITLE}
+          ${PR_BODY}
+          ${HEAD_REF}"
+          exit $fail
