@@ -112,6 +112,28 @@ static void want_pause(vt_app *a, int pause) {
   }
 }
 
+/* The sidebar's fix button: start the service, or show how to give it
+ * keyboard access. */
+static void fix_service(vt_app *a, int waiting) {
+  char exe[1024], line[1200];
+  if (waiting) {
+#if defined(__APPLE__)
+    vt_platform_open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+#endif
+    a->screen = VT_SCREEN_SETTINGS; /* the Service card says what is missing */
+    return;
+  }
+  if (vt_self_exe(exe, sizeof(exe)) != 0) return;
+  vt_path_dirname(exe);
+#if defined(_WIN32)
+  snprintf(line, sizeof(line), "\"%s\\vibetype.exe\" start", exe);
+#else
+  snprintf(line, sizeof(line), "'%s/vibetype' start", exe);
+#endif
+  vt_platform_shell(line);
+  a->next_poll = a->now + 1.5;
+}
+
 /* ---- dictionary and practice items ----------------------------------- */
 
 static void save_progress(vt_app *a) {
@@ -1279,6 +1301,23 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     cv_rect(cv, 24.0f, h - 44.0f + 20.0f - 4.0f, 10.0f, 10.0f, 5.0f, c);
     cv_text(cv, VT_FONT_SMALL, 42.0f, h - 29.0f,
             a->we_paused ? "chords off while practising" : a->state, u->th.text_dim);
+  }
+
+  /* When chords cannot work outside this window, say so on every page. */
+  if (!strcmp(a->state, "waiting") || !strcmp(a->state, "offline")) {
+    int waiting = !strcmp(a->state, "waiting");
+    float by = 84.0f + (float)VT_SCREEN_COUNT * 44.0f + 20.0f, bw = side - 24.0f;
+    cv_rect(cv, 12.0f, by, bw, 150.0f, 8.0f, u->th.bg);
+    cv_frame(cv, 12.0f, by, bw, 150.0f, 8.0f, 1.5f, u->th.warn);
+    cv_text(cv, VT_FONT_BODY, 24.0f, by + 12.0f, "Chords only work", u->th.warn);
+    cv_text(cv, VT_FONT_BODY, 24.0f, by + 32.0f, "in this window", u->th.warn);
+    cv_text(cv, VT_FONT_SMALL, 24.0f, by + 58.0f,
+            waiting ? "VibeType needs access" : "VibeType is not", u->th.text_dim);
+    cv_text(cv, VT_FONT_SMALL, 24.0f, by + 74.0f,
+            waiting ? "to the keyboard." : "running.", u->th.text_dim);
+    if (ui_button(u, ui_id("fix", 0), 24.0f, by + 102.0f, bw - 24.0f, 34.0f,
+                  waiting ? "Fix it" : "Start VibeType", 1))
+      fix_service(a, waiting);
   }
 
   switch (a->screen) {

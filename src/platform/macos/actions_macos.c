@@ -27,11 +27,14 @@ char *vt_platform_clipboard_get(void) { return vt_capture_output("pbpaste"); }
 
 /* The owner of the front-most normal (layer 0) on-screen window. Owner
  * names do not need the screen recording permission; titles would. */
+int vt_mac_frontmost_app(char *buf, size_t cap); /* focus.m */
+
 int vt_platform_focused_app(char *buf, size_t cap) {
   CFArrayRef list;
   CFIndex i, n;
   int rc = -1;
   if (cap == 0) return -1;
+  if (vt_mac_frontmost_app(buf, cap) == 0) return 0;
   list = CGWindowListCopyWindowInfo(
       kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
       kCGNullWindowID);

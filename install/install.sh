@@ -193,8 +193,28 @@ if [ -z "${VIBETYPE_NO_SERVICE:-}" ]; then
     fi
     launchctl kickstart -k "$domain/com.harcorpindustries.vibetype" 2>/dev/null || true
     say "VibeType is running and will start automatically when you log in."
-    say "macOS will ask for Accessibility and Input Monitoring access for 'vibetype':"
-    say "  System Settings > Privacy & Security > Accessibility / Input Monitoring"
+    # macOS keeps keyboard access per program file: after an update the old
+    # entry can stay switched on without working. Check, and say so now.
+    state=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      state="$("$BIN_DIR/vibetype" status 2>/dev/null | sed -n 's/^state //p')"
+      [ -n "$state" ] && break
+      sleep 0.5
+    done
+    if [ "$state" = running ]; then
+      say "VibeType can read the keyboard: chords work in every app."
+    else
+      warn "VibeType needs keyboard access (new installs, and often after an update):"
+      warn "  1. System Settings > Privacy & Security > Accessibility: if 'vibetype' is"
+      warn "     listed, remove it with the - button."
+      warn "  2. Click +, press Cmd+Shift+G, enter  $BIN_DIR/vibetype  and click Open."
+      warn "  3. Do the same under Input Monitoring."
+      warn "  VibeType notices within a few seconds. Check with: vibetype status"
+      if [ -z "${CI:-}" ]; then
+        open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" \
+          >/dev/null 2>&1 || true
+      fi
+    fi
   fi
 fi
 

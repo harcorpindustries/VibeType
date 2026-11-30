@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.4.0, input backend linux-evdev, simd avx2
+VibeType 0.4.1, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -344,14 +344,28 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | `vibetype reload` | Reload the chord file now |
 | `vibetype doctor` | Check permissions and known conflicts |
 | `vibetype config-path` | Where the chord file is |
-| `vibetype quit` | Stop VibeType until your next login |
+| `vibetype start` | Start VibeType again (after `quit`) |
+| `vibetype quit` | Stop VibeType until you run `vibetype start` or log in again |
 | `vibetype update` | Install the newest release (`--check`: only tell me) |
 | `vibetype uninstall` | Remove VibeType |
 
 ## 11. Troubleshooting
 
-**`vibetype status` says "not running".** Log out and back in, or start it by hand
-with `vibetype daemon`. Run `vibetype doctor` to see what is missing.
+**`vibetype status` says "not running".** Run `vibetype start`. If it does not start,
+`vibetype doctor` shows what is missing.
+
+**macOS: chords work in the VibeType window but not in other apps.** Run
+`vibetype status`. If it says `state waiting`, macOS no longer lets VibeType read the
+keyboard. This often happens after an update, because macOS keeps the permission per
+program file and the old entry stays switched on without working:
+
+1. System Settings → Privacy & Security → **Accessibility**: select `vibetype` and
+   remove it with the **–** button.
+2. Click **+**, press **⌘⇧G**, enter `~/.local/bin/vibetype` and click **Open**.
+3. Do the same under **Input Monitoring**.
+
+VibeType notices within a few seconds. The window's sidebar also shows a warning
+with a **Fix it** button whenever chords only work inside the window.
 
 **`state waiting`.** VibeType has no access to the keyboard yet — see
 [section 2](#2-give-vibetype-access-to-the-keyboard). On Linux, remember to log out
