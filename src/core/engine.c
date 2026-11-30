@@ -17,6 +17,9 @@ struct vt_engine {
   /* Active chord index (structure of arrays, scanned on every key). */
   vt_chord_index chords;
   vt_keyset members;
+  /* Subset used while paused: only "control" chords. */
+  vt_chord_index control;
+  vt_keyset control_members;
 
   /* Active sequence index. */
   uint32_t *seq_ids;
@@ -42,6 +45,8 @@ struct vt_engine {
   int undo_armed;
   uint32_t undo_entry;
   uint64_t undo_t;
+
+  uint64_t clock; /* latest time seen; timestamps never go backwards */
 };
 
 typedef struct {
@@ -91,6 +96,7 @@ static int entry_shadowed(const vt_engine *e, const vt_entry *en) {
 
 static void index_free(vt_engine *e) {
   vt_chord_index_free(&e->chords);
+  vt_chord_index_free(&e->control);
   free(e->seq_ids);
   e->seq_ids = NULL;
   e->n_seqs = 0;
@@ -103,6 +109,7 @@ static int index_build(vt_engine *e) {
 
   index_free(e);
   vt_keyset_clear(&e->members);
+  vt_keyset_clear(&e->control_members);
   vt_keyset_clear(&e->leaders);
   e->window_us = (uint64_t)st->window_ms * 1000u;
   e->overlap_us = (uint64_t)st->min_overlap_ms * 1000u;
@@ -110,7 +117,8 @@ static int index_build(vt_engine *e) {
   e->undo_us = (uint64_t)st->undo_window_ms * 1000u;
   e->undo_enabled = st->undo_enabled;
 
-  if (vt_chord_index_init(&e->chords, n)) return -1;
+  if (vt_chord_index_init(&e->chords, n) || vt_chord_index_init(&e->control, n))
+    return -1;
   if (n > 0) {
     e->seq_ids = (uint32_t *)malloc(n * sizeof(uint32_t));
     if (!e->seq_ids) return -1;
@@ -122,12 +130,17 @@ static int index_build(vt_engine *e) {
       uint64_t win = en->window_ms ? (uint64_t)en->window_ms * 1000u : e->window_us;
       vt_chord_index_push(&e->chords, &en->keys, (uint32_t)i, win);
       vt_keyset_union(&e->members, &en->keys);
+      if (en->action == VT_ACTION_CONTROL) {
+        vt_chord_index_push(&e->control, &en->keys, (uint32_t)i, win);
+        vt_keyset_union(&e->control_members, &en->keys);
+      }
     } else {
       e->seq_ids[e->n_seqs++] = (uint32_t)i;
       vt_keyset_add(&e->leaders, en->seq[0]);
     }
   }
   vt_chord_index_finalize(&e->chords);
+  vt_chord_index_finalize(&e->control);
   return 0;
 }
 
@@ -210,8 +223,12 @@ static void seq_lookup(const vt_engine *e, const uint8_t *seq, size_t len,
   }
 }
 
+static const vt_chord_index *active_chords(const vt_engine *e) {
+  return e->paused ? &e->control : &e->chords;
+}
+
 static uint64_t combo_deadline(const vt_engine *e, vt_scan_result *r) {
-  vt_chord_index_scan(&e->chords, &e->pending, r);
+  vt_chord_index_scan(active_chords(e), &e->pending, r);
   {
     uint64_t win = r->max_window_us ? r->max_window_us : e->window_us;
     uint64_t by_window = e->t_first + win;
@@ -243,12 +260,11 @@ static void tick_internal(vt_engine *e, uint64_t now, sink *s) {
 static vt_verdict start(vt_engine *e, const vt_key_event *ev) {
   vt_keyset mods = e->held;
   uint8_t k = ev->key;
-  if (e->paused) return VT_PASS;
   vt_keyset_intersect(&mods, &e->modmask);
   vt_keyset_remove(&mods, k);
   if (!vt_keyset_is_empty(&mods)) return VT_PASS; /* shortcut, not a chord */
 
-  if (vt_keyset_has(&e->members, k)) {
+  if (vt_keyset_has(e->paused ? &e->control_members : &e->members, k)) {
     e->st = ST_COMBO;
     vt_keyset_clear(&e->pending);
     vt_keyset_add(&e->pending, k);
@@ -257,7 +273,7 @@ static vt_verdict start(vt_engine *e, const vt_key_event *ev) {
     e->t_first = e->t_last = ev->t_us;
     return VT_SUPPRESS;
   }
-  if (vt_keyset_has(&e->leaders, k)) {
+  if (!e->paused && vt_keyset_has(&e->leaders, k)) {
     e->st = ST_SEQ;
     vt_keyset_clear(&e->pending);
     vt_keyset_add(&e->pending, k);
@@ -304,7 +320,7 @@ static vt_verdict on_down(vt_engine *e, const vt_key_event *ev, sink *s) {
       vt_keyset np = e->pending;
       vt_scan_result r;
       vt_keyset_add(&np, k);
-      vt_chord_index_scan(&e->chords, &np, &r);
+      vt_chord_index_scan(active_chords(e), &np, &r);
       if (r.any && e->nbuf < VT_BUF_MAX) {
         e->pending = np;
         push_buf(e, ev);
@@ -350,7 +366,7 @@ static vt_verdict on_up(vt_engine *e, const vt_key_event *ev, sink *s) {
     case ST_COMBO:
       if (vt_keyset_has(&e->pending, k)) {
         vt_scan_result r;
-        vt_chord_index_scan(&e->chords, &e->pending, &r);
+        vt_chord_index_scan(active_chords(e), &e->pending, &r);
         if (r.exact >= 0 && ev->t_us - e->t_last >= e->overlap_us) {
           do_fire(e, s, (uint32_t)r.exact, ev->t_us);
           return VT_SUPPRESS;
@@ -377,10 +393,14 @@ static vt_verdict on_up(vt_engine *e, const vt_key_event *ev, sink *s) {
 
 /* ---- public API ------------------------------------------------------ */
 
-vt_verdict vt_engine_feed(vt_engine *e, const vt_key_event *ev,
+vt_verdict vt_engine_feed(vt_engine *e, const vt_key_event *ev_in,
                           vt_output_fn fn, void *ud) {
   sink s;
   vt_verdict v;
+  vt_key_event evc = *ev_in;
+  const vt_key_event *ev = &evc;
+  if (evc.t_us < e->clock) evc.t_us = e->clock;
+  e->clock = evc.t_us;
   s.fn = fn;
   s.ud = ud;
   s.emitted = 0;
@@ -396,6 +416,8 @@ vt_verdict vt_engine_feed(vt_engine *e, const vt_key_event *ev,
 
 void vt_engine_tick(vt_engine *e, uint64_t now_us, vt_output_fn fn, void *ud) {
   sink s;
+  if (now_us < e->clock) now_us = e->clock;
+  e->clock = now_us;
   s.fn = fn;
   s.ud = ud;
   s.emitted = 0;

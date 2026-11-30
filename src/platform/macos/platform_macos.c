@@ -2,6 +2,7 @@
  * can drop it; CGEventPost injects keys and Unicode text. Requires the
  * Accessibility (and on newer systems Input Monitoring) permission. */
 #include <ApplicationServices/ApplicationServices.h>
+#include <mach/mach_time.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,9 +45,35 @@ struct vt_platform {
 };
 
 uint64_t vt_platform_now_us(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+  return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000u;
+}
+
+/* CGEventTimestamp is in mach_absolute_time units on some systems and in
+ * nanoseconds on others. Decide once by comparing a fresh event. */
+static mach_timebase_info_data_t g_tb;
+static int g_ts_mach = -1;
+
+static void calibrate_timestamps(void) {
+  CGEventRef e = CGEventCreate(NULL);
+  uint64_t ts, mach, ns;
+  mach_timebase_info(&g_tb);
+  if (!e) {
+    g_ts_mach = 0;
+    return;
+  }
+  ts = CGEventGetTimestamp(e);
+  mach = mach_absolute_time();
+  ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+  CFRelease(e);
+  g_ts_mach = (ts > mach ? ts - mach : mach - ts) < (ts > ns ? ts - ns : ns - ts);
+}
+
+static uint64_t event_time_us(CGEventRef ev) {
+  uint64_t ts = CGEventGetTimestamp(ev), now = vt_platform_now_us(), us;
+  if (g_ts_mach < 0) calibrate_timestamps();
+  if (g_ts_mach) us = ts / 1000u * g_tb.numer / g_tb.denom;
+  else us = ts / 1000u;
+  return (us && us <= now && now - us < 2000000u) ? us : now;
 }
 
 const char *vt_platform_name(void) { return "macos-eventtap"; }
@@ -99,11 +126,12 @@ static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
   if (down) vt_keyset_add(&p->held, hid);
   else vt_keyset_remove(&p->held, hid);
 
-  ke.t_us = vt_platform_now_us();
+  ke.t_us = event_time_us(ev);
   ke.key = hid;
   ke.dir = (uint8_t)(down ? VT_DOWN : VT_UP);
   if (p->cb.on_key(p->cb.ud, &ke) == VT_SUPPRESS) return NULL;
-  if (p->in_flight > 0 && ke.t_us - p->last_post_us > 500000u) p->in_flight = 0;
+  if (p->in_flight > 0 && vt_platform_now_us() - p->last_post_us > 500000u)
+    p->in_flight = 0;
   if (p->in_flight > 0) {
     CGEventRef copy = CGEventCreateCopy(ev);
     if (copy) {

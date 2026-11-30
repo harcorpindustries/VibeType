@@ -79,6 +79,13 @@ static LRESULT CALLBACK ll_proc(int code, WPARAM wp, LPARAM lp) {
         vt_key_event ev;
         int up = (wp == WM_KEYUP || wp == WM_SYSKEYUP);
         ev.t_us = vt_platform_now_us();
+        {
+          /* k->time is in (coarse) milliseconds. Only correct when the
+           * event clearly waited in the queue. */
+          DWORD age = GetTickCount() - k->time;
+          if (age > 20 && age < 2000 && ev.t_us > (uint64_t)age * 1000u)
+            ev.t_us -= (uint64_t)age * 1000u;
+        }
         ev.key = hid;
         ev.dir = (uint8_t)(up ? VT_UP : VT_DOWN);
         if (up) vt_keyset_remove(&p->held, hid);
@@ -86,7 +93,7 @@ static LRESULT CALLBACK ll_proc(int code, WPARAM wp, LPARAM lp) {
         if (p->cb.on_key(p->cb.ud, &ev) == VT_SUPPRESS) return 1;
         /* Injected events that never came back (blocked by UIPI, say)
          * must not keep us re-injecting forever. */
-        if (p->in_flight > 0 && ev.t_us - p->last_inject_us > 500000u)
+        if (p->in_flight > 0 && vt_platform_now_us() - p->last_inject_us > 500000u)
           p->in_flight = 0;
         if (p->in_flight > 0 && reinject(p, k, up)) return 1;
       }

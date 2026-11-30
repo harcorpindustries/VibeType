@@ -157,6 +157,10 @@ static int try_open_device(vt_platform *p, const char *path, uint64_t now) {
     close(fd);
     return 0;
   }
+  {
+    int clk = CLOCK_MONOTONIC; /* event times comparable to now_us */
+    ioctl(fd, EVIOCSCLOCKID, &clk);
+  }
   p->devs[p->ndev].fd = fd;
   snprintf(p->devs[p->ndev].path, sizeof(p->devs[p->ndev].path), "%s", path);
   p->ndev++;
@@ -290,14 +294,20 @@ int vt_platform_type_text(vt_platform *p, const char *s, size_t len) {
   return rc;
 }
 
-static void handle_key(vt_platform *p, uint16_t code, int32_t value) {
+static void handle_key(vt_platform *p, const struct input_event *ie) {
+  uint16_t code = ie->code;
+  int32_t value = ie->value;
   vt_key_event ev;
   uint8_t hid = vt_linux_to_hid(code);
+  uint64_t now = vt_platform_now_us(), t;
   if (!hid) { /* a key VibeType does not know: forward untouched */
     uemit_key(p, code, value);
     return;
   }
-  ev.t_us = vt_platform_now_us();
+  /* Use the kernel's timestamp so a busy moment does not squeeze key
+   * timings together; fall back to now if it looks wrong. */
+  t = (uint64_t)ie->input_event_sec * 1000000u + (uint64_t)ie->input_event_usec;
+  ev.t_us = (t <= now && now - t < 2000000u) ? t : now;
   ev.key = hid;
   ev.dir = (uint8_t)(value == 0 ? VT_UP : VT_DOWN);
   if (p->cb.on_key(p->cb.ud, &ev) == VT_PASS) {
@@ -319,7 +329,7 @@ static void read_device(vt_platform *p, int i) {
     if (n == 0) return;
     cnt = (size_t)n / sizeof(evs[0]);
     for (k = 0; k < cnt; k++)
-      if (evs[k].type == EV_KEY) handle_key(p, evs[k].code, evs[k].value);
+      if (evs[k].type == EV_KEY) handle_key(p, &evs[k]);
   }
 }
 
