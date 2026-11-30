@@ -102,7 +102,7 @@ int vt_cli_add_entry(const char *config_path, const char *kind,
 
 static void usage(void) {
   printf(
-      "VibeType %s - keyboard chording engine\n"
+      "VibeType %s - keyboard chording engine by " VT_VENDOR "\n"
       "\n"
       "usage: vibetype <command> [options]\n"
       "\n"
@@ -399,7 +399,7 @@ int vt_cli_main(int argc, char **argv) {
     return 0;
   }
   if (!strcmp(cmd, "version") || !strcmp(cmd, "--version")) {
-    printf("vibetype %s\n", vt_version_string());
+    printf("vibetype %s (" VT_VENDOR ")\n", vt_version_string());
     return 0;
   }
   if (!strcmp(cmd, "config-path")) {

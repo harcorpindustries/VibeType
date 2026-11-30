@@ -1,5 +1,7 @@
 # VibeType user guide
 
+*VibeType is a Harcorp Industries project.*
+
 VibeType lets you press several keys **at the same time** to type a whole word, a
 snippet of code, or to run an action such as opening an app. This guide takes you
 from installation to typing your first chords, then covers everything you can
@@ -362,3 +364,7 @@ vibetype uninstall
 This stops VibeType, removes it from login and deletes the program files (and, on
 Linux, the udev rule). Your chords and practice progress in `~/.config/vibetype`
 are kept; delete that folder too if you want to remove them.
+
+---
+
+*VibeType — built by Harcorp Industries.*
