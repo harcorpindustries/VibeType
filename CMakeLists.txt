@@ -49,6 +49,13 @@ elseif(WIN32)
     src/platform/win32/keymap.c)
   target_link_libraries(vt_platform PUBLIC user32 winmm)
   set(VT_PLATFORM_BACKEND win32)
+elseif(APPLE)
+  target_sources(vt_platform PRIVATE
+    src/platform/macos/platform_macos.c
+    src/platform/macos/keymap.c)
+  target_link_libraries(vt_platform PUBLIC
+    "-framework ApplicationServices" "-framework CoreFoundation")
+  set(VT_PLATFORM_BACKEND macos)
 else()
   target_sources(vt_platform PRIVATE src/platform/platform_stub.c)
   set(VT_PLATFORM_BACKEND stub)
