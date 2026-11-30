@@ -26,8 +26,8 @@ typedef enum vt_action_kind {
   VT_ACTION_SHELL,  /* run a shell command */
   VT_ACTION_KEYS,   /* emit a key combo / sequence ("ctrl+shift+t") */
   VT_ACTION_OPEN,   /* open a URL, file or folder */
-  VT_ACTION_CONTROL /* control VibeType itself: pause/resume/toggle/reload;
-                       these chords keep working while paused */
+  VT_ACTION_CONTROL /* control VibeType itself: "reload" (older chord files'
+                       pause/resume/toggle chords are ignored) */
 } vt_action_kind;
 
 typedef struct vt_entry {

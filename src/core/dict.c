@@ -383,6 +383,21 @@ int vt_dict_load_string(vt_dict *d, const char *src, size_t len, char *err,
 
   if (vt_toml_parse(src, len, &h, &c, err, errlen)) goto rollback;
 
+  /* Pausing no longer exists: pause/resume/toggle chords from older chord
+   * files are dropped, so their keys simply type again. */
+  for (i = first; i < d->n_entries;) {
+    vt_entry *e = &d->entries[i];
+    if (e->action == VT_ACTION_CONTROL && e->payload &&
+        (!strcmp(e->payload, "pause") || !strcmp(e->payload, "resume") ||
+         !strcmp(e->payload, "toggle"))) {
+      entry_free(e);
+      memmove(e, e + 1, (d->n_entries - i - 1) * sizeof(*e));
+      d->n_entries--;
+      continue;
+    }
+    i++;
+  }
+
   for (i = first; i < d->n_entries; i++) {
     vt_entry *e = &d->entries[i];
     int dup;

@@ -1,5 +1,5 @@
 /* Runs the service headless (no input capture) and drives it through the
- * real control channel: status, pause/resume, list, add, reload, automatic
+ * real control channel: status, practice hold, list, add, reload, automatic
  * reload on file change, bad configs, single instance and quit. */
 #include <stdlib.h>
 #include <time.h>
@@ -83,25 +83,21 @@ int main(void) {
   VT_CHECK_EQ_INT(vt_daemon_run(&second), 2);
   VT_CHECK(resp_has("ping", "ok pong"));
 
-  VT_CHECK(resp_has("pause", "ok paused"));
-  VT_CHECK(resp_has("status", "state paused"));
-  VT_CHECK(resp_has("toggle", "ok running"));
+  /* Always on: pause, resume and toggle no longer exist. */
+  VT_CHECK(resp_has("pause", "error: VibeType is always on"));
+  VT_CHECK(resp_has("toggle", "error: VibeType is always on"));
   VT_CHECK(resp_has("status", "state running"));
+  VT_CHECK(!resp_has("status", "chords-off"));
 
-  /* Practice pause: expires on its own if the window stops renewing it. */
+  /* Practice: expires on its own if the window stops renewing it. */
   VT_CHECK(resp_has("pause-for 1", "ok paused"));
-  VT_CHECK(resp_has("status", "state paused"));
-  VT_CHECK(wait_for("status", "state running", 4000));
+  VT_CHECK(resp_has("status", "chords-off practice"));
+  vt_sleep_ms(1600);
+  VT_CHECK(!resp_has("status", "chords-off"));
   /* ...and is ended early by the window. */
   VT_CHECK(resp_has("pause-for 30", "ok paused"));
   VT_CHECK(resp_has("resume-lease", "ok running"));
-  /* It never undoes a pause the user made. */
-  VT_CHECK(resp_has("pause", "ok paused"));
-  VT_CHECK(resp_has("pause-for 1", "ok already paused"));
-  VT_CHECK(resp_has("resume-lease", "ok paused"));
-  vt_sleep_ms(1500);
-  VT_CHECK(resp_has("status", "state paused"));
-  VT_CHECK(resp_has("resume", "ok running"));
+  VT_CHECK(!resp_has("status", "chords-off"));
 
   VT_CHECK(resp_has("list", "chord\ta+s\ttext\tas\t*\t0"));
 

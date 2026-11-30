@@ -27,7 +27,7 @@
 #define PROPS_IFACE "org.freedesktop.DBus.Properties"
 #define WATCHER "org.kde.StatusNotifierWatcher"
 
-enum { ID_ROOT = 0, ID_OPEN = 1, ID_PAUSE = 2, ID_SEP = 3, ID_QUIT = 4, ID_STATE = 5 };
+enum { ID_ROOT = 0, ID_OPEN = 1, ID_SEP = 3, ID_QUIT = 4, ID_STATE = 5 };
 
 /* ---- the parts of libdbus we use ----------------------------------------- */
 
@@ -144,7 +144,7 @@ static int current_state(void) {
 }
 
 static const char *state_text(int s) {
-  return s == 2 ? "Waiting for keyboard access" : s == 1 ? "Paused" : "Running";
+  return s == 2 ? "Waiting for keyboard access" : s == 1 ? "Chords off here" : "Running";
 }
 
 /* ---- writing values ---------------------------------------------------------- */
@@ -297,17 +297,13 @@ static void menu_item_props(vt_dbus_iter *dict, int id, int state) {
       break;
     }
     case ID_OPEN: dict_str(dict, "label", "Open VibeType"); break;
-    case ID_PAUSE:
-      dict_str(dict, "label", state == 1 ? "Resume" : "Pause");
-      dict_bool(dict, "enabled", state != 2);
-      break;
     case ID_SEP: dict_str(dict, "type", "separator"); break;
     case ID_QUIT: dict_str(dict, "label", "Quit VibeType"); break;
     default: break;
   }
 }
 
-static const int k_children[] = {ID_STATE, ID_OPEN, ID_PAUSE, ID_SEP, ID_QUIT};
+static const int k_children[] = {ID_STATE, ID_OPEN, ID_SEP, ID_QUIT};
 
 /* (ia{sv}av) for one item and, for the root, its children. */
 static void put_item(vt_dbus_iter *it, int id, int depth, int state) {
@@ -456,10 +452,8 @@ static void handle_call(DBusMessage *m) {
   } else if (is_sni && D.is_method_call(m, SNI_IFACE, "Activate")) {
     r = D.new_method_return(m);
     if (g_cb.open_ui) g_cb.open_ui(g_cb.ud);
-  } else if (is_sni && D.is_method_call(m, SNI_IFACE, "SecondaryActivate")) {
-    r = D.new_method_return(m);
-    if (state != 2 && g_cb.toggle_pause) g_cb.toggle_pause(g_cb.ud);
-  } else if (is_sni && (D.is_method_call(m, SNI_IFACE, "ContextMenu") ||
+  } else if (is_sni && (D.is_method_call(m, SNI_IFACE, "SecondaryActivate") ||
+                        D.is_method_call(m, SNI_IFACE, "ContextMenu") ||
                         D.is_method_call(m, SNI_IFACE, "Scroll"))) {
     r = D.new_method_return(m);
   } else if (is_menu && D.is_method_call(m, PROPS_IFACE, "Get")) {
@@ -521,13 +515,10 @@ static void handle_call(DBusMessage *m) {
       arg_int(&in, &id);
       if (D.iter_next(&in)) arg_str(&in, &name);
     }
-    if (!strcmp(name, "label") && (id == ID_OPEN || id == ID_PAUSE || id == ID_QUIT)) {
+    if (!strcmp(name, "label") && (id == ID_OPEN || id == ID_QUIT)) {
       r = D.new_method_return(m);
       D.iter_init_append(r, &out);
-      put_variant_str(&out, id == ID_OPEN    ? "Open VibeType"
-                            : id == ID_QUIT  ? "Quit VibeType"
-                            : state == 1     ? "Resume"
-                                             : "Pause");
+      put_variant_str(&out, id == ID_OPEN ? "Open VibeType" : "Quit VibeType");
     } else {
       r = D.new_error(m, "org.freedesktop.DBus.Error.InvalidArgs", "no such property");
     }
@@ -543,7 +534,6 @@ static void handle_call(DBusMessage *m) {
     r = NULL;
     if (!strcmp(ev, "clicked")) {
       if (id == ID_OPEN && g_cb.open_ui) g_cb.open_ui(g_cb.ud);
-      else if (id == ID_PAUSE && state != 2 && g_cb.toggle_pause) g_cb.toggle_pause(g_cb.ud);
       else if (id == ID_QUIT && g_cb.quit) g_cb.quit(g_cb.ud);
     }
   } else if (is_menu && D.is_method_call(m, MENU_IFACE, "EventGroup")) {

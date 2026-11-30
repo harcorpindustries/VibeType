@@ -99,9 +99,9 @@ static void service_cmd(vt_app *a, const char *cmd) {
   poll_status(a);
 }
 
-/* While you practise, the service is paused for a few seconds at a time and
- * the window keeps renewing it; if the window disappears, chords come back
- * on by themselves. A pause you made yourself is left alone. */
+/* While you practise, the service holds chords off for a few seconds at a
+ * time and the window keeps renewing that; if the window disappears, chords
+ * come back on by themselves. */
 static void want_pause(vt_app *a, int pause) {
   if (pause && !a->we_paused && a->service_up && !strcmp(a->state, "running")) {
     service_cmd(a, "pause-for 5");
@@ -726,7 +726,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
 
   label(a, VT_FONT_TITLE, x, y, "Practice", u->th.text);
   label(a, VT_FONT_SMALL, x, y + 40.0f,
-        "Press the highlighted keys together. VibeType is paused while you practice.",
+        "Press the highlighted keys together. Your chords are off while you practise here.",
         u->th.text_dim);
   if (a->n_items == 0) {
     card(a, x, y + 84.0f, w, 170.0f);
@@ -1053,7 +1053,7 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
   card(a, x, cy, w, 150.0f);
   label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Service", u->th.text);
   state_color = !strcmp(a->state, "running") ? u->th.good
-                : !strcmp(a->state, "paused") || !strcmp(a->state, "waiting") ? u->th.warn
+                : !strcmp(a->state, "waiting") ? u->th.warn
                                                                              : u->th.bad;
   ui_badge(u, x + 110.0f, cy + 18.0f, a->state, state_color, VT_RGBA(20, 20, 20, 255));
   snprintf(tmp, sizeof(tmp), "input %s  \xc2\xb7  simd %s  \xc2\xb7  %lu chords fired%s%.150s",
@@ -1066,16 +1066,9 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
     label(a, VT_FONT_SMALL, x + 20.0f, cy + 78.0f, a->input_error, u->th.warn);
     cv_clip_pop(u->cv);
   }
-  if (a->service_up) {
-    int paused = !strcmp(a->state, "paused");
-    if (ui_button(u, ui_id("svc_toggle", 0), x + 20.0f, cy + 102.0f, 120.0f, 34.0f,
-                  paused ? "Resume" : "Pause", 1)) {
-      service_cmd(a, paused ? "resume" : "pause");
-      a->we_paused = 0;
-    }
-    if (ui_button(u, ui_id("svc_reload", 0), x + 150.0f, cy + 102.0f, 120.0f, 34.0f, "Reload", 0))
-      service_cmd(a, "reload");
-  }
+  if (a->service_up &&
+      ui_button(u, ui_id("svc_reload", 0), x + 20.0f, cy + 102.0f, 120.0f, 34.0f, "Reload", 0))
+    service_cmd(a, "reload");
   if (ui_button(u, ui_id("open_cfg", 0), x + w - 180.0f, cy + 102.0f, 160.0f, 34.0f,
                 "Open chord file", 0))
     vt_platform_open(a->config_path);
@@ -1285,7 +1278,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     cv_rect(cv, 24.0f, h - 34.0f, side - 48.0f, 1.0f, 0.0f, u->th.border);
     cv_rect(cv, 24.0f, h - 44.0f + 20.0f - 4.0f, 10.0f, 10.0f, 5.0f, c);
     cv_text(cv, VT_FONT_SMALL, 42.0f, h - 29.0f,
-            a->we_paused ? "paused for practice" : a->state, u->th.text_dim);
+            a->we_paused ? "chords off while practising" : a->state, u->th.text_dim);
   }
 
   switch (a->screen) {

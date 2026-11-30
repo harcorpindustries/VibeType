@@ -7,7 +7,7 @@
 #include "tray.h"
 
 #define WM_VT_TRAY (WM_APP + 1)
-enum { ID_OPEN = 1, ID_PAUSE, ID_QUIT };
+enum { ID_OPEN = 1, ID_QUIT };
 
 static vt_tray_callbacks g_cb;
 static HWND g_hwnd;
@@ -15,7 +15,7 @@ static NOTIFYICONDATAW g_nid;
 static HICON g_icons[3];
 static int g_state;
 
-/* A small rounded square in the VibeType accent colour (dimmed when paused,
+/* A small rounded square in the VibeType accent colour (dimmed when chords are off,
  * amber while waiting for access). */
 static HICON make_icon(COLORREF color) {
   enum { S = 32 };
@@ -68,7 +68,7 @@ static HICON make_icon(COLORREF color) {
 }
 
 static void apply_state(void) {
-  static const wchar_t *const tips[3] = {L"VibeType by Harcorp Industries \x2014 running", L"VibeType \x2014 paused",
+  static const wchar_t *const tips[3] = {L"VibeType by Harcorp Industries \x2014 running", L"VibeType \x2014 chords off here",
                                          L"VibeType \x2014 waiting for keyboard access"};
   g_nid.uFlags = NIF_ICON | NIF_TIP;
   g_nid.hIcon = g_icons[g_state];
@@ -81,7 +81,6 @@ static void show_menu(HWND hwnd) {
   POINT pt;
   UINT cmd;
   AppendMenuW(m, MF_STRING, ID_OPEN, L"Open VibeType");
-  AppendMenuW(m, MF_STRING, ID_PAUSE, g_state == 1 ? L"Resume" : L"Pause");
   AppendMenuW(m, MF_SEPARATOR, 0, NULL);
   AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"Harcorp Industries");
   AppendMenuW(m, MF_STRING, ID_QUIT, L"Quit VibeType");
@@ -92,7 +91,6 @@ static void show_menu(HWND hwnd) {
                              hwnd, NULL);
   DestroyMenu(m);
   if (cmd == ID_OPEN && g_cb.open_ui) g_cb.open_ui(g_cb.ud);
-  if (cmd == ID_PAUSE && g_cb.toggle_pause) g_cb.toggle_pause(g_cb.ud);
   if (cmd == ID_QUIT && g_cb.quit) g_cb.quit(g_cb.ud);
 }
 

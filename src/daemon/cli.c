@@ -108,7 +108,6 @@ static void usage(void) {
       "usage: vibetype <command> [options]\n"
       "\n"
       "  status                 show whether VibeType is running\n"
-      "  pause | resume | toggle\n"
       "  reload                 reload the chord file now\n"
       "  list                   list chords and how often they fired\n"
       "  add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n"
@@ -220,8 +219,6 @@ static int cmd_doctor(const char *config, const char *sock) {
     if (!strcmp(state, "waiting")) {
       snprintf(msg, sizeof(msg), "service is running but cannot read the keyboard: %s", why);
       doctor_line(&t, VT_DOCTOR_FAIL, msg);
-    } else if (!strcmp(state, "paused")) {
-      doctor_line(&t, VT_DOCTOR_WARN, "service is paused (vibetype resume, or your pause chord)");
     } else {
       doctor_line(&t, VT_DOCTOR_OK, "service is running and reading the keyboard");
     }
@@ -446,8 +443,13 @@ int vt_cli_main(int argc, char **argv) {
     o.device_filter = opt_value(argc, argv, "--device");
     return vt_daemon_run(&o);
   }
-  if (!strcmp(cmd, "status") || !strcmp(cmd, "pause") || !strcmp(cmd, "resume") ||
-      !strcmp(cmd, "toggle") || !strcmp(cmd, "reload") || !strcmp(cmd, "quit") ||
+  if (!strcmp(cmd, "pause") || !strcmp(cmd, "resume") || !strcmp(cmd, "toggle")) {
+    printf("VibeType is always on, so there is nothing to pause.\n"
+           "To turn chords off in an app (a game, for example), add it under\n"
+           "'Turn chords off in these apps' in Settings, or to disabled_apps in your chord file.\n");
+    return 0;
+  }
+  if (!strcmp(cmd, "status") || !strcmp(cmd, "reload") || !strcmp(cmd, "quit") ||
       !strcmp(cmd, "ping")) {
     return send_simple(sock, cmd, 0);
   }

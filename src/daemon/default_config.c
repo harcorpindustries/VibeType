@@ -29,12 +29,7 @@ static const char k_default[] =
 "# Chords switch off while these apps have focus (process names), e.g. games:\n"
 "# disabled_apps = [\"steam\", \"minecraft\"]\n"
 "\n"
-"# Pause / resume VibeType. Control chords work even while paused.\n"
-"[[chord]]\n"
-"keys = \"z+q\"\n"
-"action = \"control\"\n"
-"output = \"toggle\"\n"
-"\n"
+
 "# ---- Examples (remove the leading # to enable) -------------------------\n"
 "#\n"
 "# Words:\n"

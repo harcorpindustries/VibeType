@@ -44,11 +44,12 @@ vibetype ui          # open the window: chords, practice, speed test, settings
 vibetype status      # is it running?
 vibetype add "t+h+e" "the"
 vibetype list
-vibetype pause | resume | toggle
+vibetype update       # install the newest release
 vibetype config-path # where your chord file lives
 ```
 
-The default chord `z+q` pauses and resumes VibeType from any app.
+VibeType is always on: there is nothing to pause. To keep chords out of one app
+(a game, for example), list it under *Turn chords off in these apps* in Settings.
 
 ### Chord packs
 

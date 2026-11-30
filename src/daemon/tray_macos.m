@@ -6,13 +6,11 @@
 
 static vt_tray_callbacks g_cb;
 static NSStatusItem *g_item;
-static NSMenuItem *g_pause_item;
 static CFRunLoopObserverRef g_observer;
 static int g_state = -1;
 
 @interface VTTrayTarget : NSObject
 - (void)openUI:(id)sender;
-- (void)togglePause:(id)sender;
 - (void)quit:(id)sender;
 @end
 
@@ -20,10 +18,6 @@ static int g_state = -1;
 - (void)openUI:(id)sender {
   (void)sender;
   if (g_cb.open_ui) g_cb.open_ui(g_cb.ud);
-}
-- (void)togglePause:(id)sender {
-  (void)sender;
-  if (g_cb.toggle_pause) g_cb.toggle_pause(g_cb.ud);
 }
 - (void)quit:(id)sender {
   (void)sender;
@@ -64,8 +58,6 @@ int vt_tray_create(const vt_tray_callbacks *cb) {
     menu = [NSMenu new];
     [[menu addItemWithTitle:@"Open VibeType" action:@selector(openUI:) keyEquivalent:@""]
         setTarget:g_target];
-    g_pause_item = [menu addItemWithTitle:@"Pause" action:@selector(togglePause:) keyEquivalent:@""];
-    [g_pause_item setTarget:g_target];
     [menu addItem:[NSMenuItem separatorItem]];
     [[menu addItemWithTitle:@"Harcorp Industries" action:nil keyEquivalent:@""] setEnabled:NO];
     [[menu addItemWithTitle:@"Quit VibeType" action:@selector(quit:) keyEquivalent:@""]
@@ -83,10 +75,9 @@ void vt_tray_update(int state) {
   if (!g_item || state == g_state) return;
   g_state = state;
   @autoreleasepool {
-    g_pause_item.title = state == 1 ? @"Resume" : @"Pause";
     g_item.button.appearsDisabled = state != 0;
     g_item.button.toolTip = state == 0   ? @"VibeType by Harcorp Industries — running"
-                            : state == 1 ? @"VibeType — paused"
+                            : state == 1 ? @"VibeType — chords off here"
                                          : @"VibeType — waiting for permission";
   }
 }

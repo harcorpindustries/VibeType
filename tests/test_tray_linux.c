@@ -2,6 +2,7 @@
  * StatusNotifierWatcher, answers property and menu requests, follows the
  * state, and menu clicks reach the callbacks. Runs on a private session
  * bus (dbus-run-session). */
+#define _POSIX_C_SOURCE 200809L
 #include <dbus/dbus.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,9 +11,8 @@
 #include "tray.h"
 #include "vt_test.h"
 
-static volatile int g_opened, g_toggled, g_quit;
+static volatile int g_opened, g_quit;
 static void on_open(void *ud) { (void)ud; g_opened++; }
-static void on_toggle(void *ud) { (void)ud; g_toggled++; }
 static void on_quit(void *ud) { (void)ud; g_quit++; }
 
 static void sleep_ms(long ms) {
@@ -142,7 +142,6 @@ int main(void) {
                   DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER);
 
   cb.open_ui = on_open;
-  cb.toggle_pause = on_toggle;
   cb.quit = on_quit;
   cb.ud = NULL;
   VT_CHECK_EQ_INT(vt_tray_create(&cb), 0);
@@ -188,26 +187,28 @@ int main(void) {
     }
   }
 
-  /* 3. The menu, and its Pause item following the state. */
+  /* 3. The menu (no pause: VibeType is always on), and the state line
+   * following the service. */
   r = get_layout(c, svc);
   VT_CHECK(r != NULL);
   if (r) {
-    n = layout_label(r, 2, buf, sizeof(buf));
-    VT_CHECK_EQ_INT(n, 5);
-    VT_CHECK_EQ_STR(buf, "Pause");
+    n = layout_label(r, 1, buf, sizeof(buf));
+    VT_CHECK_EQ_INT(n, 4);
+    VT_CHECK_EQ_STR(buf, "Open VibeType");
+    layout_label(r, 5, buf, sizeof(buf));
+    VT_CHECK(strstr(buf, "Running") != NULL);
     dbus_message_unref(r);
   }
-  vt_tray_update(1);
+  vt_tray_update(2);
   sleep_ms(500);
   r = get_layout(c, svc);
   if (r) {
-    layout_label(r, 2, buf, sizeof(buf));
-    VT_CHECK_EQ_STR(buf, "Resume");
+    layout_label(r, 5, buf, sizeof(buf));
+    VT_CHECK(strstr(buf, "Waiting") != NULL);
     dbus_message_unref(r);
   }
 
   /* 4. Clicks reach the callbacks. */
-  click(c, svc, 2);
   click(c, svc, 1);
   click(c, svc, 4);
   call(c, svc, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", &m);
@@ -218,16 +219,8 @@ int main(void) {
   r = send_wait(c, m);
   if (r) dbus_message_unref(r);
   sleep_ms(200);
-  VT_CHECK_EQ_INT(g_toggled, 1);
   VT_CHECK_EQ_INT(g_opened, 2);
   VT_CHECK_EQ_INT(g_quit, 1);
-
-  /* 5. While waiting for keyboard access, Pause does nothing. */
-  vt_tray_update(2);
-  sleep_ms(500);
-  click(c, svc, 2);
-  sleep_ms(200);
-  VT_CHECK_EQ_INT(g_toggled, 1);
 
   vt_tray_destroy();
   dbus_connection_close(c);

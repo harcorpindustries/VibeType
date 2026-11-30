@@ -109,8 +109,9 @@ through unchanged, in order.
 Two things to know from the start:
 
 - **Backspace right after a chord** removes the whole word it typed.
-- **`z+q`** pauses and resumes VibeType from any app (this chord keeps working
-  while paused). You can also pause from the tray / menu-bar icon.
+- **VibeType is always on.** There is nothing to switch on or off. If chords get
+  in the way in one app (a game, for example), add that app to *Turn chords off in
+  these apps* in [Settings](#8-settings) and they switch off only there.
 
 ## 4. Practice
 
@@ -130,8 +131,8 @@ The **Practice** page teaches you chords a few at a time.
 - If you press the keys one after another instead of together, the page tells you:
   *Not a chord: press the keys together*.
 
-VibeType's background service is paused while the window has focus on this page, so
-practising never types into other apps.
+Your chords are switched off while the window has focus on this page, so practising
+never types into other apps. They come back as soon as you leave the page.
 
 ## 5. Speed test
 
@@ -206,7 +207,7 @@ switch the pack off in Settings instead, or add your own chord with the same key
 ![Settings page](images/settings.png)
 
 - **Service** — whether VibeType is running, which input method it uses, and how
-  many chords it has typed. **Pause / Resume**, **Reload** the chord file, or
+  many chords it has typed. **Reload** the chord file, or
   **Open chord file** in your editor.
 - **Chord window** — how close together all the keys of a chord must go down.
   Raise it if chords sometimes come out as separate letters.
@@ -335,8 +336,7 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | Command | What it does |
 |---------|--------------|
 | `vibetype ui` | Open the window |
-| `vibetype status` | Is VibeType running, paused or waiting for access? |
-| `vibetype pause` / `resume` / `toggle` | Switch chords off and on |
+| `vibetype status` | Is VibeType running, or waiting for access? |
 | `vibetype add "KEYS" "OUTPUT" [--app NAME] [--action KIND] [--sequence]` | Add a chord |
 | `vibetype list` | All chords and how often each was used since the service started |
 | `vibetype check` | Typing risk of every chord |
@@ -380,8 +380,8 @@ Accented letters that your layout makes with a dead key (é on a German keyboard
 are typed with the dead key. Characters your layout has no key for at all (emoji,
 for example) are left out on Linux; Windows and macOS type any character.
 
-**VibeType stopped working after I practised.** The window pauses chords while you
-practise and resumes them when you leave the page. If the window is closed abruptly,
+**VibeType stopped working after I practised.** The window switches chords off
+while you practise and back on when you leave the page. If the window is closed abruptly,
 chords switch back on by themselves within a few seconds.
 
 **A snippet is indented twice.** Your editor indents new lines automatically. Leave
