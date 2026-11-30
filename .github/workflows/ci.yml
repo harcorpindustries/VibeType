@@ -41,6 +41,7 @@ jobs:
       - name: Test (end-to-end input)
         env:
           VT_E2E_REQUIRED: ${{ matrix.os == 'windows-latest' && '1' || '' }}
+          VIBETYPE_TRACE: ${{ runner.os == 'macOS' && '1' || '' }}
         run: ctest --test-dir build -C Release --output-on-failure --verbose -R e2e
       - name: Test (all)
         run: ctest --test-dir build -C Release --output-on-failure
