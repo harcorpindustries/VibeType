@@ -66,4 +66,10 @@ if(VT_BUILD_UI)
   add_test(NAME test_ui_render COMMAND test_ui_render)
   set_tests_properties(test_ui_render PROPERTIES SKIP_RETURN_CODE 77 LABELS ui TIMEOUT 120
     ENVIRONMENT "VT_UI_SHOTS=${CMAKE_BINARY_DIR}/ui-shots")
+  if(VT_SANITIZE)
+    # The GPU driver (e.g. Mesa's software Vulkan, loaded with dlopen) keeps
+    # allocations for the process lifetime. Memory errors are still checked.
+    set_property(TEST test_ui_render APPEND PROPERTY ENVIRONMENT
+      "ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+  endif()
 endif()
