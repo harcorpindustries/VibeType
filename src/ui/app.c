@@ -15,6 +15,12 @@
 #include "vibetype/platform.h"
 #include "vibetype/version.h"
 
+#if defined(_WIN32)
+#define VT_PROGRESS_FILE "\\practice.tsv"
+#else
+#define VT_PROGRESS_FILE "/practice.tsv"
+#endif
+
 static const char *const k_screen_names[VT_SCREEN_COUNT] = {"Chords", "Practice",
                                                             "Speed test", "Settings"};
 static const vt_action_kind k_actions[] = {VT_ACTION_TEXT, VT_ACTION_LAUNCH, VT_ACTION_OPEN,
@@ -214,13 +220,7 @@ void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
   vt_path_dirname(a->progress_path);
   {
     size_t n = strlen(a->progress_path);
-    snprintf(a->progress_path + n, sizeof(a->progress_path) - n, "%s",
-#if defined(_WIN32)
-             "\\practice.tsv"
-#else
-             "/practice.tsv"
-#endif
-    );
+    snprintf(a->progress_path + n, sizeof(a->progress_path) - n, "%s", VT_PROGRESS_FILE);
   }
   a->rng = 0x9E3779B9u;
   for (c = 32; c < 127; c++) {
