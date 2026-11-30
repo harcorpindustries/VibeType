@@ -7,13 +7,13 @@
 #include <time.h>
 
 #include "app.h"
+#include "conflict_gpu.h"
 
 static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint32_t n,
                          vt_conflict *out) {
   return vt_conflict_gpu((vt_gpu *)ctx, c, m, n, out);
 }
 #include "canvas.h"
-#include "conflict_gpu.h"
 #include "font.h"
 #include "gpu.h"
 #include "sys.h"
