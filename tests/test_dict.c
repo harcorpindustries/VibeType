@@ -121,6 +121,21 @@ int main(void) {
   expect_err("[settings]\nspeed = 1\n", "line 2: unknown setting speed");
   expect_err("[macros]\n", "line 1: unknown table macros");
   expect_err("[settings]\npopup = 1\n", "line 2: expected true/false for popup");
+  {
+    /* Chord files from before 0.4 had a pause chord: it is dropped quietly. */
+    vt_dict o;
+    vt_dict_init(&o);
+    VT_CHECK_EQ_INT(load(&o,
+                         "[[chord]]\nkeys = \"z+q\"\naction = \"control\"\noutput = \"toggle\"\n"
+                         "[[chord]]\nkeys = \"a+b\"\noutput = \"ab\"\n"
+                         "[[chord]]\nkeys = \"r+l\"\naction = \"control\"\noutput = \"reload\"\n",
+                         err),
+                    0);
+    VT_CHECK_EQ_INT(o.n_entries, 2);
+    VT_CHECK_EQ_STR(o.entries[0].payload, "ab");
+    VT_CHECK_EQ_STR(o.entries[1].payload, "reload");
+    vt_dict_free(&o);
+  }
   expect_err("[settings]\nkeyboard_layout = \"de; rm\"\n",
              "line 2: invalid keyboard layout de; rm");
   {

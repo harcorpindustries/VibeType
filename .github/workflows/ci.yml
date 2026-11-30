@@ -246,3 +246,62 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
           VT_XKB_REQUIRED: '1'
         run: ctest --test-dir build --output-on-failure
+
+  # The Homebrew formula and the Arch package, installed from this build.
+  package-homebrew:
+    name: package-homebrew
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and package
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build --parallel
+          install/package.sh build
+      - name: Install with Homebrew
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_FROM_API: '1'
+          HOMEBREW_NO_ANALYTICS: '1'
+        run: |
+          version="$(sed -n 's/^project(VibeType VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          packaging/render.sh "$version" dist pkg "file://$PWD/dist"
+          brew tap-new --no-git local/vibetype
+          cp pkg/vibetype.rb "$(brew --repository local/vibetype)/Formula/vibetype.rb"
+          brew install local/vibetype/vibetype
+          brew test local/vibetype/vibetype
+          vibetype version
+          test -x "$(brew --prefix)/bin/vibetype-ui"
+          brew uninstall vibetype
+
+  package-aur:
+    name: package-aur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install UI dependencies
+        run: .github/scripts/linux-deps.sh
+      - name: Build and package
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+          install/package.sh build
+      - name: Build and install the Arch package
+        run: |
+          version="$(sed -n 's/^project(VibeType VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          packaging/render.sh "$version" dist pkg "file:///home/builder/pkg"
+          cp dist/vibetype-linux-x86_64.tar.gz pkg/
+          docker run --rm -v "$PWD/pkg:/src:ro" archlinux:latest bash -euc '
+            pacman -Syu --noconfirm --needed base-devel libxkbcommon dbus >/dev/null
+            useradd -m builder
+            cp -r /src /home/builder/pkg
+            chown -R builder /home/builder/pkg
+            cd /home/builder/pkg
+            su builder -c "makepkg --noconfirm"
+            pacman -U --noconfirm ./vibetype-bin-*.pkg.tar.zst
+            vibetype version
+            test -x /usr/bin/vibetype-ui
+            test -f /usr/lib/systemd/user/vibetype.service
+            grep -q "ExecStart=/usr/bin/vibetype daemon" /usr/lib/systemd/user/vibetype.service
+            test -f /usr/lib/udev/rules.d/70-vibetype.rules
+            pacman -R --noconfirm vibetype-bin'

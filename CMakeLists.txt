@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(VibeType VERSION 0.3.0 LANGUAGES C)
+project(VibeType VERSION 0.4.0 LANGUAGES C)
 if(APPLE)
   enable_language(OBJC)
 endif()
@@ -96,7 +96,8 @@ add_library(vt_service STATIC
   src/daemon/daemon.c
   src/daemon/default_config.c
   src/daemon/cli.c
-  src/daemon/config_edit.c)
+  src/daemon/config_edit.c
+  src/daemon/update.c)
 target_link_libraries(vt_service PUBLIC vt_platform)
 target_include_directories(vt_service PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/daemon)
 if(WIN32)
@@ -108,7 +109,7 @@ elseif(APPLE)
     COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic;-Wno-conversion")
   target_link_libraries(vt_service PUBLIC "-framework Cocoa")
 else()
-  target_sources(vt_service PRIVATE src/daemon/tray_stub.c src/daemon/osd_linux.c)
+  target_sources(vt_service PRIVATE src/daemon/tray_linux.c src/daemon/osd_linux.c)
   target_link_libraries(vt_service PUBLIC ${CMAKE_DL_LIBS})
 endif()
 if(NOT WIN32)

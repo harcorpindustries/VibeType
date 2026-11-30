@@ -7,6 +7,7 @@
 #include "daemon.h"
 #include "ipc.h"
 #include "sys.h"
+#include "update.h"
 #include "vibetype/conflict.h"
 #include "vibetype/dict.h"
 #include "vibetype/packs.h"
@@ -107,7 +108,6 @@ static void usage(void) {
       "usage: vibetype <command> [options]\n"
       "\n"
       "  status                 show whether VibeType is running\n"
-      "  pause | resume | toggle\n"
       "  reload                 reload the chord file now\n"
       "  list                   list chords and how often they fired\n"
       "  add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n"
@@ -120,6 +120,7 @@ static void usage(void) {
       "  daemon [--config PATH] [--no-input]\n"
       "                         run the service in the foreground\n"
       "  quit                   stop the running service\n"
+      "  update [--check]       install the newest release (--check: only tell me)\n"
       "  uninstall              stop VibeType and remove it (keeps your chords)\n"
       "  version\n",
       vt_version_string());
@@ -218,8 +219,6 @@ static int cmd_doctor(const char *config, const char *sock) {
     if (!strcmp(state, "waiting")) {
       snprintf(msg, sizeof(msg), "service is running but cannot read the keyboard: %s", why);
       doctor_line(&t, VT_DOCTOR_FAIL, msg);
-    } else if (!strcmp(state, "paused")) {
-      doctor_line(&t, VT_DOCTOR_WARN, "service is paused (vibetype resume, or your pause chord)");
     } else {
       doctor_line(&t, VT_DOCTOR_OK, "service is running and reading the keyboard");
     }
@@ -348,6 +347,12 @@ static int cmd_uninstall(void) {
     fprintf(stderr, "cannot locate the vibetype executable\n");
     return 1;
   }
+  switch (vt_install_kind(exe)) {
+    case 1: printf("Installed with Homebrew: run  brew uninstall vibetype\n"); return 0;
+    case 2: printf("Installed with winget: run  winget uninstall HarcorpIndustries.VibeType\n"); return 0;
+    case 3: printf("Installed by your package manager: remove it from there\n"); return 0;
+    default: break;
+  }
   vt_path_dirname(exe);
 #if defined(_WIN32)
   snprintf(script, sizeof(script), "%s\\install.ps1", exe);
@@ -438,8 +443,13 @@ int vt_cli_main(int argc, char **argv) {
     o.device_filter = opt_value(argc, argv, "--device");
     return vt_daemon_run(&o);
   }
-  if (!strcmp(cmd, "status") || !strcmp(cmd, "pause") || !strcmp(cmd, "resume") ||
-      !strcmp(cmd, "toggle") || !strcmp(cmd, "reload") || !strcmp(cmd, "quit") ||
+  if (!strcmp(cmd, "pause") || !strcmp(cmd, "resume") || !strcmp(cmd, "toggle")) {
+    printf("VibeType is always on, so there is nothing to pause.\n"
+           "To turn chords off in an app (a game, for example), add it under\n"
+           "'Turn chords off in these apps' in Settings, or to disabled_apps in your chord file.\n");
+    return 0;
+  }
+  if (!strcmp(cmd, "status") || !strcmp(cmd, "reload") || !strcmp(cmd, "quit") ||
       !strcmp(cmd, "ping")) {
     return send_simple(sock, cmd, 0);
   }
@@ -476,6 +486,8 @@ int vt_cli_main(int argc, char **argv) {
   if (!strcmp(cmd, "check")) return cmd_check(config);
   if (!strcmp(cmd, "packs")) return cmd_packs(config, sock, argc, argv);
   if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
+  if (!strcmp(cmd, "update"))
+    return vt_cmd_update(argc > 2 && !strcmp(argv[2], "--check"));
   if (!strcmp(cmd, "ui")) return cmd_ui();
 
   fprintf(stderr, "unknown command '%s'\n\n", cmd);

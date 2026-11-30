@@ -64,7 +64,6 @@ typedef struct svc {
   /* A pause the window holds while you practise: it must be renewed, so a
    * window that crashes or is killed cannot leave chords switched off. */
   uint64_t lease_until_us;
-  int user_paused;  /* paused by the user (CLI, tray, pause chord) */
   int app_off;      /* the focused app is in settings.disabled_apps */
 
   vt_stats stats;          /* only filled while settings.stats_enabled */
@@ -311,27 +310,16 @@ static void run_macro(svc *d, const char *spec) {
   }
 }
 
-/* Chords are off when any reason applies: the user paused, the practice
- * window holds a pause, or the focused app is one where chords are off. */
+/* VibeType is always on. Chords are only off while the practice window
+ * holds them off, or while an app from disabled_apps is in front. */
 static void apply_pause(svc *d) {
-  int want = d->user_paused || d->lease_until_us != 0 || d->app_off;
+  int want = d->lease_until_us != 0 || d->app_off;
   if (want != vt_engine_paused(d->eng)) vt_engine_set_paused(d->eng, want, on_output, d);
-}
-
-static void set_paused(svc *d, int paused) {
-  d->user_paused = paused;
-  d->lease_until_us = 0; /* an explicit choice replaces any practice pause */
-  apply_pause(d);
-  if (!paused && d->app_off) vt_log("still off in %s (disabled_apps)", d->app);
-  vt_log("%s", paused ? "paused" : "resumed");
 }
 
 static void control(svc *d, const char *what) {
   char msg[256];
-  if (strcmp(what, "pause") == 0) set_paused(d, 1);
-  else if (strcmp(what, "resume") == 0) set_paused(d, 0);
-  else if (strcmp(what, "toggle") == 0) set_paused(d, !vt_engine_paused(d->eng));
-  else if (strcmp(what, "reload") == 0) reload(d, msg, sizeof(msg));
+  if (strcmp(what, "reload") == 0) reload(d, msg, sizeof(msg));
   else vt_log("unknown control action: %s", what);
 }
 
@@ -520,8 +508,7 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     snprintf(resp, cap,
              "ok\nstate %s\nversion %s\nbackend %s\nsimd %s\nchords %zu\n"
              "sequences %zu\nfired %lu\napp %s\nconfig %s\n",
-             d->input_error[0] ? "waiting"
-                               : (vt_engine_paused(d->eng) ? "paused" : "running"),
+             d->input_error[0] ? "waiting" : "running",
              vt_version_string(),
              d->no_input ? "none" : vt_platform_name(), vt_simd_name(vt_simd_active()),
              chords, seqs, d->fired, d->app[0] ? d->app : "-", d->config_path);
@@ -529,36 +516,27 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     if (d->input_error[0]) append(resp, cap, "input %s\n", d->input_error);
     if (d->layout_desc[0]) append(resp, cap, "layout %s\n", d->layout_desc);
     if (vt_engine_paused(d->eng))
-      append(resp, cap, "paused-by %s\n",
-             d->user_paused ? "you" : d->lease_until_us ? "practice" : "app");
+      append(resp, cap, "chords-off %s\n", d->lease_until_us ? "practice" : "app");
   } else if (strncmp(cmd, "pause-for ", 10) == 0) {
     long secs = strtol(cmd + 10, NULL, 10);
     if (secs < 1) secs = 1;
     if (secs > 60) secs = 60;
-    if (!d->user_paused) {
-      if (!d->lease_until_us) vt_log("paused while practising");
-      d->lease_until_us = now_us() + (uint64_t)secs * 1000000u;
-      apply_pause(d);
-      snprintf(resp, cap, "ok paused\n");
-    } else {
-      snprintf(resp, cap, "ok already paused\n"); /* the user's own pause */
-    }
+    if (!d->lease_until_us) vt_log("chords off while practising");
+    d->lease_until_us = now_us() + (uint64_t)secs * 1000000u;
+    apply_pause(d);
+    snprintf(resp, cap, "ok paused\n");
   } else if (strcmp(cmd, "resume-lease") == 0) {
     if (d->lease_until_us) {
       d->lease_until_us = 0;
       apply_pause(d);
       vt_log("practice over");
     }
-    snprintf(resp, cap, "ok %s\n", vt_engine_paused(d->eng) ? "paused" : "running");
-  } else if (strcmp(cmd, "pause") == 0) {
-    set_paused(d, 1);
-    snprintf(resp, cap, "ok paused\n");
-  } else if (strcmp(cmd, "resume") == 0) {
-    set_paused(d, 0);
-    snprintf(resp, cap, "ok running\n");
-  } else if (strcmp(cmd, "toggle") == 0) {
-    set_paused(d, !vt_engine_paused(d->eng));
-    snprintf(resp, cap, "ok %s\n", vt_engine_paused(d->eng) ? "paused" : "running");
+    snprintf(resp, cap, "ok %s\n", vt_engine_paused(d->eng) ? "off" : "running");
+  } else if (strcmp(cmd, "pause") == 0 || strcmp(cmd, "resume") == 0 ||
+             strcmp(cmd, "toggle") == 0) {
+    snprintf(resp, cap,
+             "error: VibeType is always on. To turn chords off in an app, add it to "
+             "'Turn chords off in these apps' in Settings (disabled_apps).\n");
   } else if (strcmp(cmd, "reload") == 0) {
     reload(d, resp, cap);
     append(resp, cap, "\n");
@@ -639,17 +617,23 @@ static void tray_open_ui(void *ud) {
   if (vt_platform_shell(line) != 0) vt_log("cannot open the VibeType window");
 }
 
-static void tray_toggle(void *ud) {
-  svc *d = (svc *)ud;
-  set_paused(d, !vt_engine_paused(d->eng));
-}
-
+#if defined(_WIN32) || defined(__APPLE__)
+/* The tray runs on the input thread. */
 static void tray_quit(void *ud) {
   svc *d = (svc *)ud;
   vt_log("quit from the menu");
   d->quit = 1;
   if (d->plat) vt_platform_stop(d->plat);
 }
+#else
+/* The tray has a thread of its own: go through the control channel, which
+ * hands the request to the input thread. */
+static void tray_quit(void *ud) {
+  svc *d = (svc *)ud;
+  vt_log("quit from the menu");
+  free(vt_ipc_request(d->socket_path, "quit", 2000));
+}
+#endif
 
 static void tray_refresh(svc *d) {
   if (d->tray)
@@ -811,7 +795,6 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
   if (!d->no_input && !opts->no_tray) {
     vt_tray_callbacks tc;
     tc.open_ui = tray_open_ui;
-    tc.toggle_pause = tray_toggle;
     tc.quit = tray_quit;
     tc.ud = d;
     d->tray = vt_tray_create(&tc) == 0;

@@ -1,0 +1,40 @@
+# Arch Linux package for VibeType (AUR: vibetype-bin), filled in by
+# packaging/render.sh for each release.
+# Maintainer: Harcorp Industries
+pkgname=vibetype-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Keyboard chording engine: type whole words and snippets with one chord"
+arch=('x86_64' 'aarch64')
+url="https://github.com/harcorpindustries/VibeType"
+license=('MIT')
+depends=('glibc' 'libxkbcommon' 'dbus')
+optdepends=('vulkan-icd-loader: the VibeType window'
+            'libx11: the VibeType window on X11'
+            'wayland: the VibeType window on Wayland')
+provides=('vibetype')
+conflicts=('vibetype')
+install=vibetype-bin.install
+source_x86_64=("vibetype-linux-x86_64-$pkgver.tar.gz::@URL_BASE@/vibetype-linux-x86_64.tar.gz")
+source_aarch64=("vibetype-linux-arm64-$pkgver.tar.gz::@URL_BASE@/vibetype-linux-arm64.tar.gz")
+sha256sums_x86_64=('@SHA_LINUX_X86_64@')
+sha256sums_aarch64=('@SHA_LINUX_ARM64@')
+
+package() {
+  cd "$srcdir"
+  install -Dm755 bin/vibetype "$pkgdir/usr/bin/vibetype"
+  install -Dm755 bin/vibetype-ui "$pkgdir/usr/bin/vibetype-ui"
+  install -Dm644 share/vibetype/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 share/vibetype/THIRD_PARTY_NOTICES.md \
+    "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
+  cp -r share/vibetype/licenses "$pkgdir/usr/share/licenses/$pkgname/third_party"
+  install -Dm644 share/vibetype/README.md "$pkgdir/usr/share/doc/vibetype/README.md"
+  sed 's|@BIN@|/usr/bin/vibetype|' share/vibetype/vibetype.service |
+    install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/vibetype.service"
+  # Keyboard access for members of the input group.
+  printf '%s\n' \
+    'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' \
+    'SUBSYSTEM=="input", KERNEL=="event*", GROUP="input", MODE="0660"' |
+    install -Dm644 /dev/stdin "$pkgdir/usr/lib/udev/rules.d/70-vibetype.rules"
+  echo uinput | install -Dm644 /dev/stdin "$pkgdir/usr/lib/modules-load.d/vibetype.conf"
+}
