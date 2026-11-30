@@ -26,6 +26,11 @@ vt_set_warnings(test_service)
 add_test(NAME test_service COMMAND test_service)
 set_tests_properties(test_service PROPERTIES TIMEOUT 60)
 
+add_executable(test_config_dir test_config_dir.c)
+target_link_libraries(test_config_dir PRIVATE vt_service)
+vt_set_warnings(test_config_dir)
+add_test(NAME test_config_dir COMMAND test_config_dir)
+
 add_executable(test_config_edit test_config_edit.c)
 target_link_libraries(test_config_edit PRIVATE vt_service)
 vt_set_warnings(test_config_edit)

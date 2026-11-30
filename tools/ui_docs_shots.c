@@ -115,6 +115,9 @@ int main(int argc, char **argv) {
   vt_app_set_conflict_engine(a, gpu_conflicts, &g_gpu, "GPU");
   fake_service(a);
   a->now = 100.0;
+  /* Show the path a real install uses (the file is not reloaded while the
+   * demo status is pinned). */
+  snprintf(a->config_path, sizeof(a->config_path), "~/.config/vibetype/chords.toml");
 
   /* 1. chords list */
   a->screen = VT_SCREEN_CHORDS;

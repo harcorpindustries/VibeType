@@ -31,7 +31,9 @@ The installer puts `vibetype` in your user folder, registers it to start at logi
   VibeType waits until you grant them and then starts by itself.
 
 Check everything with `vibetype doctor`. Remove it with `vibetype uninstall`
-(your chord file is kept).
+(your chords in `~/.config/vibetype` are kept).
+
+**New here? Read the [user guide](docs/guide.md)** — with screenshots of every page.
 
 ## Use
 
@@ -62,7 +64,8 @@ Your own chords always take precedence over a pack's chord with the same keys.
 
 ## Chord file
 
-Chords live in a TOML file (`vibetype config-path`). Save it and VibeType reloads it
+Chords live in `~/.config/vibetype/chords.toml` on every system (Windows:
+`%USERPROFILE%\.config\vibetype`). Save it and VibeType reloads it
 immediately; if the file has a mistake, the previous chords keep working and
 `vibetype status` tells you the line.
 
