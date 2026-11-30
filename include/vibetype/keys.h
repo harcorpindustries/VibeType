@@ -2,6 +2,7 @@
 #ifndef VIBETYPE_KEYS_H
 #define VIBETYPE_KEYS_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
