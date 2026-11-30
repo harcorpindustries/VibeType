@@ -1,0 +1,243 @@
+/* macOS backend: a CGEventTap at the session level sees every key event and
+ * can drop it; CGEventPost injects keys and Unicode text. Requires the
+ * Accessibility (and on newer systems Input Monitoring) permission. */
+#include <ApplicationServices/ApplicationServices.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "keymap.h"
+#include "vibetype/keys.h"
+#include "vibetype/keyset.h"
+#include "vibetype/platform.h"
+
+/* Marks on events we post, so the tap lets them through untouched. */
+#define VT_MARK_KEY 0x5654594E
+#define VT_MARK_TEXT 0x5654594F
+
+/* Device-dependent modifier bits (IOKit NX_DEVICE*KEYMASK). */
+static const struct {
+  uint8_t hid;
+  uint64_t bit;
+} k_mod_bits[] = {
+  {VT_KEY_LCTRL, 0x00000001}, {VT_KEY_LSHIFT, 0x00000002},
+  {VT_KEY_RSHIFT, 0x00000004}, {VT_KEY_LMETA, 0x00000008},
+  {VT_KEY_RMETA, 0x00000010}, {VT_KEY_LALT, 0x00000020},
+  {VT_KEY_RALT, 0x00000040}, {VT_KEY_RCTRL, 0x00002000},
+};
+
+struct vt_platform {
+  vt_platform_callbacks cb;
+  CFMachPortRef tap;
+  CFRunLoopSourceRef source;
+  CFRunLoopRef runloop;
+  CGEventSourceRef esrc;
+  vt_keyset held;
+  atomic_int stop;
+};
+
+uint64_t vt_platform_now_us(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+
+const char *vt_platform_name(void) { return "macos-eventtap"; }
+
+static int modifier_down(uint8_t hid, CGEventFlags flags) {
+  size_t i;
+  for (i = 0; i < sizeof(k_mod_bits) / sizeof(k_mod_bits[0]); i++)
+    if (k_mod_bits[i].hid == hid) return ((uint64_t)flags & k_mod_bits[i].bit) != 0;
+  return -1;
+}
+
+static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
+                         void *ud) {
+  vt_platform *p = (vt_platform *)ud;
+  vt_key_event ke;
+  int64_t mark;
+  uint8_t hid;
+  int down;
+  (void)proxy;
+
+  if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+    CGEventTapEnable(p->tap, true);
+    return ev;
+  }
+  if (type != kCGEventKeyDown && type != kCGEventKeyUp && type != kCGEventFlagsChanged)
+    return ev;
+  mark = CGEventGetIntegerValueField(ev, kCGEventSourceUserData);
+  if (mark == VT_MARK_KEY || mark == VT_MARK_TEXT) return ev;
+
+  hid = vt_mac_to_hid((uint16_t)CGEventGetIntegerValueField(ev, kCGKeyboardEventKeycode));
+  if (!hid || hid == VT_KEY_CAPSLOCK) return ev; /* caps lock only toggles */
+
+  if (type == kCGEventFlagsChanged) {
+    down = modifier_down(hid, CGEventGetFlags(ev));
+    if (down < 0) return ev;
+  } else {
+    down = (type == kCGEventKeyDown);
+  }
+  if (down) vt_keyset_add(&p->held, hid);
+  else vt_keyset_remove(&p->held, hid);
+
+  ke.t_us = vt_platform_now_us();
+  ke.key = hid;
+  ke.dir = (uint8_t)(down ? VT_DOWN : VT_UP);
+  if (p->cb.on_key(p->cb.ud, &ke) == VT_SUPPRESS) return NULL;
+  return ev;
+}
+
+int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
+                       const vt_platform_options *opt, char *err,
+                       size_t errlen) {
+  vt_platform *p;
+  CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) |
+                     CGEventMaskBit(kCGEventFlagsChanged);
+  (void)opt;
+  *out = NULL;
+  p = (vt_platform *)calloc(1, sizeof(*p));
+  if (!p) {
+    snprintf(err, errlen, "out of memory");
+    return -1;
+  }
+  p->cb = *cb;
+  atomic_init(&p->stop, 0);
+  p->tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap,
+                            kCGEventTapOptionDefault, mask, tap_cb, p);
+  if (!p->tap) {
+    snprintf(err, errlen,
+             "cannot create event tap: allow VibeType under System Settings > "
+             "Privacy & Security > Accessibility and Input Monitoring");
+    free(p);
+    return -1;
+  }
+  p->source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, p->tap, 0);
+  p->esrc = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+  if (!p->source || !p->esrc) {
+    snprintf(err, errlen, "cannot create run loop or event source");
+    vt_platform_destroy(p);
+    return -1;
+  }
+  *out = p;
+  return 0;
+}
+
+void vt_platform_destroy(vt_platform *p) {
+  if (!p) return;
+  if (p->tap) {
+    CGEventTapEnable(p->tap, false);
+    CFMachPortInvalidate(p->tap);
+    CFRelease(p->tap);
+  }
+  if (p->source) CFRelease(p->source);
+  if (p->esrc) CFRelease(p->esrc);
+  free(p);
+}
+
+void vt_platform_stop(vt_platform *p) {
+  atomic_store(&p->stop, 1);
+  if (p->runloop) {
+    CFRunLoopStop(p->runloop);
+    CFRunLoopWakeUp(p->runloop);
+  }
+}
+
+static void run_timers(vt_platform *p) {
+  int guard = 0;
+  for (;;) {
+    uint64_t dl = p->cb.next_deadline ? p->cb.next_deadline(p->cb.ud) : 0;
+    uint64_t now = vt_platform_now_us();
+    if (!dl || now < dl || guard++ > 16) return;
+    p->cb.on_timer(p->cb.ud, now);
+  }
+}
+
+int vt_platform_run(vt_platform *p) {
+  p->runloop = CFRunLoopGetCurrent();
+  CFRunLoopAddSource(p->runloop, p->source, kCFRunLoopCommonModes);
+  CGEventTapEnable(p->tap, true);
+  while (!atomic_load(&p->stop)) {
+    double secs = 0.25;
+    uint64_t dl = p->cb.next_deadline ? p->cb.next_deadline(p->cb.ud) : 0;
+    if (dl) {
+      uint64_t now = vt_platform_now_us();
+      double until = dl <= now ? 0.0 : (double)(dl - now) / 1e6;
+      if (until < secs) secs = until;
+    }
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, secs, true);
+    run_timers(p);
+  }
+  CFRunLoopRemoveSource(p->runloop, p->source, kCFRunLoopCommonModes);
+  p->runloop = NULL;
+  return 0;
+}
+
+static void post(CGEventRef e, int64_t mark) {
+  CGEventSetIntegerValueField(e, kCGEventSourceUserData, mark);
+  CGEventPost(kCGHIDEventTap, e);
+  CFRelease(e);
+}
+
+int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
+  int vk = vt_mac_from_hid(key);
+  CGEventRef e;
+  if (vk < 0) return -1;
+  e = CGEventCreateKeyboardEvent(p->esrc, (CGKeyCode)vk, down ? true : false);
+  if (!e) return -1;
+  post(e, VT_MARK_KEY);
+  return 0;
+}
+
+static int post_unicode(vt_platform *p, const UniChar *s, size_t n) {
+  int d;
+  for (d = 1; d >= 0; d--) {
+    CGEventRef e = CGEventCreateKeyboardEvent(p->esrc, 0, d ? true : false);
+    if (!e) return -1;
+    CGEventKeyboardSetUnicodeString(e, (UniCharCount)n, s);
+    CGEventSetFlags(e, (CGEventFlags)0); /* ignore held modifiers */
+    post(e, VT_MARK_TEXT);
+  }
+  return 0;
+}
+
+int vt_platform_type_text(vt_platform *p, const char *utf8, size_t len) {
+  CFStringRef str;
+  CFIndex n, i, run = 0;
+  UniChar *buf;
+  int rc = 0;
+  if (len == 0) return 0;
+  str = CFStringCreateWithBytes(kCFAllocatorDefault, (const UInt8 *)utf8,
+                                (CFIndex)len, kCFStringEncodingUTF8, false);
+  if (!str) return -1;
+  n = CFStringGetLength(str);
+  buf = (UniChar *)malloc((size_t)(n > 0 ? n : 1) * sizeof(UniChar));
+  if (!buf) {
+    CFRelease(str);
+    return -1;
+  }
+  CFStringGetCharacters(str, CFRangeMake(0, n), buf);
+  CFRelease(str);
+
+  /* Batches of up to 16 UTF-16 units per event; newline and tab are sent as
+   * real keys so editors handle them (auto-indent, focus, ...). */
+  for (i = 0; i <= n; i++) {
+    int special = (i < n) && (buf[i] == '\n' || buf[i] == '\t' || buf[i] == '\r');
+    if (i == n || special || i - run == 16) {
+      if (i > run && post_unicode(p, buf + run, (size_t)(i - run))) rc = -1;
+      run = i;
+    }
+    if (special) {
+      if (buf[i] != '\r') {
+        uint8_t key = (uint8_t)(buf[i] == '\n' ? VT_KEY_ENTER : VT_KEY_TAB);
+        vt_platform_send_key(p, key, 1);
+        vt_platform_send_key(p, key, 0);
+      }
+      run = i + 1;
+    }
+  }
+  free(buf);
+  return rc;
+}
