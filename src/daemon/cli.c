@@ -114,6 +114,7 @@ static void usage(void) {
       "  daemon [--config PATH] [--no-input]\n"
       "                         run the service in the foreground\n"
       "  quit                   stop the running service\n"
+      "  uninstall              stop VibeType and remove it (keeps your chords)\n"
       "  version\n",
       vt_version_string());
 }
@@ -207,6 +208,43 @@ static int cmd_doctor(const char *config, const char *sock) {
   return t.fails ? 1 : 0;
 }
 
+/* Runs the uninstaller that the installer placed next to the binary. */
+static int cmd_uninstall(void) {
+  char exe[1024], script[1200], line[1400];
+  if (vt_self_exe(exe, sizeof(exe)) != 0) {
+    fprintf(stderr, "cannot locate the vibetype executable\n");
+    return 1;
+  }
+  vt_path_dirname(exe);
+#if defined(_WIN32)
+  snprintf(script, sizeof(script), "%s\\install.ps1", exe);
+  if (!vt_file_exists(script)) {
+    fprintf(stderr, "uninstaller not found (%s); remove %s manually\n", script, exe);
+    return 1;
+  }
+  /* Runs detached: this executable lives in the folder being removed. */
+  snprintf(line, sizeof(line),
+           "powershell -NoProfile -ExecutionPolicy Bypass -Command "
+           "\"Start-Sleep 1; $env:VIBETYPE_UNINSTALL='1'; & '%s'\"", script);
+  if (vt_platform_shell(line) != 0) {
+    fprintf(stderr, "cannot start the uninstaller\n");
+    return 1;
+  }
+  printf("Uninstalling VibeType in the background...\n");
+  return 0;
+#else
+  vt_path_dirname(exe); /* <prefix>/bin -> <prefix> */
+  snprintf(script, sizeof(script), "%s/share/vibetype/install.sh", exe);
+  if (!vt_file_exists(script)) {
+    fprintf(stderr, "uninstaller not found (%s)\n", script);
+    return 1;
+  }
+  snprintf(line, sizeof(line), "sh '%s' --uninstall", script);
+  fflush(stdout);
+  return system(line) == 0 ? 0 : 1;
+#endif
+}
+
 int vt_cli_main(int argc, char **argv) {
   char config[1024], sock[512], err[600];
   const char *cmd = argc > 1 ? argv[1] : "help";
@@ -237,6 +275,9 @@ int vt_cli_main(int argc, char **argv) {
   }
   if (!strcmp(cmd, "daemon") || !strcmp(cmd, "run")) {
     vt_daemon_opts o;
+    const char *log = opt_value(argc, argv, "--log");
+    if (log && vt_redirect_stderr(log) != 0)
+      fprintf(stderr, "cannot open log file %s\n", log);
     memset(&o, 0, sizeof(o));
     o.config_path = config;
     o.socket_path = sock;
@@ -278,6 +319,7 @@ int vt_cli_main(int argc, char **argv) {
     return 0;
   }
   if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
+  if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
 
   fprintf(stderr, "unknown command '%s'\n\n", cmd);
   usage();
