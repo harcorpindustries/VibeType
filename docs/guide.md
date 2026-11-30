@@ -68,7 +68,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.2.2, input backend linux-evdev, simd avx2
+VibeType 0.3.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -210,6 +210,13 @@ switch the pack off in Settings instead, or add your own chord with the same key
 - **Add a space after words** — types a space after single-line text chords.
 - **Shift capitalises** — hold Shift while chording to get "The" instead of "the".
 - **Backspace undoes a chord** — Backspace right after a chord removes all of it.
+- **Pop-up when a chord fires** — shows the keys and what they typed for a moment
+  in the bottom-right corner of the screen (on Linux, as a short desktop
+  notification). Handy while you learn; off by default. In the chord file:
+  `popup = true`.
+- **Keyboard layout** (Linux only) — the layout used to type chord text. Leave it
+  empty to follow your desktop; set it (`de`, `fr`, `us(intl)`, …) if `vibetype
+  status` shows the wrong one.
 - **Turn chords off in these apps** — list apps (comma-separated process names, such
   as `steam, minecraft`) where chords should switch off while the app is in front.
   Useful for games, where keys are held together all the time. In the chord file:
@@ -351,10 +358,20 @@ the **TYPING RISK** column (or `vibetype check`): change the keys of chords rate
 medium or high, for example by adding `;`.
 
 **Linux: a chord types the wrong characters.** On Linux, VibeType types text by
-pressing keys as on a US keyboard. With another keyboard layout (AZERTY, QWERTZ, …)
-or for characters that are not on a US keyboard (é, ñ, —, emoji) the result can
-differ. Windows and macOS type text exactly as written. Keeping chord outputs to
-plain English characters avoids it on Linux.
+pressing the keys that give each character on *your* keyboard layout, which it reads
+from your desktop (GNOME, KDE, or the system keyboard setting). `vibetype status` and
+`vibetype doctor` show the layout it found. If it is wrong — for example with a
+desktop it cannot read — set it under **Keyboard layout** in Settings (`de`, `fr`,
+`fr(bepo)`, `us(intl)`, …) or in your chord file:
+
+```toml
+[settings]
+keyboard_layout = "de"
+```
+
+Accented letters that your layout makes with a dead key (é on a German keyboard)
+are typed with the dead key. Characters your layout has no key for at all (emoji,
+for example) are left out on Linux; Windows and macOS type any character.
 
 **VibeType stopped working after I practised.** The window pauses chords while you
 practise and resumes them when you leave the page. If the window is closed abruptly,

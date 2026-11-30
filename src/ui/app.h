@@ -36,7 +36,7 @@ typedef struct vt_app {
 
   /* service status */
   int service_up;
-  char state[32], backend[64], simd[16], input_error[256];
+  char state[32], backend[64], simd[16], input_error[256], layout[160];
   unsigned long fired;
   double next_poll;
   int we_paused;
@@ -86,7 +86,8 @@ typedef struct vt_app {
 
   /* settings */
   float set_window, set_overlap;
-  int set_auto_space, set_auto_cap, set_undo;
+  int set_auto_space, set_auto_cap, set_undo, set_popup;
+  char set_layout[64], saved_layout[64]; /* keyboard_layout (Linux) */
   int settings_dirty;
   char set_disabled[512], saved_disabled[512]; /* comma-separated app names */
 

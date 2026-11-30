@@ -337,3 +337,15 @@ int vt_platform_type_text(vt_platform *p, const char *utf8, size_t len) {
   free(buf);
   return rc;
 }
+
+void vt_platform_set_layout(vt_platform *p, const char *setting) {
+  (void)p;
+  (void)setting;
+}
+
+void vt_platform_check_layout(vt_platform *p) { (void)p; }
+
+void vt_platform_layout_desc(vt_platform *p, char *buf, size_t cap) {
+  (void)p;
+  if (cap) snprintf(buf, cap, "system");
+}

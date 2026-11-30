@@ -150,7 +150,8 @@ static int expect_stream(const char *label, const char *got, const char *want) {
 int main(void) {
   static const char *dict_src =
       "[settings]\nwindow_ms = 150\nmin_overlap_ms = 30\n"
-      "[[chord]]\nkeys = \"a+s\"\noutput = \"as!\"\n";
+      "[[chord]]\nkeys = \"a+s\"\noutput = \"as!\"\n"
+      "[[chord]]\nkeys = \"d+f\"\noutput = \"zy@\xc3\xa9\"\n";
   const char *req = getenv("VT_E2E_REQUIRED");
   int required = req && *req;
   vt_dict dict;
@@ -237,8 +238,36 @@ int main(void) {
   read_stream(outfd, got, sizeof(got));
   failures += expect_stream("single", got, "+a -a");
 
+  /* 5. On a German layout the same text needs other keys: z and y swap,
+   * @ is AltGr+q and é is the dead acute key, then e. */
   vt_platform_stop(h.plat);
   pthread_join(th, NULL);
+  vt_platform_set_layout(h.plat, "de");
+  {
+    char desc[160];
+    vt_platform_layout_desc(h.plat, desc, sizeof(desc));
+    printf("layout: %s\n", desc);
+    if (strncmp(desc, "de ", 3) != 0) {
+      printf("%s layout: German layout not available\n", required ? "FAIL" : "skip");
+      if (required) failures++;
+    } else {
+      pthread_create(&th, NULL, run_thread, h.plat);
+      sleep_ms(200);
+      read_stream(outfd, got, sizeof(got));
+      src_key(src, VT_KEY_D, 1);
+      sleep_ms(10);
+      src_key(src, VT_KEY_F, 1);
+      sleep_ms(90);
+      src_key(src, VT_KEY_D, 0);
+      src_key(src, VT_KEY_F, 0);
+      sleep_ms(150);
+      read_stream(outfd, got, sizeof(got));
+      failures += expect_stream("layout", got,
+                                "+y -y +z -z +ralt +q -q -ralt +equal -equal +e -e");
+      vt_platform_stop(h.plat);
+      pthread_join(th, NULL);
+    }
+  }
   vt_platform_destroy(h.plat);
   vt_engine_destroy(h.eng);
   vt_dict_free(&dict);

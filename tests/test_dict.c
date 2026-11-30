@@ -120,6 +120,20 @@ int main(void) {
   expect_err("[settings]\nwindow_ms = -1\n", "line 2: expected a number 0..60000 for window_ms");
   expect_err("[settings]\nspeed = 1\n", "line 2: unknown setting speed");
   expect_err("[macros]\n", "line 1: unknown table macros");
+  expect_err("[settings]\npopup = 1\n", "line 2: expected true/false for popup");
+  expect_err("[settings]\nkeyboard_layout = \"de; rm\"\n",
+             "line 2: invalid keyboard layout de; rm");
+  {
+    vt_dict s;
+    vt_dict_init(&s);
+    VT_CHECK_EQ_INT(s.settings.popup, 0);
+    VT_CHECK_EQ_STR(s.settings.keyboard_layout, "");
+    VT_CHECK_EQ_INT(load(&s, "[settings]\npopup = true\nkeyboard_layout = \"fr(bepo)\"\n", err),
+                    0);
+    VT_CHECK_EQ_INT(s.settings.popup, 1);
+    VT_CHECK_EQ_STR(s.settings.keyboard_layout, "fr(bepo)");
+    vt_dict_free(&s);
+  }
   expect_err("stray = 1\n", "line 1: value outside of a table: stray");
   expect_err("[[sequence]]\nkeys=\"space\"\noutput=\"x\"\n",
              "line 2: a sequence needs at least 2 keys: space");

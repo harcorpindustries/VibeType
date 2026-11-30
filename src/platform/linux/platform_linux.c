@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include "keymap.h"
+#include "xkb_map.h"
 #include "vibetype/keys.h"
 #include "vibetype/keyset.h"
 #include "vibetype/platform.h"
@@ -44,6 +45,11 @@ struct vt_platform {
   vt_keyset out_down; /* keys held on the virtual keyboard */
   uint64_t rescan_at;
   int stopping;
+  /* keyboard layout used to type text */
+  vt_xkb_map *xkb;
+  char layout_setting[64];
+  char layout_desc[160];
+  uint64_t layout_stamp;
 };
 
 uint64_t vt_platform_now_us(void) {
@@ -247,6 +253,7 @@ void vt_platform_destroy(vt_platform *p) {
   if (p->stop_fd >= 0) close(p->stop_fd);
   if (p->wake_fd >= 0) close(p->wake_fd);
   if (p->ino_fd >= 0) close(p->ino_fd);
+  vt_xkb_map_free(p->xkb);
   free(p);
 }
 
@@ -276,6 +283,86 @@ int vt_platform_send_key(vt_platform *p, uint8_t key, int down) {
   return 0;
 }
 
+static void load_layout(vt_platform *p) {
+  char layout[64], variant[64], source[64], err[200];
+  vt_xkb_map *m = NULL;
+  p->layout_stamp = vt_linux_layout_stamp();
+  vt_linux_detect_layout(p->layout_setting, layout, sizeof(layout), variant, sizeof(variant),
+                         source, sizeof(source));
+  if (vt_xkb_map_load(&m, layout, variant, err, sizeof(err)) != 0) {
+    vt_xkb_map_free(p->xkb);
+    p->xkb = NULL;
+    snprintf(p->layout_desc, sizeof(p->layout_desc), "us (built-in; %.100s)", err);
+    return;
+  }
+  vt_xkb_map_free(p->xkb);
+  p->xkb = m;
+  snprintf(p->layout_desc, sizeof(p->layout_desc), "%.40s%s%.40s%s (from %.40s)", layout,
+           variant[0] ? "(" : "", variant, variant[0] ? ")" : "", source);
+}
+
+void vt_platform_set_layout(vt_platform *p, const char *setting) {
+  snprintf(p->layout_setting, sizeof(p->layout_setting), "%s", setting ? setting : "");
+  load_layout(p);
+}
+
+void vt_platform_check_layout(vt_platform *p) {
+  const char *s = p->layout_setting;
+  if (s[0] && strcmp(s, "auto") != 0) return; /* fixed by the user */
+  if (vt_linux_layout_stamp() != p->layout_stamp) load_layout(p);
+}
+
+void vt_platform_layout_desc(vt_platform *p, char *buf, size_t cap) {
+  snprintf(buf, cap, "%s", p->layout_desc[0] ? p->layout_desc : "us (built-in)");
+}
+
+/* Next code point of UTF-8 text, or 0xFFFD for a broken sequence. */
+static uint32_t next_cp(const char *s, size_t len, size_t *i) {
+  const unsigned char *u = (const unsigned char *)s;
+  uint32_t c = u[*i];
+  int extra, k;
+  if (c < 0x80) {
+    (*i)++;
+    return c;
+  }
+  if ((c & 0xE0) == 0xC0) {
+    extra = 1;
+    c &= 0x1F;
+  } else if ((c & 0xF0) == 0xE0) {
+    extra = 2;
+    c &= 0x0F;
+  } else if ((c & 0xF8) == 0xF0) {
+    extra = 3;
+    c &= 0x07;
+  } else {
+    (*i)++;
+    return 0xFFFD;
+  }
+  if (*i + (size_t)extra >= len) {
+    *i = len;
+    return 0xFFFD;
+  }
+  for (k = 1; k <= extra; k++) {
+    if ((u[*i + (size_t)k] & 0xC0) != 0x80) {
+      (*i)++;
+      return 0xFFFD;
+    }
+    c = (c << 6) | (u[*i + (size_t)k] & 0x3Fu);
+  }
+  *i += (size_t)extra + 1;
+  return c;
+}
+
+static void press_stroke(vt_platform *p, const vt_stroke *st) {
+  uint8_t altgr = vt_xkb_map_altgr(p->xkb);
+  if (st->mods & VT_STROKE_ALTGR) vt_platform_send_key(p, altgr, 1);
+  if (st->mods & VT_STROKE_SHIFT) vt_platform_send_key(p, VT_KEY_LSHIFT, 1);
+  vt_platform_send_key(p, st->key, 1);
+  vt_platform_send_key(p, st->key, 0);
+  if (st->mods & VT_STROKE_SHIFT) vt_platform_send_key(p, VT_KEY_LSHIFT, 0);
+  if (st->mods & VT_STROKE_ALTGR) vt_platform_send_key(p, altgr, 0);
+}
+
 int vt_platform_type_text(vt_platform *p, const char *s, size_t len) {
   static const uint8_t mods[] = {VT_KEY_LSHIFT, VT_KEY_RSHIFT, VT_KEY_LCTRL,
                                  VT_KEY_RCTRL,  VT_KEY_LALT,   VT_KEY_RALT,
@@ -291,17 +378,34 @@ int vt_platform_type_text(vt_platform *p, const char *s, size_t len) {
       released[nrel++] = mods[i];
     }
   }
-  for (i = 0; i < len; i++) {
-    uint8_t key;
-    int shift;
-    if ((unsigned char)s[i] >= 0x80 || vt_ascii_to_key(s[i], &key, &shift)) {
-      rc = -1; /* not typeable on a US layout via key codes */
+  i = 0;
+  while (i < len) {
+    uint32_t cp = next_cp(s, len, &i);
+    vt_stroke st[2];
+    int n, k;
+    if (cp == '\r') continue;
+    if (cp == '\n' || cp == '\t') {
+      /* the same key on every layout */
+      st[0].key = (uint8_t)(cp == '\n' ? VT_KEY_ENTER : VT_KEY_TAB);
+      st[0].mods = 0;
+      n = 1;
+    } else if (p->xkb) {
+      n = vt_xkb_map_lookup(p->xkb, cp, st);
+    } else {
+      uint8_t key;
+      int shift;
+      n = 0;
+      if (cp < 0x80 && vt_ascii_to_key((char)cp, &key, &shift) == 0) {
+        st[0].key = key;
+        st[0].mods = shift ? VT_STROKE_SHIFT : 0;
+        n = 1;
+      }
+    }
+    if (n == 0) {
+      rc = -1; /* the layout has no key for it */
       continue;
     }
-    if (shift) vt_platform_send_key(p, VT_KEY_LSHIFT, 1);
-    vt_platform_send_key(p, key, 1);
-    vt_platform_send_key(p, key, 0);
-    if (shift) vt_platform_send_key(p, VT_KEY_LSHIFT, 0);
+    for (k = 0; k < n; k++) press_stroke(p, &st[k]);
   }
   for (i = 0; i < nrel; i++) vt_platform_send_key(p, released[i], 1);
   return rc;
@@ -382,7 +486,12 @@ int vt_platform_run(vt_platform *p) {
     if (r < 0 && errno != EINTR) return -1;
 
     if (r > 0) {
-      if (fds[0].revents & POLLIN) break;
+      if (fds[0].revents & POLLIN) {
+        uint64_t v;
+        ssize_t rd = read(p->stop_fd, &v, sizeof(v)); /* so run() can be called again */
+        (void)rd;
+        break;
+      }
       if (p->ino_fd >= 0 && (fds[1].revents & POLLIN)) {
         char buf[4096];
         while (read(p->ino_fd, buf, sizeof(buf)) > 0) {
