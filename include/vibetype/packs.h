@@ -1,4 +1,4 @@
-/* Built-in chord packs (dicts/*.toml compiled into the binary). Enable them
+/* Built-in chord packs (the TOML files in dicts/, compiled into the binary). Enable them
  * with `packs = ["english-core", "python"]` in [settings]. */
 #ifndef VIBETYPE_PACKS_H
 #define VIBETYPE_PACKS_H

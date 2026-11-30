@@ -17,7 +17,7 @@ function(vt_generate_packs out_c)
     string(APPEND _table "  {\"${name}\", (const char *)${sym}, ${size}},\n")
   endforeach()
   file(WRITE ${out_c}.tmp
-    "/* Generated from dicts/*.toml by cmake/Packs.cmake. */\n"
+    "/* Generated from the TOML files in dicts/ by cmake/Packs.cmake. */\n"
     "#include \"vibetype/packs.h\"\n\n${_body}\n"
     "const vt_pack vt_builtin_packs[] = {\n${_table}  {0, 0, 0}};\n")
   configure_file(${out_c}.tmp ${out_c} COPYONLY)
