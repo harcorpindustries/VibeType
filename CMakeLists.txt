@@ -22,17 +22,26 @@ add_library(vt_core STATIC
   src/core/dict.c
   src/core/chord_index.c
   src/core/engine.c
+  src/core/simd/dispatch.c
 )
 if(MSVC)
   target_compile_definitions(vt_core PUBLIC _CRT_SECURE_NO_WARNINGS)
 endif()
+include(cmake/Simd.cmake)
+vt_add_simd_sources(vt_core)
 target_include_directories(vt_core PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${CMAKE_CURRENT_BINARY_DIR}/generated
 )
 vt_set_warnings(vt_core)
 
+option(VT_BUILD_BENCH "Build micro-benchmarks" ON)
+
 if(VT_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
+endif()
+
+if(VT_BUILD_BENCH)
+  add_subdirectory(bench)
 endif()
