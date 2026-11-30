@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(VibeType VERSION 0.1.0 LANGUAGES C)
+if(APPLE)
+  enable_language(OBJC)
+endif()
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -22,6 +25,8 @@ add_library(vt_core STATIC
   src/core/dict.c
   src/core/chord_index.c
   src/core/engine.c
+  src/core/expand.c
+  src/core/macro.c
   src/core/simd/dispatch.c
 )
 if(MSVC)
@@ -41,20 +46,30 @@ target_link_libraries(vt_platform PUBLIC vt_core)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(vt_platform PRIVATE
     src/platform/linux/platform_linux.c
-    src/platform/linux/keymap.c)
+    src/platform/linux/keymap.c
+    src/platform/linux/actions_linux.c
+    src/platform/posix/spawn.c)
+  target_link_libraries(vt_platform PUBLIC ${CMAKE_DL_LIBS})
   set(VT_PLATFORM_BACKEND linux)
 elseif(WIN32)
   target_sources(vt_platform PRIVATE
     src/platform/win32/platform_win32.c
-    src/platform/win32/keymap.c)
-  target_link_libraries(vt_platform PUBLIC user32 winmm)
+    src/platform/win32/keymap.c
+    src/platform/win32/actions_win32.c)
+  target_link_libraries(vt_platform PUBLIC user32 winmm shell32)
   set(VT_PLATFORM_BACKEND win32)
 elseif(APPLE)
   target_sources(vt_platform PRIVATE
     src/platform/macos/platform_macos.c
-    src/platform/macos/keymap.c)
+    src/platform/macos/keymap.c
+    src/platform/macos/actions_macos.c
+    src/platform/macos/media.m
+    src/platform/posix/spawn.c)
+  set_source_files_properties(src/platform/macos/media.m PROPERTIES
+    COMPILE_OPTIONS "-Wno-pedantic;-Wno-conversion")
   target_link_libraries(vt_platform PUBLIC
-    "-framework ApplicationServices" "-framework CoreFoundation")
+    "-framework ApplicationServices" "-framework CoreFoundation"
+    "-framework AppKit")
   set(VT_PLATFORM_BACKEND macos)
 else()
   target_sources(vt_platform PRIVATE src/platform/platform_stub.c)

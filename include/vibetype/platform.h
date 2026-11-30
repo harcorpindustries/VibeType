@@ -60,6 +60,21 @@ uint64_t vt_platform_now_us(void);
 /* Short backend name: "linux-evdev", "win32-hook", "macos-eventtap". */
 const char *vt_platform_name(void);
 
+/* ---- Actions (any thread) --------------------------------------------
+ * All return 0 on success, -1 on failure. Processes are fully detached. */
+
+/* Launch an application: a command (Linux), an app name such as "Safari"
+ * (macOS), or a program / registered app name such as "notepad" (Windows). */
+int vt_platform_launch(const char *app);
+/* Open a URL, file or folder with its default handler. */
+int vt_platform_open(const char *target);
+/* Run a command with the system shell (sh -c / cmd /c). */
+int vt_platform_shell(const char *command);
+/* Lower-case name of the focused application (process name), if known. */
+int vt_platform_focused_app(char *buf, size_t cap);
+/* Clipboard text (UTF-8, free() it), or NULL. */
+char *vt_platform_clipboard_get(void);
+
 /* US-QWERTY: key and shift state that produce an ASCII character.
  * Returns 0, or -1 if the character is not typeable. */
 int vt_ascii_to_key(char c, uint8_t *key, int *shift);

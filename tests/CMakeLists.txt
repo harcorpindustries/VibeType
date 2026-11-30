@@ -10,12 +10,18 @@ vt_add_test(test_keys test_keys.c)
 vt_add_test(test_toml test_toml.c)
 vt_add_test(test_dict test_dict.c)
 vt_add_test(test_engine test_engine.c)
+vt_add_test(test_expand test_expand.c)
 vt_add_test(test_simd test_simd.c)
 
 add_executable(test_ascii test_ascii.c)
 target_link_libraries(test_ascii PRIVATE vt_platform)
 vt_set_warnings(test_ascii)
 add_test(NAME test_ascii COMMAND test_ascii)
+
+add_executable(test_actions test_actions.c)
+target_link_libraries(test_actions PRIVATE vt_platform)
+vt_set_warnings(test_actions)
+add_test(NAME test_actions COMMAND test_actions)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(Threads REQUIRED)
