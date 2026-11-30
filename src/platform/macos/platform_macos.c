@@ -55,6 +55,15 @@ uint64_t vt_platform_now_us(void) {
  * reliably. On Intel they are the same unit and either choice works. */
 static mach_timebase_info_data_t g_tb;
 static int g_ts_mach = -1;
+static int g_trace = -1; /* VIBETYPE_TRACE=1 logs every event decision */
+
+static int tracing(void) {
+  if (g_trace < 0) {
+    const char *t = getenv("VIBETYPE_TRACE");
+    g_trace = (t && *t == '1') ? 1 : 0;
+  }
+  return g_trace;
+}
 
 static uint64_t event_time_us(CGEventRef ev) {
   uint64_t ts = CGEventGetTimestamp(ev), now = vt_platform_now_us(), us;
@@ -123,7 +132,19 @@ static CGEventRef tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
   ke.t_us = event_time_us(ev);
   ke.key = hid;
   ke.dir = (uint8_t)(down ? VT_DOWN : VT_UP);
-  if (p->cb.on_key(p->cb.ud, &ke) == VT_SUPPRESS) return NULL;
+  if (p->cb.on_key(p->cb.ud, &ke) == VT_SUPPRESS) {
+    if (tracing())
+      fprintf(stderr, "trace key=%u %s raw=%llu t=%llu now=%llu mach=%d inflight=%ld -> suppress\n",
+              hid, down ? "down" : "up", (unsigned long long)CGEventGetTimestamp(ev),
+              (unsigned long long)ke.t_us, (unsigned long long)vt_platform_now_us(), g_ts_mach,
+              p->in_flight);
+    return NULL;
+  }
+  if (tracing())
+    fprintf(stderr, "trace key=%u %s raw=%llu t=%llu now=%llu mach=%d inflight=%ld -> pass\n",
+            hid, down ? "down" : "up", (unsigned long long)CGEventGetTimestamp(ev),
+            (unsigned long long)ke.t_us, (unsigned long long)vt_platform_now_us(), g_ts_mach,
+            p->in_flight);
   if (p->in_flight > 0 && vt_platform_now_us() - p->last_post_us > 500000u)
     p->in_flight = 0;
   if (p->in_flight > 0) {
@@ -203,6 +224,9 @@ static void run_timers(vt_platform *p) {
     uint64_t dl = p->cb.next_deadline ? p->cb.next_deadline(p->cb.ud) : 0;
     uint64_t now = vt_platform_now_us();
     if (!dl || now < dl || guard++ > 16) return;
+    if (tracing())
+      fprintf(stderr, "trace timer dl=%llu now=%llu\n", (unsigned long long)dl,
+              (unsigned long long)now);
     p->cb.on_timer(p->cb.ud, now);
   }
 }
