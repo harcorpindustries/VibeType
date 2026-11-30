@@ -60,6 +60,9 @@ typedef struct svc {
 
   volatile int quit;
   int tray;
+  /* A pause the window holds while you practise: it must be renewed, so a
+   * window that crashes or is killed cannot leave chords switched off. */
+  uint64_t lease_until_us;
 
   vt_stats stats;          /* only filled while settings.stats_enabled */
   vt_keyset stats_held;    /* to ignore auto-repeat */
@@ -278,6 +281,7 @@ static void run_macro(svc *d, const char *spec) {
 }
 
 static void set_paused(svc *d, int paused) {
+  d->lease_until_us = 0; /* an explicit choice replaces any practice pause */
   vt_engine_set_paused(d->eng, paused, on_output, d);
   vt_log("%s", paused ? "paused" : "resumed");
 }
@@ -454,6 +458,27 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
              chords, seqs, d->fired, d->app[0] ? d->app : "-", d->config_path);
     if (d->last_error[0]) append(resp, cap, "error %s\n", d->last_error);
     if (d->input_error[0]) append(resp, cap, "input %s\n", d->input_error);
+  } else if (strncmp(cmd, "pause-for ", 10) == 0) {
+    long secs = strtol(cmd + 10, NULL, 10);
+    if (secs < 1) secs = 1;
+    if (secs > 60) secs = 60;
+    if (!vt_engine_paused(d->eng) || d->lease_until_us) {
+      if (!vt_engine_paused(d->eng)) {
+        vt_engine_set_paused(d->eng, 1, on_output, d);
+        vt_log("paused while practising");
+      }
+      d->lease_until_us = now_us() + (uint64_t)secs * 1000000u;
+      snprintf(resp, cap, "ok paused\n");
+    } else {
+      snprintf(resp, cap, "ok already paused\n"); /* the user's own pause */
+    }
+  } else if (strcmp(cmd, "resume-lease") == 0) {
+    if (d->lease_until_us) {
+      d->lease_until_us = 0;
+      vt_engine_set_paused(d->eng, 0, on_output, d);
+      vt_log("resumed after practising");
+    }
+    snprintf(resp, cap, "ok %s\n", vt_engine_paused(d->eng) ? "paused" : "running");
   } else if (strcmp(cmd, "pause") == 0) {
     set_paused(d, 1);
     snprintf(resp, cap, "ok paused\n");
@@ -582,7 +607,16 @@ static void stats_save(svc *d) {
     vt_log("cannot save statistics to %s", d->stats_path);
 }
 
+static void check_lease(svc *d, uint64_t now) {
+  if (d->lease_until_us && now >= d->lease_until_us) {
+    d->lease_until_us = 0;
+    vt_engine_set_paused(d->eng, 0, on_output, d);
+    vt_log("the window stopped renewing its pause: chords are back on");
+  }
+}
+
 static void housekeeping(svc *d, uint64_t now) {
+  check_lease(d, now);
   if (now >= d->next_focus_us) {
     char app[128];
     d->next_focus_us = now + HOUSEKEEP_FOCUS_US;
@@ -618,6 +652,7 @@ static uint64_t cb_deadline(void *ud) {
   svc *d = (svc *)ud;
   uint64_t dl = vt_engine_deadline(d->eng);
   uint64_t hk = d->next_focus_us < d->next_config_us ? d->next_focus_us : d->next_config_us;
+  if (d->lease_until_us && d->lease_until_us < hk) hk = d->lease_until_us;
   return (dl && dl < hk) ? dl : hk;
 }
 
@@ -740,6 +775,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
       }
       /* No input capture: serve control requests and watch the config. */
       process_pending(d);
+      check_lease(d, t);
       if (t >= d->next_config_us) {
         int64_t m = vt_file_mtime(d->config_path);
         char msg[600];

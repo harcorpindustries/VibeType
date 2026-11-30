@@ -74,6 +74,7 @@ typedef struct vt_app {
   int n_chord_len;
   double speed_start, speed_end;
   int speed_chords;
+  int after_chord_space; /* last text came from a chord ending in a space */
 
   /* statistics */
   vt_stats stats;

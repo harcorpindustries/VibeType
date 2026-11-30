@@ -78,7 +78,12 @@ static void parse_status(vt_app *a, const char *r) {
 }
 
 static void poll_status(vt_app *a) {
-  char *r = vt_ipc_request(a->socket_path, "status", 300);
+  char *r;
+  if (a->we_paused) { /* renew the practice pause */
+    r = vt_ipc_request(a->socket_path, "pause-for 5", 300);
+    free(r);
+  }
+  r = vt_ipc_request(a->socket_path, "status", 300);
   a->service_up = r != NULL;
   if (r) parse_status(a, r);
   else snprintf(a->state, sizeof(a->state), "offline");
@@ -92,12 +97,15 @@ static void service_cmd(vt_app *a, const char *cmd) {
   poll_status(a);
 }
 
+/* While you practise, the service is paused for a few seconds at a time and
+ * the window keeps renewing it; if the window disappears, chords come back
+ * on by themselves. A pause you made yourself is left alone. */
 static void want_pause(vt_app *a, int pause) {
   if (pause && !a->we_paused && a->service_up && !strcmp(a->state, "running")) {
-    service_cmd(a, "pause");
+    service_cmd(a, "pause-for 5");
     a->we_paused = 1;
   } else if (!pause && a->we_paused) {
-    service_cmd(a, "resume");
+    service_cmd(a, "resume-lease");
     a->we_paused = 0;
   }
 }
@@ -286,6 +294,7 @@ static void new_speed_test(vt_app *a) {
   a->speed_chords = 0;
   a->n_chord_len = 0;
   a->speed_saved = 0;
+  a->after_chord_space = 0;
 }
 
 void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
@@ -422,13 +431,19 @@ static void on_engine_output(void *ud, const vt_output *o) {
         while (n > cut && ((unsigned char)a->speed_typed[n - cut] & 0xC0) == 0x80) cut++;
         speed_erase(a, cut);
         a->n_chord_len = 0;
+        a->after_chord_space = 0;
       } else {
         uint8_t ch = a->char_of[o->ev.key][a->shift ? 1 : 0];
-        if (ch) {
+        if (ch == ' ' && a->after_chord_space) {
+          /* The chord already typed its space; pressing space after it out
+           * of habit should not count as an extra character. */
+          a->after_chord_space = 0;
+        } else if (ch) {
           char s[2];
           s[0] = (char)ch;
           s[1] = '\0';
           speed_append(a, s);
+          a->after_chord_space = 0;
         }
       }
     } else if (a->screen == VT_SCREEN_PRACTICE && a->target >= 0 && !a->miss_reported) {
@@ -455,6 +470,7 @@ static void on_engine_output(void *ud, const vt_output *o) {
         speed_append(a, ex.text);
         if (a->n_chord_len < 64) a->chord_len[a->n_chord_len++] = strlen(a->speed_typed) - before;
         a->speed_chords++;
+        a->after_chord_space = ex.len > 0 && ex.text[ex.len - 1] == ' ';
         vt_expansion_free(&ex);
       }
     }

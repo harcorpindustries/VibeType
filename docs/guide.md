@@ -133,7 +133,8 @@ The **Speed test** page measures your typing speed with chords counted in.
 
 ![Speed test](images/speed-test.png)
 
-Type the text shown — with normal typing, chords, or both. Mistakes are marked in
+Type the text shown — with normal typing, chords, or both. A chord types its word
+and the space after it; if you press space anyway out of habit, it is ignored. Mistakes are marked in
 red. When you finish you get your words per minute (WPM), accuracy and the number
 of chords you used. **New text** starts again with a different set of words. Try
 it once without chords and once with them to see the difference.
@@ -320,7 +321,7 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | `vibetype status` | Is VibeType running, paused or waiting for access? |
 | `vibetype pause` / `resume` / `toggle` | Switch chords off and on |
 | `vibetype add "KEYS" "OUTPUT" [--app NAME] [--action KIND] [--sequence]` | Add a chord |
-| `vibetype list` | All chords and how often each has been used |
+| `vibetype list` | All chords and how often each was used since the service started |
 | `vibetype check` | Typing risk of every chord |
 | `vibetype packs` / `packs enable NAME` / `packs disable NAME` | Built-in chord packs |
 | `vibetype reload` | Reload the chord file now |
@@ -344,6 +345,16 @@ and back in after installing.
 **Chords fire while I type normally.** Raise **Minimum hold** in Settings, and check
 the **TYPING RISK** column (or `vibetype check`): change the keys of chords rated
 medium or high, for example by adding `;`.
+
+**Linux: a chord types the wrong characters.** On Linux, VibeType types text by
+pressing keys as on a US keyboard. With another keyboard layout (AZERTY, QWERTZ, …)
+or for characters that are not on a US keyboard (é, ñ, —, emoji) the result can
+differ. Windows and macOS type text exactly as written. Keeping chord outputs to
+plain English characters avoids it on Linux.
+
+**VibeType stopped working after I practised.** The window pauses chords while you
+practise and resumes them when you leave the page. If the window is closed abruptly,
+chords switch back on by themselves within a few seconds.
 
 **A snippet is indented twice.** Your editor indents new lines automatically. Leave
 the indentation out of the snippet and let the editor add it.

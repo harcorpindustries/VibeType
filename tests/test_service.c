@@ -88,6 +88,21 @@ int main(void) {
   VT_CHECK(resp_has("toggle", "ok running"));
   VT_CHECK(resp_has("status", "state running"));
 
+  /* Practice pause: expires on its own if the window stops renewing it. */
+  VT_CHECK(resp_has("pause-for 1", "ok paused"));
+  VT_CHECK(resp_has("status", "state paused"));
+  VT_CHECK(wait_for("status", "state running", 4000));
+  /* ...and is ended early by the window. */
+  VT_CHECK(resp_has("pause-for 30", "ok paused"));
+  VT_CHECK(resp_has("resume-lease", "ok running"));
+  /* It never undoes a pause the user made. */
+  VT_CHECK(resp_has("pause", "ok paused"));
+  VT_CHECK(resp_has("pause-for 1", "ok already paused"));
+  VT_CHECK(resp_has("resume-lease", "ok paused"));
+  vt_sleep_ms(1500);
+  VT_CHECK(resp_has("status", "state paused"));
+  VT_CHECK(resp_has("resume", "ok running"));
+
   VT_CHECK(resp_has("list", "chord\ta+s\ttext\tas\t*\t0"));
 
   /* add: validated, appended, reloaded. */
