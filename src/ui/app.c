@@ -18,12 +18,16 @@
 
 #if defined(_WIN32)
 #define VT_PROGRESS_FILE "\\practice.tsv"
+#define VT_STATS_FILE "\\stats.tsv"
+#define VT_SPEED_FILE "\\speed.tsv"
 #else
 #define VT_PROGRESS_FILE "/practice.tsv"
+#define VT_STATS_FILE "/stats.tsv"
+#define VT_SPEED_FILE "/speed.tsv"
 #endif
 
 static const char *const k_screen_names[VT_SCREEN_COUNT] = {"Chords", "Practice",
-                                                            "Speed test", "Settings"};
+                                                            "Speed test", "Stats", "Settings"};
 static const vt_action_kind k_actions[] = {VT_ACTION_TEXT, VT_ACTION_LAUNCH, VT_ACTION_OPEN,
                                            VT_ACTION_SHELL, VT_ACTION_MEDIA, VT_ACTION_KEYS};
 #define N_ACTIONS ((int)(sizeof(k_actions) / sizeof(k_actions[0])))
@@ -46,7 +50,7 @@ static unsigned rnd(vt_app *a, unsigned n) {
 }
 
 static void flash(vt_app *a, int ok, const char *msg) {
-  snprintf(a->flash, sizeof(a->flash), "%s", msg);
+  snprintf(a->flash, sizeof(a->flash), "%.500s", msg);
   a->flash_ok = ok;
   a->flash_until = a->now + 4.0;
 }
@@ -281,6 +285,7 @@ static void new_speed_test(vt_app *a) {
   a->speed_start = a->speed_end = 0.0;
   a->speed_chords = 0;
   a->n_chord_len = 0;
+  a->speed_saved = 0;
 }
 
 void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
@@ -295,6 +300,17 @@ void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
     size_t n = strlen(a->progress_path);
     snprintf(a->progress_path + n, sizeof(a->progress_path) - n, "%s", VT_PROGRESS_FILE);
   }
+  {
+    size_t n;
+    snprintf(a->stats_path, sizeof(a->stats_path), "%s", a->progress_path);
+    vt_path_dirname(a->stats_path);
+    snprintf(a->speed_path, sizeof(a->speed_path), "%s", a->stats_path);
+    n = strlen(a->stats_path);
+    snprintf(a->stats_path + n, sizeof(a->stats_path) - n, "%s", VT_STATS_FILE);
+    n = strlen(a->speed_path);
+    snprintf(a->speed_path + n, sizeof(a->speed_path) - n, "%s", VT_SPEED_FILE);
+  }
+  vt_stats_init(&a->stats);
   a->rng = 0x9E3779B9u;
   for (c = 32; c < 127; c++) {
     uint8_t key;
@@ -317,6 +333,7 @@ void vt_app_shutdown(vt_app *a) {
   if (a->eng) vt_engine_destroy(a->eng);
   vt_dict_free(&a->dict);
   vt_corpus_free(&a->corpus);
+  vt_stats_free(&a->stats);
   free(a->conflicts);
 }
 
@@ -339,6 +356,19 @@ static void speed_append(vt_app *a, const char *s) {
   memcpy(a->speed_typed + n, s, m);
   a->speed_typed[n + m] = '\0';
   if (strlen(a->speed_typed) >= strlen(a->speed_target)) a->speed_end = a->now;
+  if (a->speed_end > 0.0 && !a->speed_saved && a->dict.settings.stats_enabled) {
+    size_t i, tl = strlen(a->speed_target), yl = strlen(a->speed_typed), ok = 0;
+    double secs = a->speed_end - a->speed_start;
+    vt_speed_result r;
+    for (i = 0; i < tl && i < yl; i++)
+      if (a->speed_typed[i] == a->speed_target[i]) ok++;
+    r.when = time(NULL);
+    r.wpm = secs > 0.0 ? ((double)ok / 5.0) / (secs / 60.0) : 0.0;
+    r.accuracy = yl ? 100.0 * (double)ok / (double)(yl < tl ? yl : tl) : 0.0;
+    r.chords = a->speed_chords;
+    vt_speed_append(a->speed_path, &r);
+    a->speed_saved = 1;
+  }
 }
 
 static void speed_erase(vt_app *a, size_t bytes) {
@@ -810,6 +840,159 @@ static void screen_speed(vt_app *a, float x, float y, float w, float h) {
     new_speed_test(a);
 }
 
+static void set_bool_setting(vt_app *a, const char *key, int on) {
+  char err[512], tmp[600];
+  if (vt_cfg_set_setting(a->config_path, key, on ? "true" : "false", err, sizeof(err)) == 0) {
+    service_cmd(a, "reload");
+    load_dict(a);
+  } else {
+    snprintf(tmp, sizeof(tmp), "Not saved: %.200s", err);
+    flash(a, 0, tmp);
+  }
+}
+
+static void load_stats(vt_app *a) {
+  char *r = vt_ipc_request(a->socket_path, "flush", 500);
+  free(r);
+  vt_stats_free(&a->stats);
+  vt_stats_init(&a->stats);
+  vt_stats_load(&a->stats, a->stats_path);
+  vt_stats_sort_chords(&a->stats);
+  a->n_speeds = vt_speed_load(a->speed_path, a->speeds, 30);
+  a->next_stats_load = a->now + 5.0;
+}
+
+static void tile(vt_app *a, float x, float y, float w, const char *value, const char *what) {
+  card(a, x, y, w, 84.0f);
+  label(a, VT_FONT_TITLE, x + 18.0f, y + 12.0f, value, a->ui.th.text);
+  label(a, VT_FONT_SMALL, x + 18.0f, y + 54.0f, what, a->ui.th.text_dim);
+}
+
+static void screen_stats(vt_app *a, float x, float y, float w, float h) {
+  vt_ui *u = &a->ui;
+  char tmp[256];
+  float cy = y + 84.0f, tw = (w - 3.0f * 16.0f) / 4.0f;
+  vt_stats_day *today;
+  uint64_t best = 0, max_day = 1;
+  int i;
+  size_t k;
+
+  label(a, VT_FONT_TITLE, x, y, "Stats", u->th.text);
+  label(a, VT_FONT_SMALL, x, y + 40.0f,
+        "Only counts are kept: never what you type or in which order. Stored in your config "
+        "folder.",
+        u->th.text_dim);
+  if (!a->dict.settings.stats_enabled) {
+    card(a, x, cy, w, 170.0f);
+    label(a, VT_FONT_HEAD, x + 24.0f, cy + 24.0f, "Statistics are off", u->th.text);
+    label(a, VT_FONT_BODY, x + 24.0f, cy + 60.0f,
+          "Turn them on to see keystrokes saved, chords per day, your speed over time and a "
+          "key heatmap.",
+          u->th.text_dim);
+    if (ui_button(u, ui_id("stats_on", 0), x + 24.0f, cy + 104.0f, 200.0f, 40.0f,
+                  "Turn on statistics", 1))
+      set_bool_setting(a, "stats", 1);
+    return;
+  }
+  if (a->now >= a->next_stats_load) load_stats(a);
+  today = vt_stats_day_for(&a->stats, time(NULL));
+  for (k = 0; k < a->n_speeds; k++)
+    if (a->speeds[k].wpm > (double)best) best = (uint64_t)(a->speeds[k].wpm + 0.5);
+
+  snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->saved : 0));
+  tile(a, x, cy, tw, tmp, "keystrokes saved today");
+  snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->chords : 0));
+  tile(a, x + tw + 16.0f, cy, tw, tmp, "chords today");
+  snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)vt_stats_total_saved(&a->stats));
+  tile(a, x + 2.0f * (tw + 16.0f), cy, tw, tmp, "keystrokes saved in total");
+  snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)best);
+  tile(a, x + 3.0f * (tw + 16.0f), cy, tw, best ? tmp : "-", "best speed test (WPM)");
+  cy += 100.0f;
+
+  /* chords per day, last 14 days */
+  {
+    float cw = w * 0.56f, ch = 190.0f, bx = x + 20.0f, bw = (cw - 40.0f) / 14.0f;
+    size_t first = a->stats.n_days > 14 ? a->stats.n_days - 14 : 0;
+    card(a, x, cy, cw, ch);
+    label(a, VT_FONT_HEAD, x + 20.0f, cy + 14.0f, "Chords per day", u->th.text);
+    for (k = first; k < a->stats.n_days; k++)
+      if (a->stats.days[k].chords > max_day) max_day = a->stats.days[k].chords;
+    for (k = first, i = 0; k < a->stats.n_days; k++, i++) {
+      float bh = 110.0f * (float)a->stats.days[k].chords / (float)max_day;
+      float bxx = bx + (float)i * bw;
+      cv_rect(u->cv, bxx + 3.0f, cy + 160.0f - bh, bw - 6.0f, bh < 2.0f ? 2.0f : bh, 3.0f,
+              u->th.accent);
+      if (k + 1 == a->stats.n_days || i % 3 == 0)
+        cv_text_center(u->cv, VT_FONT_SMALL, bxx - 10.0f, cy + 164.0f, bw + 20.0f, 20.0f,
+                       a->stats.days[k].date + 5, u->th.text_dim);
+    }
+    if (a->stats.n_days == 0)
+      label(a, VT_FONT_BODY, x + 20.0f, cy + 90.0f, "No chords yet today.", u->th.text_dim);
+
+    /* most used chords */
+    card(a, x + cw + 16.0f, cy, w - cw - 16.0f, ch);
+    label(a, VT_FONT_HEAD, x + cw + 36.0f, cy + 14.0f, "Most used", u->th.text);
+    for (k = 0; k < a->stats.n_chords && k < 5; k++) {
+      float ry = cy + 52.0f + (float)k * 26.0f;
+      char o[64];
+      snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)a->stats.chords[k].count);
+      label(a, VT_FONT_BODY, x + cw + 36.0f, ry, a->stats.chords[k].spec, u->th.accent);
+      one_line(a->stats.chords[k].output, o, sizeof(o));
+      cv_clip_push(u->cv, x + cw + 140.0f, ry, w - cw - 230.0f, 24.0f);
+      label(a, VT_FONT_BODY, x + cw + 140.0f, ry, o, u->th.text);
+      cv_clip_pop(u->cv);
+      label(a, VT_FONT_BODY, x + w - 20.0f - vt_text_width(u->cv->fonts, VT_FONT_BODY, tmp), ry,
+            tmp, u->th.text_dim);
+    }
+    cy += ch + 16.0f;
+  }
+
+  /* key heatmap and speed history */
+  {
+    float unit = 30.0f, kw = ui_keyboard_width(unit), ch = 5.0f * unit + 64.0f;
+    float sx = x + kw + 56.0f, sw = w - kw - 56.0f;
+    card(a, x, cy, kw + 40.0f, ch);
+    label(a, VT_FONT_HEAD, x + 20.0f, cy + 14.0f, "Key heatmap", u->th.text);
+    ui_keyboard_heat(u, x + 20.0f, cy + 48.0f, unit, a->stats.key_counts);
+    card(a, sx, cy, sw, ch);
+    label(a, VT_FONT_HEAD, sx + 20.0f, cy + 14.0f, "Speed tests", u->th.text);
+    if (a->n_speeds == 0) {
+      label(a, VT_FONT_BODY, sx + 20.0f, cy + 60.0f, "Finish a speed test to see it here.",
+            u->th.text_dim);
+    } else {
+      double top = 1.0;
+      float gx = sx + 20.0f, gw = sw - 40.0f, gy = cy + 52.0f, gh = ch - 90.0f;
+      for (k = 0; k < a->n_speeds; k++)
+        if (a->speeds[k].wpm > top) top = a->speeds[k].wpm;
+      for (k = 0; k < a->n_speeds; k++) {
+        float px = gx + (a->n_speeds > 1 ? gw * (float)k / (float)(a->n_speeds - 1) : gw * 0.5f);
+        float py = gy + gh - gh * (float)(a->speeds[k].wpm / top);
+        cv_rect(u->cv, px - 5.0f, py - 5.0f, 10.0f, 10.0f, 5.0f,
+                a->speeds[k].chords > 0 ? u->th.accent : u->th.text_dim);
+      }
+      snprintf(tmp, sizeof(tmp), "last %.0f WPM   \xc2\xb7   purple = used chords",
+               a->speeds[a->n_speeds - 1].wpm);
+      label(a, VT_FONT_SMALL, gx, cy + ch - 30.0f, tmp, u->th.text_dim);
+    }
+    cy += ch + 16.0f;
+  }
+
+  if (ui_button(u, ui_id("stats_off", 0), x, cy, 150.0f, 34.0f, "Turn off", 0))
+    set_bool_setting(a, "stats", 0);
+  if (ui_button(u, ui_id("stats_del", 0), x + 160.0f, cy, 180.0f, 34.0f, "Delete statistics",
+                0)) {
+    char *r = vt_ipc_request(a->socket_path, "stats-reset", 1000);
+    if (!r) remove(a->stats_path);
+    free(r);
+    remove(a->speed_path);
+    load_stats(a);
+    flash(a, 1, "Statistics deleted");
+  }
+  if (a->flash[0] && a->now < a->flash_until)
+    label(a, VT_FONT_BODY, x + 360.0f, cy + 8.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
+  (void)h;
+}
+
 static void screen_settings(vt_app *a, float x, float y, float w, float h) {
   vt_ui *u = &a->ui;
   char tmp[512];
@@ -992,6 +1175,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     case VT_SCREEN_CHORDS: screen_chords(a, side + pad, pad, w - side - 2.0f * pad, h - 2.0f * pad); break;
     case VT_SCREEN_PRACTICE: screen_practice(a, side + pad, pad, w - side - 2.0f * pad, h - 2.0f * pad); break;
     case VT_SCREEN_SPEED: screen_speed(a, side + pad, pad, w - side - 2.0f * pad, h - 2.0f * pad); break;
+    case VT_SCREEN_STATS: screen_stats(a, side + pad, pad, w - side - 2.0f * pad, h - 2.0f * pad); break;
     default: screen_settings(a, side + pad, pad, w - side - 2.0f * pad, h - 2.0f * pad); break;
   }
   ui_end(u);

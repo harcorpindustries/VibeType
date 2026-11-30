@@ -10,12 +10,13 @@ customise.
 - [3. Your first chords](#3-your-first-chords)
 - [4. Practice](#4-practice)
 - [5. Speed test](#5-speed-test)
-- [6. Adding your own chords](#6-adding-your-own-chords)
-- [7. Settings](#7-settings)
-- [8. The chord file](#8-the-chord-file)
-- [9. Command line](#9-command-line)
-- [10. Troubleshooting](#10-troubleshooting)
-- [11. Uninstall](#11-uninstall)
+- [6. Statistics](#6-statistics)
+- [7. Adding your own chords](#7-adding-your-own-chords)
+- [8. Settings](#8-settings)
+- [9. The chord file](#9-the-chord-file)
+- [10. Command line](#10-command-line)
+- [11. Troubleshooting](#11-troubleshooting)
+- [12. Uninstall](#12-uninstall)
 
 ---
 
@@ -135,7 +136,27 @@ red. When you finish you get your words per minute (WPM), accuracy and the numbe
 of chords you used. **New text** starts again with a different set of words. Try
 it once without chords and once with them to see the difference.
 
-## 6. Adding your own chords
+## 6. Statistics
+
+The **Stats** page shows how much chording helps you. Statistics are **off until you
+turn them on** (button on the page, or `stats = true` in the chord file).
+
+![Stats page](images/stats.png)
+
+- **Keystrokes saved** — today and in total: for every chord, the characters it typed
+  minus the keys you pressed.
+- **Chords per day** — the last two weeks.
+- **Most used** — your top chords.
+- **Key heatmap** — which keys you press most (brighter = more often).
+- **Speed tests** — every finished speed test; purple dots are tests where you used
+  chords.
+
+Only counts are stored — how often each key and each chord was pressed, and daily
+totals. VibeType never records what you type or in which order. The numbers live in
+`~/.config/vibetype/stats.tsv` and `speed.tsv`; **Delete statistics** removes them,
+**Turn off** stops counting.
+
+## 7. Adding your own chords
 
 Open the **Chords** page. It lists every chord: yours, and those from any packs you
 have switched on (marked **pack**).
@@ -171,7 +192,7 @@ Remove one of your chords with **×**. Pack chords cannot be removed one by one;
 switch the pack off in Settings instead, or add your own chord with the same keys
 (yours always wins).
 
-## 7. Settings
+## 8. Settings
 
 ![Settings page](images/settings.png)
 
@@ -197,7 +218,7 @@ switch the pack off in Settings instead, or add your own chord with the same key
 
 The code packs use `,` as their extra key, so they never clash with the English pack.
 
-## 8. The chord file
+## 9. The chord file
 
 Everything you do in the window is stored in one text file you can also edit by
 hand. It lives in the same place on every system:
@@ -289,7 +310,7 @@ whatever keyboard layout you use.
 macOS, Linux on X11, and on Wayland with Hyprland or sway; on other Wayland desktops
 they only see apps running through XWayland (`vibetype doctor` tells you which).
 
-## 9. Command line
+## 10. Command line
 
 | Command | What it does |
 |---------|--------------|
@@ -306,7 +327,7 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | `vibetype quit` | Stop VibeType until your next login |
 | `vibetype uninstall` | Remove VibeType |
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 **`vibetype status` says "not running".** Log out and back in, or start it by hand
 with `vibetype daemon`. Run `vibetype doctor` to see what is missing.
@@ -332,7 +353,7 @@ them.
 **The service log.** Linux: `journalctl --user -u vibetype`; macOS:
 `~/Library/Logs/vibetype.log`; Windows: `%LOCALAPPDATA%\VibeType\vibetype.log`.
 
-## 11. Uninstall
+## 12. Uninstall
 
 ```sh
 vibetype uninstall

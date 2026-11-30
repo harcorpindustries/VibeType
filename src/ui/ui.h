@@ -59,5 +59,9 @@ void ui_badge(vt_ui *u, float x, float y, const char *label, uint32_t bg, uint32
 void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
                  const uint64_t down[4]);
 float ui_keyboard_width(float unit);
+/* Keyboard coloured by how often each key was pressed. */
+void ui_keyboard_heat(vt_ui *u, float x, float y, float unit, const uint64_t counts[256]);
+/* Linear blend of two RGBA colours. */
+uint32_t ui_mix(uint32_t a, uint32_t b, float t);
 
 #endif

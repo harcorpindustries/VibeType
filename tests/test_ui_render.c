@@ -112,7 +112,7 @@ int main(void) {
   VT_CHECK_EQ_STR(app->conflict_engine, "GPU");
 
   for (s = 0; s < VT_SCREEN_COUNT; s++) {
-    static const char *const names[] = {"chords", "practice", "speed", "settings"};
+    static const char *const names[] = {"chords", "practice", "speed", "stats", "settings"};
     memset(&in, 0, sizeof(in));
     in.mx = in.my = -100.0f;
     in.time = 10.0;

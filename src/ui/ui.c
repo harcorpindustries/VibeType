@@ -1,5 +1,6 @@
 #include "ui.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -268,11 +269,29 @@ static int bit(const uint64_t s[4], uint8_t k) {
 
 float ui_keyboard_width(float unit) { return unit * 15.0f; }
 
-void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
-                 const uint64_t down[4]) {
+uint32_t ui_mix(uint32_t a, uint32_t b, float t) {
+  uint32_t out = 0;
+  int i;
+  if (t < 0.0f) t = 0.0f;
+  if (t > 1.0f) t = 1.0f;
+  for (i = 0; i < 4; i++) {
+    float ca = (float)((a >> (8 * i)) & 0xFF), cb = (float)((b >> (8 * i)) & 0xFF);
+    out |= (uint32_t)(ca + (cb - ca) * t + 0.5f) << (8 * i);
+  }
+  return out;
+}
+
+static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
+                    const uint64_t down[4], const uint64_t *heat) {
   static const kb_key *rows[5] = {k_row0, k_row1, k_row2, k_row3, k_row4};
+  uint64_t max = 0;
   int r;
   float gap = unit * 0.08f;
+  if (heat) {
+    int k;
+    for (k = 0; k < 256; k++)
+      if (heat[k] > max) max = heat[k];
+  }
   for (r = 0; r < 5; r++) {
     float px = x, py = y + (float)r * unit;
     const kb_key *k;
@@ -281,10 +300,25 @@ void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4
       int t = bit(target, k->key), d = bit(down, k->key);
       uint32_t bg = d ? u->th.key_down : (t ? u->th.key_target : u->th.key);
       uint32_t fg = (t || d) ? VT_RGBA(255, 255, 255, 255) : u->th.key_text;
+      if (heat && max > 0 && heat[k->key] > 0) {
+        /* square-root scale so rarely used keys still show */
+        float v = sqrtf((float)heat[k->key] / (float)max);
+        bg = ui_mix(u->th.key, u->th.accent, 0.15f + 0.85f * v);
+        if (v > 0.5f) fg = VT_RGBA(255, 255, 255, 255);
+      }
       cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, unit * 0.14f, bg);
-      cv_text_center(u->cv, k->width > 1.0f ? VT_FONT_SMALL : VT_FONT_BODY, px, py, w, unit,
-                     k->label, fg);
+      cv_text_center(u->cv, (k->width > 1.0f || unit < 34.0f) ? VT_FONT_SMALL : VT_FONT_BODY, px,
+                     py, w, unit, k->label, fg);
       px += w;
     }
   }
+}
+
+void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
+                 const uint64_t down[4]) {
+  kb_draw(u, x, y, unit, target, down, NULL);
+}
+
+void ui_keyboard_heat(vt_ui *u, float x, float y, float unit, const uint64_t counts[256]) {
+  kb_draw(u, x, y, unit, NULL, NULL, counts);
 }
