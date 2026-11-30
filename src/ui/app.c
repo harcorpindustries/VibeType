@@ -1139,18 +1139,18 @@ static void screen_settings(vt_app *a, float x, float y, float w, float h) {
                              sizeof(err)) == 0;
     if (strcmp(a->set_layout, a->saved_layout) != 0) {
       /* keep only characters a layout name can have */
-      char v[80];
+      char lv[80];
       size_t i, n = 0;
-      v[n++] = '"';
-      for (i = 0; a->set_layout[i] && n + 2 < sizeof(v); i++) {
+      lv[n++] = '"';
+      for (i = 0; a->set_layout[i] && n + 2 < sizeof(lv); i++) {
         char c = a->set_layout[i];
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
             c == '_' || c == '-' || c == '(' || c == ')' || c == '+' || c == ':')
-          v[n++] = c;
+          lv[n++] = c;
       }
-      v[n++] = '"';
-      v[n] = '\0';
-      ok &= vt_cfg_set_setting(a->config_path, "keyboard_layout", v, err, sizeof(err)) == 0;
+      lv[n++] = '"';
+      lv[n] = '\0';
+      ok &= vt_cfg_set_setting(a->config_path, "keyboard_layout", lv, err, sizeof(err)) == 0;
     }
     {
       /* "steam, Minecraft" -> ["steam", "minecraft"] */
