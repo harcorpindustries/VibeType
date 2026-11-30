@@ -50,6 +50,17 @@ jobs:
       - name: Test (all)
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Guide screenshots
+        if: matrix.name == 'linux-gcc'
+        run: ./build/tests/ui_docs_shots build/docs-shots
+
+      - name: Upload guide screenshots
+        if: matrix.name == 'linux-gcc'
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-screenshots
+          path: build/docs-shots/*.png
+
       - name: UI screenshots
         if: always()
         uses: actions/upload-artifact@v4

@@ -66,6 +66,12 @@ if(VT_BUILD_UI)
   target_link_libraries(test_ui_render PRIVATE vt_ui_core)
   vt_set_warnings(test_ui_render)
   add_test(NAME test_ui_render COMMAND test_ui_render)
+  # Screenshot tool for docs/guide.md (not a test).
+  add_executable(ui_docs_shots ${PROJECT_SOURCE_DIR}/tools/ui_docs_shots.c)
+  target_include_directories(ui_docs_shots PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(ui_docs_shots PRIVATE vt_ui_core)
+  vt_set_warnings(ui_docs_shots)
+
   add_executable(test_lessons test_lessons.c)
   target_link_libraries(test_lessons PRIVATE vt_ui_core)
   vt_set_warnings(test_lessons)
