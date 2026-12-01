@@ -19,6 +19,22 @@ esac
 
 STAGE="$(mktemp -d)"
 cmake --install "$BUILD" --config Release --prefix "$STAGE" >/dev/null
+# macOS: sign with VibeType's own certificate (VT_SIGN_IDENTITY, set up by
+# .github/scripts/macos-signing.sh). macOS keeps Accessibility and Input
+# Monitoring permission for a program only while its signature stays the
+# same, so every release must be signed by the same certificate and under
+# the same identifier, or each update loses the permission.
+if [ "$OS" = macos ] && [ -n "${VT_SIGN_IDENTITY:-}" ]; then
+  for prog in "$STAGE"/bin/*; do
+    codesign --force --timestamp=none --sign "$VT_SIGN_IDENTITY" \
+      --identifier "com.harcorpindustries.$(basename "$prog")" "$prog"
+    codesign --verify --strict "$prog"
+    codesign -d -r- "$prog" 2>&1 | grep -q 'certificate' || {
+      echo "$prog: designated requirement does not name the certificate" >&2
+      exit 1
+    }
+  done
+fi
 mkdir -p "$ROOT/dist"
 NAME="vibetype-$OS-$ARCH"
 if [ "$OS" = windows ]; then

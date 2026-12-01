@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.4.1, input backend linux-evdev, simd avx2
+VibeType 0.4.2, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -356,8 +356,9 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 
 **macOS: chords work in the VibeType window but not in other apps.** Run
 `vibetype status`. If it says `state waiting`, macOS no longer lets VibeType read the
-keyboard. This often happens after an update, because macOS keeps the permission per
-program file and the old entry stays switched on without working:
+keyboard. Since 0.4.2 every release is signed with the same certificate, so macOS keeps
+the permission across updates; you may need to re-add VibeType once, when you first
+update to 0.4.2 from an older version (or if you installed a build from elsewhere):
 
 1. System Settings → Privacy & Security → **Accessibility**: select `vibetype` and
    remove it with the **–** button.

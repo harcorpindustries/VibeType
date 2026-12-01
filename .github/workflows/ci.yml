@@ -131,6 +131,12 @@ jobs:
       - name: Install UI dependencies (Linux)
         if: runner.os == 'Linux'
         run: .github/scripts/linux-deps.sh
+      - name: Signing certificate (macOS)
+        if: runner.os == 'macOS'
+        env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
+        run: .github/scripts/macos-signing.sh
       - name: Build and package
         shell: bash
         run: |
@@ -159,6 +165,15 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           # Every program from the archive is installed (the window too).
           for prog in vibetype vibetype-ui; do test -x "$HOME/.local/bin/$prog"; done
+          # Installed copies keep the release signature (it is what keeps the
+          # macOS permissions across updates).
+          if [ "$RUNNER_OS" = macOS ] && [ -n "${VT_SIGN_IDENTITY:-}" ]; then
+            for prog in vibetype vibetype-ui; do
+              codesign --verify --strict "$HOME/.local/bin/$prog"
+              codesign -d -r- "$HOME/.local/bin/$prog" 2>&1 | tee /dev/stderr |
+                grep -q "identifier \"com.harcorpindustries.$prog\" and certificate"
+            done
+          fi
           for i in $(seq 1 50); do vibetype status && break; sleep 0.3; done
           vibetype status
           vibetype doctor || true
@@ -253,6 +268,11 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Signing certificate (macOS)
+        env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
+        run: .github/scripts/macos-signing.sh
       - name: Build and package
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
@@ -272,6 +292,12 @@ jobs:
           brew test local/vibetype/vibetype
           vibetype version
           test -x "$(brew --prefix)/bin/vibetype-ui"
+          if [ -n "${VT_SIGN_IDENTITY:-}" ]; then
+            for prog in vibetype vibetype-ui; do
+              codesign --verify --strict "$(brew --prefix)/bin/$prog"
+              codesign -d -r- "$(brew --prefix)/bin/$prog" 2>&1 | grep -q certificate
+            done
+          fi
           brew uninstall vibetype
 
   package-aur:

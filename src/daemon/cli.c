@@ -1,5 +1,9 @@
 #include "cli.h"
 
+#if defined(__APPLE__)
+#include <unistd.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -534,7 +538,19 @@ int vt_cli_main(int argc, char **argv) {
     o.no_input = has_flag(argc, argv, "--no-input");
     o.no_tray = has_flag(argc, argv, "--no-tray");
     o.device_filter = opt_value(argc, argv, "--device");
-    return vt_daemon_run(&o);
+    {
+      int drc = vt_daemon_run(&o);
+#if defined(__APPLE__)
+      if (drc == VT_DAEMON_RESTART) {
+        char exe[1024];
+        fflush(NULL);
+        if (vt_self_exe(exe, sizeof(exe)) == 0) execv(exe, argv);
+        fprintf(stderr, "cannot restart: exiting so the service manager starts VibeType again\n");
+        return 1;
+      }
+#endif
+      return drc == VT_DAEMON_RESTART ? 0 : drc;
+    }
   }
   if (!strcmp(cmd, "pause") || !strcmp(cmd, "resume") || !strcmp(cmd, "toggle")) {
     printf("VibeType is always on, so there is nothing to pause.\n"
