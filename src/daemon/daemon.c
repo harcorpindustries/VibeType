@@ -843,6 +843,18 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
         cb.ud = d;
         po.device_filter = opts->device_filter;
         if (vt_platform_create(&d->plat, &cb, &po, err, sizeof(err)) == 0) {
+#if defined(__APPLE__)
+          /* Access was granted while we waited. This process cannot fully
+           * use it (it never learns which app is in front), so start over
+           * in a fresh one: nobody has to restart VibeType by hand. */
+          if (d->input_error[0] && !opts->no_restart) {
+            vt_log("input access granted: restarting to finish starting up");
+            vt_platform_destroy(d->plat);
+            d->plat = NULL;
+            rc = VT_DAEMON_RESTART;
+            break;
+          }
+#endif
           vt_log("input backend: %s", vt_platform_name());
           d->input_error[0] = '\0';
           update_layout(d, 1);

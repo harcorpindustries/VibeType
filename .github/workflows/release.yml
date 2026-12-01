@@ -42,6 +42,16 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -E e2e
+      - name: Signing certificate (macOS)
+        if: runner.os == 'macOS'
+        env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
+        run: |
+          .github/scripts/macos-signing.sh
+          # A release must never go out unsigned: it would cost every user
+          # their permissions.
+          grep -q '^VT_SIGN_IDENTITY=' "$GITHUB_ENV"
       - name: Package
         shell: bash
         run: install/package.sh build
