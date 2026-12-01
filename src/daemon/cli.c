@@ -1,7 +1,9 @@
 #include "cli.h"
 
 #if defined(__APPLE__)
+#include <spawn.h>
 #include <unistd.h>
+extern char **environ;
 #endif
 
 #include <stdio.h>
@@ -542,10 +544,20 @@ int vt_cli_main(int argc, char **argv) {
       int drc = vt_daemon_run(&o);
 #if defined(__APPLE__)
       if (drc == VT_DAEMON_RESTART) {
+        /* It must be a new process: one that replaces itself (exec) keeps
+         * its process id, and macOS then never fully reconnects it (no app
+         * in front, no menu-bar icon, no chords). As a service, exit with
+         * an error and let launchd start a fresh copy (KeepAlive restarts
+         * on unsuccessful exit, both for our LaunchAgent and Homebrew's). */
+        const char *job = getenv("XPC_SERVICE_NAME");
         char exe[1024];
+        pid_t child;
         fflush(NULL);
-        if (vt_self_exe(exe, sizeof(exe)) == 0) execv(exe, argv);
-        fprintf(stderr, "cannot restart: exiting so the service manager starts VibeType again\n");
+        if (getppid() == 1 && job && strstr(job, "vibetype")) return VT_DAEMON_RESTART;
+        if (vt_self_exe(exe, sizeof(exe)) == 0 &&
+            posix_spawn(&child, exe, NULL, NULL, argv, environ) == 0)
+          return 0;
+        fprintf(stderr, "cannot restart: run  vibetype start\n");
         return 1;
       }
 #endif
