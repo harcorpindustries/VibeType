@@ -819,9 +819,9 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
       ui_keyboard_guide(u, cx - kbw * 0.5f, y + 236.0f, unit, e->keys.w, a->held, fingers);
       {
         /* Colour legend, where the page is tall enough for it. */
-        float ly = y + 236.0f + unit * 5.0f + 52.0f, lw = 0.0f, lx;
+        float ly = y + 236.0f + unit * 5.0f + 42.0f, lw = 0.0f, lx;
         int f;
-        if (ly + 20.0f < y + h - 140.0f) {
+        if (ly + 16.0f <= y + h - 130.0f) {
           for (f = VT_FINGER_L_PINKY; f <= VT_FINGER_L_THUMB; f++)
             lw += 14.0f + vt_text_width(u->cv->fonts, VT_FONT_SMALL, vt_finger_short_name(f)) +
                   22.0f;
