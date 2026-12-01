@@ -25,6 +25,7 @@ void vt_settings_default(vt_settings *s) {
   s->undo_enabled = 1;
   s->auto_space = 0;
   s->auto_capitalize = 1;
+  s->finger_guide = 1;
 }
 
 void vt_dict_init(vt_dict *d) {
@@ -267,11 +268,13 @@ static int on_settings_value(load_ctx *c, const char *key,
         if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
     }
     return 0;
-  } else if (strcmp(key, "stats") == 0 || strcmp(key, "popup") == 0) {
+  } else if (strcmp(key, "stats") == 0 || strcmp(key, "popup") == 0 ||
+             strcmp(key, "finger_guide") == 0) {
     if (v->type != VT_TOML_BOOL)
       return fail(err, errlen, line, "expected true/false for", key);
     if (key[0] == 's') s->stats_enabled = v->b;
-    else s->popup = v->b;
+    else if (key[0] == 'p') s->popup = v->b;
+    else s->finger_guide = v->b;
     return 0;
   } else if (strcmp(key, "keyboard_layout") == 0) {
     size_t i;

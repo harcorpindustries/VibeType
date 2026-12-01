@@ -24,6 +24,7 @@ static const char k_default[] =
 "# packs = [\"english-core\", \"python\"]\n"
 "stats = false           # keep usage counts for the Stats page (never text)\n"
 "popup = false           # show each chord for a moment when it fires\n"
+"finger_guide = true     # Practice: show which finger presses each key\n"
 "# Linux: the keyboard layout chord text is typed with (default: your desktop's)\n"
 "# keyboard_layout = \"de\"\n"
 "# Chords switch off while these apps have focus (process names), e.g. games:\n"

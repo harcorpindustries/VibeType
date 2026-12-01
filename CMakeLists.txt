@@ -31,6 +31,7 @@ add_library(vt_core STATIC
   src/core/macro.c
   src/core/conflict.c
   src/core/words_en.c
+  src/core/fingers.c
   src/core/packs.c
   src/core/stats.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c

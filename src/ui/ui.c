@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "vibetype/fingers.h"
 #include "vibetype/keys.h"
 
 uint32_t ui_id(const char *s, int n) {
@@ -282,8 +283,22 @@ uint32_t ui_mix(uint32_t a, uint32_t b, float t) {
   return out;
 }
 
+uint32_t ui_finger_color(int finger) {
+  /* One colour per finger, the same on both hands; all keep white text
+   * readable. */
+  static const uint32_t c[5] = {
+      VT_RGBA(219, 39, 119, 255), /* pinky: pink */
+      VT_RGBA(217, 119, 6, 255),  /* ring: amber */
+      VT_RGBA(22, 163, 74, 255),  /* middle: green */
+      VT_RGBA(37, 99, 235, 255),  /* index: blue */
+      VT_RGBA(124, 108, 255, 255) /* thumb: violet */
+  };
+  if (finger < 0 || finger >= VT_FINGER_COUNT) return 0;
+  return c[finger < 5 ? finger : 9 - finger];
+}
+
 static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
-                    const uint64_t down[4], const uint64_t *heat) {
+                    const uint64_t down[4], const uint64_t *heat, const int8_t *fingers) {
   static const kb_key *rows[5] = {k_row0, k_row1, k_row2, k_row3, k_row4};
   uint64_t max = 0;
   int r;
@@ -307,9 +322,27 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
         bg = ui_mix(u->th.key, u->th.accent, 0.15f + 0.85f * v);
         if (v > 0.5f) fg = VT_RGBA(255, 255, 255, 255);
       }
+      if (fingers && t && !d && fingers[k->key] != VT_FINGER_NONE)
+        bg = ui_finger_color(fingers[k->key]);
       cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, unit * 0.14f, bg);
-      cv_text_center(u->cv, (k->width > 1.0f || unit < 34.0f) ? VT_FONT_SMALL : VT_FONT_BODY, px,
-                     py, w, unit, k->label, fg);
+      if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 34.0f) {
+        /* The key, and below it the finger that presses it. */
+        cv_text_center(u->cv, k->width > 1.0f ? VT_FONT_SMALL : VT_FONT_BODY, px, py, w,
+                       unit * 0.68f, k->label, fg);
+        cv_text_center(u->cv, VT_FONT_SMALL, px, py + unit * 0.46f, w, unit * 0.46f,
+                       vt_finger_short_name(fingers[k->key]), fg);
+      } else {
+        if (fingers && !t && !d) {
+          /* Finger zones: a thin strip in the colour of the home finger. */
+          int hf = vt_finger_home(k->key);
+          if (hf != VT_FINGER_NONE)
+            cv_rect(u->cv, px + gap + unit * 0.18f, py + unit - gap - unit * 0.1f,
+                    w - 2.0f * gap - unit * 0.36f, unit * 0.05f, unit * 0.025f,
+                    ui_mix(u->th.key, ui_finger_color(hf), 0.7f));
+        }
+        cv_text_center(u->cv, (k->width > 1.0f || unit < 34.0f) ? VT_FONT_SMALL : VT_FONT_BODY,
+                       px, py, w, unit, k->label, fg);
+      }
       px += w;
     }
   }
@@ -317,9 +350,14 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
 
 void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
                  const uint64_t down[4]) {
-  kb_draw(u, x, y, unit, target, down, NULL);
+  kb_draw(u, x, y, unit, target, down, NULL, NULL);
+}
+
+void ui_keyboard_guide(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
+                       const uint64_t down[4], const int8_t fingers[256]) {
+  kb_draw(u, x, y, unit, target, down, NULL, fingers);
 }
 
 void ui_keyboard_heat(vt_ui *u, float x, float y, float unit, const uint64_t counts[256]) {
-  kb_draw(u, x, y, unit, NULL, NULL, counts);
+  kb_draw(u, x, y, unit, NULL, NULL, counts, NULL);
 }

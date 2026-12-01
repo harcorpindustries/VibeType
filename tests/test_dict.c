@@ -121,6 +121,8 @@ int main(void) {
   expect_err("[settings]\nspeed = 1\n", "line 2: unknown setting speed");
   expect_err("[macros]\n", "line 1: unknown table macros");
   expect_err("[settings]\npopup = 1\n", "line 2: expected true/false for popup");
+  expect_err("[settings]\nfinger_guide = \"yes\"\n",
+             "line 2: expected true/false for finger_guide");
   {
     /* Chord files from before 0.4 had a pause chord: it is dropped quietly. */
     vt_dict o;
@@ -142,6 +144,7 @@ int main(void) {
     vt_dict s;
     vt_dict_init(&s);
     VT_CHECK_EQ_INT(s.settings.popup, 0);
+    VT_CHECK_EQ_INT(s.settings.finger_guide, 1);
     VT_CHECK_EQ_STR(s.settings.keyboard_layout, "");
     VT_CHECK_EQ_INT(load(&s, "[settings]\npopup = true\nkeyboard_layout = \"fr(bepo)\"\n", err),
                     0);

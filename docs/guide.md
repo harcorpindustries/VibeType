@@ -120,7 +120,17 @@ The **Practice** page teaches you chords a few at a time.
 ![Practice page](images/practice.png)
 
 - The word to type is shown large, with its keys below it and highlighted on the
-  keyboard. Keys you are currently holding are shown in blue.
+  keyboard. Keys you are currently holding are shown in light blue.
+- **Finger guide.** Each key of the chord is coloured by the finger that presses
+  it, with the finger's name on the key: pink for the pinky, amber for the ring
+  finger, green for the middle finger, blue for the index finger and violet for
+  the thumb. Every other key has a thin strip in the colour of its usual finger.
+  In normal typing one finger covers several keys (E, D and C are all the middle
+  finger), but a chord holds its keys at the same time, so the guide gives keys
+  that would share a finger to a free neighbour on the same hand. If a chord
+  still needs one finger for two keys, the page says so. Turn the guide off with
+  the **Fingers** switch at the top of the page (`finger_guide = false` in the
+  chord file).
 - Chords are introduced **five at a time**. A chord you have never tried is marked
   **New chord**. Once every chord in the current set is familiar (two correct in a
   row), the next five unlock.
