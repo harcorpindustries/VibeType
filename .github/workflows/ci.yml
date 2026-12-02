@@ -57,11 +57,11 @@ jobs:
         run: ./build/tests/ui_docs_shots build/docs-shots
 
       - name: Key sound samples
-        if: matrix.name == 'linux-gcc'
+        if: always() && matrix.name == 'linux-gcc'
         run: mkdir -p build/key-sounds && ./build/tests/keysound_demo build/key-sounds
 
       - name: Upload key sound samples
-        if: matrix.name == 'linux-gcc'
+        if: always() && matrix.name == 'linux-gcc'
         uses: actions/upload-artifact@v4
         with:
           name: key-sound-samples

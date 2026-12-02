@@ -457,6 +457,9 @@ int vt_mixer_render(vt_mixer *m, float *out, uint32_t frames, uint32_t channels)
     m->ridx++;
     m->lpl += 0.45f * (wl - m->lpl);
     m->lpr += 0.45f * (wr - m->lpr);
+    /* once the echo has died away, make it exactly silent */
+    if (fabsf(m->lpl) < 1e-7f) m->lpl = 0.0f;
+    if (fabsf(m->lpr) < 1e-7f) m->lpr = 0.0f;
     l = limit(l + m->lpl);
     r = limit(r + m->lpr);
     if (channels >= 2) {
