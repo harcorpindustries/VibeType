@@ -11,6 +11,7 @@ enum {
   VT_FONT_TITLE,     /* 24 px, text-2xl semibold */
   VT_FONT_HUGE,      /* 48 px, text-5xl semibold */
   VT_FONT_MONO,      /* 18 px */
+  VT_FONT_MONO_LG,   /* 28 px: the speed test's words */
   VT_FONT_COUNT
 };
 

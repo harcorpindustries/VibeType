@@ -36,6 +36,7 @@ add_library(vt_core STATIC
   src/core/packs.c
   src/core/stats.c
   src/core/keysound.c
+  src/core/typing.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c
   src/core/simd/dispatch.c
 )
