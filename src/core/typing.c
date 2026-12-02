@@ -379,6 +379,25 @@ void vt_tt_backspace(vt_typing *t, int whole_word, double time) {
   if (t->opt.mode == VT_TT_ZEN) memcpy(x->target, x->typed, strlen(x->typed) + 1);
 }
 
+void vt_tt_unchord(vt_typing *t, size_t n) {
+  if (t->done) return;
+  while (n-- > 0 && t->cur < t->n) {
+    vt_tt_word *x = &t->w[t->cur];
+    size_t yl = strlen(x->typed);
+    if (yl > 0) {
+      x->typed[yl - 1] = '\0';
+    } else if (t->cur > 0) { /* the chord's space: back into its word */
+      if (t->opt.mode == VT_TT_ZEN) t->n--;
+      t->cur--;
+    } else {
+      break;
+    }
+    x = &t->w[t->cur];
+    x->chorded = 0;
+    if (t->opt.mode == VT_TT_ZEN) memcpy(x->target, x->typed, strlen(x->typed) + 1);
+  }
+}
+
 void vt_tt_tick(vt_typing *t, double time) {
   if (!t->started || t->done) return;
   if (t->opt.mode == VT_TT_TIME && t->opt.length > 0 && time - t->t0 >= (double)t->opt.length) {

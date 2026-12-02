@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(VibeType VERSION 0.10.0 LANGUAGES C)
+project(VibeType VERSION 0.12.0 LANGUAGES C)
 if(APPLE)
   enable_language(OBJC)
 endif()

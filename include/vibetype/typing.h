@@ -93,6 +93,9 @@ void vt_tt_chord(vt_typing *t, const char *text, double time);
 /* Backspace; whole_word: Ctrl/Option+Backspace. A finished word that was
  * wrong can be gone back into; a correct one cannot. */
 void vt_tt_backspace(vt_typing *t, int whole_word, double time);
+/* Takes back the last n characters a chord typed (Backspace right after
+ * a chord undoes all of it, even past the word it finished). */
+void vt_tt_unchord(vt_typing *t, size_t n);
 /* Keeps the clock going: ends time tests and fills the chart. */
 void vt_tt_tick(vt_typing *t, double time);
 /* Ends the test now (zen, or giving up). */
