@@ -123,7 +123,7 @@ The **Practice** page teaches you chords a few at a time.
   keyboard. Keys you are currently holding are shown in light blue.
 - **Finger guide.** Each key of the chord is coloured by the finger that presses
   it, with the finger's name on the key: pink for the pinky, amber for the ring
-  finger, green for the middle finger, blue for the index finger and violet for
+  finger, green for the middle finger, blue for the index finger and teal for
   the thumb. Every other key has a thin strip in the colour of its usual finger.
   In normal typing one finger covers several keys (E, D and C are all the middle
   finger), but a chord holds its keys at the same time, so the guide gives keys
