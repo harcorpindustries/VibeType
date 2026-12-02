@@ -37,55 +37,151 @@ void ui_theme_dark(vt_theme *t) {
   t->key_target = VT_RGBA(255, 255, 255, 255);
   t->key_down = VT_RGBA(56, 189, 248, 255); /* sky-400 */
   t->glass = VT_RGBA(24, 24, 27, 140);     /* zinc-900 at 55% */
-  t->glass_hi = VT_RGBA(63, 63, 70, 140);  /* zinc-700 at 55% */
+  t->glass_hi = VT_RGBA(82, 82, 91, 153);  /* zinc-600 at 60% (hover) */
 }
 
 void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in) {
+  double dt = u->frame ? in->time - u->last_time : 1.0 / 60.0;
   u->cv = cv;
   u->in = *in;
   u->hot = 0;
+  u->cursor = UI_CURSOR_ARROW;
   u->want_tab = (in->keys & UI_KEY_TAB) != 0;
   if (in->mouse_pressed) u->focus = 0; /* clicking elsewhere drops focus */
+  /* A long pause (window in the background) does not jump animations
+   * further than a tenth of a second. */
+  if (dt < 0.0) dt = 0.0;
+  if (dt > 0.1) dt = 0.1;
+  u->dt = (float)dt;
+  u->last_time = in->time;
+  u->frame++;
+  if (u->frame == 0) u->frame = 1;
+  u->moving = 0;
 }
 
 void ui_end(vt_ui *u) {
   if (!u->in.mouse_down) u->active = 0;
+  u->snap = 0;
 }
 
 int ui_hover(const vt_ui *u, float x, float y, float w, float h) {
   return u->in.mx >= x && u->in.mx < x + w && u->in.my >= y && u->in.my < y + h;
 }
 
+float ui_anim(vt_ui *u, uint32_t id, int channel, float target, float rate) {
+  uint32_t key = (id * 2654435761u) ^ ((uint32_t)channel * 0x9E3779B9u), i, n;
+  ui_anim_slot *s = NULL;
+  if (key == 0) key = 1;
+  /* Open addressing; when the table is full it starts over (values then
+   * simply begin at their targets again). */
+  for (n = 0, i = key % UI_ANIM_SLOTS; n < UI_ANIM_SLOTS; n++, i = (i + 1) % UI_ANIM_SLOTS) {
+    if (u->anim[i].key == key || u->anim[i].key == 0) {
+      s = &u->anim[i];
+      break;
+    }
+  }
+  if (!s) {
+    memset(u->anim, 0, sizeof(u->anim));
+    s = &u->anim[key % UI_ANIM_SLOTS];
+  }
+  if (s->key != key) {
+    s->key = key;
+    s->frame = u->frame;
+    s->v = target;
+    return target;
+  }
+  if (s->frame == u->frame) return s->v; /* already advanced this frame */
+  s->frame = u->frame;
+  if (u->reduce_motion || u->snap || rate <= 0.0f) {
+    s->v = target;
+  } else {
+    s->v += (target - s->v) * (1.0f - expf(-rate * u->dt));
+    if (fabsf(target - s->v) < 0.004f) s->v = target;
+  }
+  if (s->v != target) u->moving = 1;
+  return s->v;
+}
+
+float ui_hover_anim(vt_ui *u, uint32_t id, int hover) {
+  return ui_anim(u, id, 0, hover ? 1.0f : 0.0f, hover ? UI_RATE_IN : UI_RATE_OUT);
+}
+
+static float press_anim(vt_ui *u, uint32_t id) {
+  int down = u->active == id && u->in.mouse_down;
+  return ui_anim(u, id, 1, down ? 1.0f : 0.0f, down ? UI_RATE_PRESS : UI_RATE_OUT);
+}
+
+uint32_t ui_fade(uint32_t c, float f) {
+  float a = (float)(c >> 24) * (f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f);
+  return (c & 0x00FFFFFFu) | ((uint32_t)(a + 0.5f) << 24);
+}
+
 int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
               int primary) {
   int hover = ui_hover(u, x, y, w, h), clicked = 0;
-  uint32_t bg, fg;
-  if (hover) u->hot = id;
+  float hv, pr, in;
+  uint32_t fg;
+  if (hover) {
+    u->hot = id;
+    u->cursor = UI_CURSOR_HAND;
+  }
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
+  hv = ui_hover_anim(u, id, hover);
+  pr = press_anim(u, id);
   if (primary) {
-    bg = hover ? ui_mix(u->th.accent, u->th.text_dim, 0.22f) : u->th.accent;
-    fg = u->th.accent_text;
-  } else {
-    bg = hover ? u->th.border : u->th.panel2;
-    fg = u->th.text;
-  }
-  if (u->active == id && u->in.mouse_down)
-    bg = primary ? ui_mix(u->th.accent, u->th.text_dim, 0.4f) : u->th.border;
-  if (primary) {
-    cv_rect(u->cv, x, y, w, h, VT_R_SM, bg);
-  } else {
-    /* Secondary buttons float: glass that bends whatever lies beneath,
-     * pressing in a little while held. */
-    float in = (u->active == id && u->in.mouse_down) ? 2.0f : 0.0f;
-    cv_layer(u->cv, 1);
-    cv_glass(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM,
-             hover ? u->th.glass_hi : u->th.glass);
-    cv_text_center(u->cv, VT_FONT_BODY, x, y, w, h, label, fg);
-    cv_layer(u->cv, 0);
+    /* White: a soft halo and a thin ring come up on hover; pressing
+     * shrinks it a little and dims it. */
+    float sx = w * 0.015f * pr, sy = h * 0.03f * pr;
+    if (hv > 0.0f) {
+      cv_glow(u->cv, x + w * 0.5f, y + h * 0.5f, w * 0.62f, VT_RGBA(255, 255, 255, (int)(30.0f * hv)));
+      cv_frame(u->cv, x - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, VT_R, 1.0f,
+               VT_RGBA(255, 255, 255, (int)(110.0f * hv)));
+    }
+    cv_rect(u->cv, x + sx, y + sy, w - 2.0f * sx, h - 2.0f * sy, VT_R_SM,
+            ui_mix(u->th.accent, VT_RGBA(212, 212, 216, 255) /* zinc-300 */, 0.6f * pr));
+    cv_text_center(u->cv, VT_FONT_BODY, x, y, w, h, label, u->th.accent_text);
     return clicked;
   }
+  /* Secondary buttons float: glass that clears and brightens on hover
+   * and presses in while held. */
+  in = 2.0f * pr;
+  fg = ui_mix(u->th.text_dim, u->th.text, 0.5f + 0.5f * hv);
+  cv_layer(u->cv, 1);
+  cv_glass_ex(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM,
+              ui_mix(u->th.glass, u->th.glass_hi, hv), 0.35f - 0.2f * hv);
+  if (hv > 0.0f)
+    cv_frame(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM, 1.0f,
+             VT_RGBA(255, 255, 255, (int)(70.0f * hv)));
   cv_text_center(u->cv, VT_FONT_BODY, x, y, w, h, label, fg);
+  cv_layer(u->cv, 0);
+  return clicked;
+}
+
+int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
+                   float reveal, int danger) {
+  int hover = ui_hover(u, x, y, w, h), clicked = 0;
+  float hv, pr, show, in;
+  uint32_t fg, ring;
+  if (hover) {
+    u->hot = id;
+    u->cursor = UI_CURSOR_HAND;
+  }
+  if (hover && u->in.mouse_pressed) u->active = id;
+  if (u->active == id && u->in.mouse_released && hover) clicked = 1;
+  hv = ui_hover_anim(u, id, hover);
+  pr = press_anim(u, id);
+  show = 0.4f + 0.6f * (reveal > hv ? reveal : hv);
+  in = 2.0f * pr;
+  fg = danger ? ui_mix(u->th.text, u->th.bad, hv) : ui_mix(u->th.text_dim, u->th.text, hv);
+  ring = danger ? ui_fade(u->th.bad, 0.85f * hv) : VT_RGBA(255, 255, 255, (int)(70.0f * hv));
+  cv_layer(u->cv, 1);
+  cv_glass_ex(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM,
+              ui_fade(ui_mix(u->th.glass, u->th.glass_hi, hv), show), 0.35f - 0.2f * hv);
+  cv_frame(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM, 1.0f,
+           hv > 0.0f ? ring : VT_RGBA(255, 255, 255, (int)(24.0f * show)));
+  cv_text_center(u->cv, VT_FONT_BODY, x, y, w, h, label, ui_fade(fg, show));
+  cv_layer(u->cv, 0);
   return clicked;
 }
 
@@ -175,9 +271,20 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
     u->caret = strlen(buf);
     u->focus_next = 0;
   }
-  cv_rect(u->cv, x, y, w, h, VT_R_SM, VT_RGBA(0, 0, 0, 90));
-  if (u->focus == id) cv_frame(u->cv, x, y, w, h, VT_R_SM, 1.5f, u->th.accent);
-  else cv_frame(u->cv, x, y, w, h, VT_R_SM, 1.0f, hover ? u->th.text_dim : u->th.border);
+  if (hover) u->cursor = UI_CURSOR_TEXT;
+  {
+    /* Border: zinc-700, zinc-500 on hover, white with a soft outer ring
+     * while focused; each change eases. */
+    float hv = ui_hover_anim(u, id, hover);
+    float fo = ui_anim(u, id, 2, u->focus == id ? 1.0f : 0.0f,
+                       u->focus == id ? UI_RATE_IN : UI_RATE_OUT);
+    uint32_t edge = ui_mix(u->th.border, VT_RGBA(113, 113, 122, 255) /* zinc-500 */, hv);
+    cv_rect(u->cv, x, y, w, h, VT_R_SM, VT_RGBA(0, 0, 0, 90));
+    if (fo > 0.0f)
+      cv_frame(u->cv, x - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, VT_R, 2.0f,
+               VT_RGBA(255, 255, 255, (int)(60.0f * fo)));
+    cv_frame(u->cv, x, y, w, h, VT_R_SM, 1.0f + 0.5f * fo, ui_mix(edge, u->th.accent, fo));
+  }
   ty = y + (h - (f->ascent + f->descent)) * 0.5f;
   cv_clip_push(u->cv, x + 6.0f, y, w - 12.0f, h);
   if (buf[0]) cv_text(u->cv, font, x + 10.0f, ty, buf, u->th.text);
@@ -192,18 +299,25 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
 }
 
 int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *label) {
-  float w = 38.0f, h = 22.0f;
+  float w = 38.0f, h = 22.0f, k, hv;
   float lw = vt_text_width(u->cv->fonts, VT_FONT_BODY, label);
   int hover = ui_hover(u, x, y, w + 12.0f + lw, h), changed = 0;
+  if (hover) u->cursor = UI_CURSOR_HAND;
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) {
     *value = !*value;
     changed = 1;
   }
-  cv_rect(u->cv, x, y, w, h, VT_R_SM, *value ? u->th.accent : u->th.border);
-  cv_rect(u->cv, *value ? x + w - 19.0f : x + 3.0f, y + 3.0f, 16.0f, 16.0f, 1.0f,
-          *value ? u->th.accent_text : u->th.text_dim);
-  cv_text(u->cv, VT_FONT_BODY, x + w + 12.0f, y + 2.0f, label, u->th.text);
+  /* The knob slides and the track fills; the track lifts on hover. */
+  k = ui_anim(u, id, 3, *value ? 1.0f : 0.0f, 26.0f);
+  hv = ui_hover_anim(u, id, hover);
+  cv_rect(u->cv, x, y, w, h, VT_R_SM,
+          ui_mix(ui_mix(u->th.border, VT_RGBA(82, 82, 91, 255) /* zinc-600 */, hv), u->th.accent,
+                 k));
+  cv_rect(u->cv, x + 3.0f + (w - 22.0f) * k, y + 3.0f, 16.0f, 16.0f, 1.0f,
+          ui_mix(ui_mix(u->th.text_dim, u->th.text, hv), u->th.accent_text, k));
+  cv_text(u->cv, VT_FONT_BODY, x + w + 12.0f, y + 2.0f, label,
+          ui_mix(u->th.text, VT_RGBA(255, 255, 255, 255), hv));
   return changed;
 }
 
@@ -226,25 +340,36 @@ int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, fl
   }
   if (t < 0.0f) t = 0.0f;
   if (t > 1.0f) t = 1.0f;
-  cv_rect(u->cv, x, y + 9.0f, w, 4.0f, VT_R_NONE, u->th.border);
-  cv_rect(u->cv, x, y + 9.0f, w * t, 4.0f, VT_R_NONE, u->th.accent);
-  cv_rect(u->cv, x + w * t - 9.0f, y + 2.0f, 18.0f, 18.0f, VT_R_SM,
-          hover || u->active == id ? VT_RGBA(255, 255, 255, 255) : u->th.text);
+  {
+    /* The thumb grows a little while hovered or dragged. */
+    float hv = ui_hover_anim(u, id, hover || u->active == id), r = 9.0f + 1.5f * hv;
+    if (hover || u->active == id) u->cursor = UI_CURSOR_HAND;
+    cv_rect(u->cv, x, y + 9.0f, w, 4.0f, VT_R_NONE,
+            ui_mix(u->th.border, VT_RGBA(82, 82, 91, 255), hv));
+    cv_rect(u->cv, x, y + 9.0f, w * t, 4.0f, VT_R_NONE, u->th.accent);
+    if (hv > 0.0f)
+      cv_glow(u->cv, x + w * t, y + 11.0f, 22.0f, VT_RGBA(255, 255, 255, (int)(40.0f * hv)));
+    cv_rect(u->cv, x + w * t - r, y + 11.0f - r, 2.0f * r, 2.0f * r, VT_R_SM,
+            ui_mix(u->th.text, VT_RGBA(255, 255, 255, 255), hv));
+  }
   return changed;
 }
 
 int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
            int selected) {
   int hover = ui_hover(u, x, y, w, h), clicked = 0;
+  float hv;
+  if (hover && !selected) u->cursor = UI_CURSOR_HAND;
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
   /* The selected tab's glass is drawn by the caller (it slides between
-   * tabs); here only the hover wash and the label. */
-  if (!selected && hover) cv_rect(u->cv, x, y, w, h, VT_R_SM, VT_RGBA(255, 255, 255, 10));
+   * tabs); here the hover wash and the label fade in. */
+  hv = ui_hover_anim(u, id, hover && !selected);
+  if (hv > 0.0f) cv_rect(u->cv, x, y, w, h, VT_R_SM, VT_RGBA(255, 255, 255, (int)(16.0f * hv)));
   cv_text(u->cv, VT_FONT_BODY, x + 16.0f,
           y + (h - u->cv->fonts->f[VT_FONT_BODY].ascent -
                u->cv->fonts->f[VT_FONT_BODY].descent) * 0.5f,
-          label, selected ? u->th.text : u->th.text_dim);
+          label, selected ? u->th.text : ui_mix(u->th.text_dim, u->th.text, hv));
   return clicked;
 }
 
@@ -334,6 +459,10 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
       int t = bit(target, k->key), d = bit(down, k->key);
       uint32_t bg = d ? u->th.key_down : (t ? u->th.key_target : u->th.key);
       uint32_t fg = (t || d) ? u->th.accent_text : u->th.key_text;
+      /* Keys light up at once when pressed and fade out after. */
+      float lit = down ? ui_anim(u, ui_id("kb", k->key), 0, d ? 1.0f : 0.0f,
+                                 d ? 0.0f : 14.0f)
+                       : 0.0f;
       if (heat && max > 0 && heat[k->key] > 0) {
         /* square-root scale so rarely used keys still show */
         float v = sqrtf((float)heat[k->key] / (float)max);
@@ -344,6 +473,7 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
         bg = ui_finger_color(fingers[k->key]);
         fg = VT_RGBA(255, 255, 255, 255);
       }
+      if (!d && lit > 0.0f) bg = ui_mix(bg, u->th.key_down, lit);
       cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, VT_R_SM, bg);
       if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 34.0f) {
         /* The key, and below it the finger that presses it. */

@@ -32,6 +32,7 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 #if defined(__APPLE__)
 void *vt_macos_metal_layer(GLFWwindow *window);
 void vt_macos_glass(GLFWwindow *window, int see_through);
+int vt_macos_prefers(int which);
 #endif
 #if defined(_WIN32)
 #include <windows.h>
@@ -58,6 +59,38 @@ static int can_see_through(void) {
 #else
   const char *de = getenv("XDG_CURRENT_DESKTOP");
   return glfwGetPlatform() == GLFW_PLATFORM_X11 && de && strstr(de, "KDE") != NULL;
+#endif
+}
+
+/* Accessibility: the system asks for solid windows / less motion. */
+static int prefers_solid(void) {
+#if defined(__APPLE__)
+  return vt_macos_prefers(0);
+#elif defined(_WIN32)
+  /* Settings > Personalisation > Colours > Transparency effects. */
+  typedef LONG(WINAPI * get_fn)(HKEY, LPCWSTR, LPCWSTR, DWORD, LPDWORD, PVOID, LPDWORD);
+  HMODULE adv = LoadLibraryW(L"advapi32.dll");
+  get_fn get = adv ? (get_fn)(void (*)(void))GetProcAddress(adv, "RegGetValueW") : NULL;
+  DWORD v = 1, n = sizeof(v);
+  if (get && get(HKEY_CURRENT_USER,
+                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                 L"EnableTransparency", 0x00000010 /* RRF_RT_REG_DWORD */, NULL, &v, &n) == 0)
+    return v == 0;
+  return 0;
+#else
+  return 0;
+#endif
+}
+
+static int prefers_less_motion(void) {
+#if defined(__APPLE__)
+  return vt_macos_prefers(1);
+#elif defined(_WIN32)
+  BOOL anim = TRUE;
+  if (SystemParametersInfoW(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, &anim, 0)) return !anim;
+  return 0;
+#else
+  return 0;
 #endif
 }
 
@@ -262,7 +295,8 @@ int main(int argc, char **argv) {
   vt_canvas cv;
   char err[512], config[1024], sock[512];
   float scale = 0.0f;
-  int i, see;
+  int i, see, shown = UI_CURSOR_ARROW;
+  GLFWcursor *hand, *ibeam;
 
   memset(&fonts, 0, sizeof(fonts));
   memset(&cv, 0, sizeof(cv));
@@ -281,7 +315,10 @@ int main(int argc, char **argv) {
     return 1;
   }
   vt_app_init(&g_app, config, sock);
-  see = g_app.dict.settings.see_through && can_see_through();
+  /* The window is made see-through whenever the system can blur behind
+   * it; how much shows (0 = solid) is a live setting. */
+  see = can_see_through() && !prefers_solid();
+  g_app.os_reduce_motion = prefers_less_motion();
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
   glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
   if (see) glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
@@ -316,6 +353,10 @@ int main(int argc, char **argv) {
   }
   cv.fonts = &fonts;
 
+  /* Pointer shapes: a hand over what can be clicked, a text cursor over
+   * text fields. */
+  hand = glfwCreateStandardCursor(GLFW_POINTING_HAND_CURSOR);
+  ibeam = glfwCreateStandardCursor(GLFW_IBEAM_CURSOR);
   while (!glfwWindowShouldClose(win)) {
     int fbw, fbh, ww, wh;
     float s;
@@ -355,8 +396,13 @@ int main(int argc, char **argv) {
       f.backdrop_cmds = cv.backdrop_cmds;
       f.overlay_cmds = cv.overlay_cmds;
       f.transparent = g_app.see_through;
+      f.glass_floor = vt_app_glass_floor(&g_app);
       f.clear = g_app.see_through ? 0u : g_app.ui.th.bg;
       vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, &f);
+    }
+    if (g_app.ui.cursor != shown) {
+      shown = g_app.ui.cursor;
+      glfwSetCursor(win, shown == UI_CURSOR_HAND ? hand : shown == UI_CURSOR_TEXT ? ibeam : NULL);
     }
     g_redraw = 0;
     /* one-shot inputs are consumed by this frame */
@@ -365,6 +411,9 @@ int main(int argc, char **argv) {
     g_in.keys = 0;
     g_in.wheel = 0.0f;
   }
+  glfwSetCursor(win, NULL);
+  if (hand) glfwDestroyCursor(hand);
+  if (ibeam) glfwDestroyCursor(ibeam);
 
   vt_app_shutdown(&g_app);
   cv_free(&cv);

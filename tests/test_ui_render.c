@@ -195,6 +195,86 @@ int main(void) {
     VT_CHECK(settled > 0 && settled < 120);
     VT_CHECK(app->tab_y > 88.0f + 3.0f * 46.0f - 0.5f && app->tab_y < 88.0f + 3.0f * 46.0f + 0.5f);
   }
+  /* Hover: the Practice tab's label brightens (eased) and the pointer
+   * becomes a hand. */
+  {
+    double t0 = 40.0;
+    double off, on;
+    int k, eased = 0, settled = 0;
+    app->screen = VT_SCREEN_CHORDS;
+    g_w = 1180;
+    memset(&in, 0, sizeof(in));
+    in.mx = in.my = -100.0f;
+    in.time = t0;
+    vt_app_settle(app);
+    cv_begin(&cv, 1180.0f, 780.0f, 1.0f);
+    vt_app_frame(app, &cv, &in, 1180.0f, 780.0f);
+    memset(&fr, 0, sizeof(fr));
+    fr.backdrop_cmds = cv.backdrop_cmds;
+    fr.overlay_cmds = cv.overlay_cmds;
+    fr.clear = app->ui.th.bg;
+    VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
+    off = mean_brightness(img, 30, 140, 190, 168);
+    VT_CHECK_EQ_INT(app->ui.cursor, UI_CURSOR_ARROW);
+    in.mx = 100.0f;
+    in.my = 154.0f;
+    for (k = 1; k <= 60; k++) {
+      in.time = t0 + (double)k / 60.0;
+      cv_begin(&cv, 1180.0f, 780.0f, 1.0f);
+      vt_app_frame(app, &cv, &in, 1180.0f, 780.0f);
+      if (k == 1) eased = app->animating; /* fading in, not switched */
+      if (!app->animating && !settled) settled = k;
+    }
+    VT_CHECK(eased);
+    VT_CHECK(settled > 1 && settled < 40);
+    VT_CHECK_EQ_INT(app->ui.cursor, UI_CURSOR_HAND);
+    fr.backdrop_cmds = cv.backdrop_cmds;
+    fr.overlay_cmds = cv.overlay_cmds;
+    VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
+    on = mean_brightness(img, 30, 140, 190, 168);
+    printf("tab hover: brightness %.1f -> %.1f, settled after %d frames\n", off, on, settled);
+    VT_CHECK(on > off + 2.0);
+  }
+  /* Transparency: the more see-through, the more the window and its glass
+   * let through (lower alpha), while text stays fully drawn. */
+  {
+    static const float levels[3] = {0.0f, 50.0f, 100.0f};
+    int a_edge[3], a_glass[3], lv;
+    app->see_through = 1;
+    app->screen = VT_SCREEN_CHORDS;
+    g_w = 1180;
+    for (lv = 0; lv < 3; lv++) {
+      memset(&in, 0, sizeof(in));
+      in.mx = in.my = -100.0f;
+      in.time = 50.0 + lv;
+      app->transparency = levels[lv];
+      vt_app_settle(app);
+      cv_begin(&cv, 1180.0f, 780.0f, 1.0f);
+      vt_app_frame(app, &cv, &in, 1180.0f, 780.0f);
+      memset(&fr, 0, sizeof(fr));
+      fr.backdrop_cmds = cv.backdrop_cmds;
+      fr.overlay_cmds = cv.overlay_cmds;
+      fr.transparent = 1;
+      fr.glass_floor = vt_app_glass_floor(app);
+      fr.clear = 0;
+      VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
+      a_edge[lv] = img[((size_t)390 * 1180 + 3) * 4 + 3];
+      a_glass[lv] = img[((size_t)600 * 1180 + 120) * 4 + 3];
+      VT_CHECK(count_bright(img, 244, 24, 644, 70) > 150);
+      if (shots && *shots) {
+        char file[1200];
+        snprintf(file, sizeof(file), "%s/transparency-%d.png", shots, (int)levels[lv]);
+        write_png(file, img, 1180, 780);
+      }
+    }
+    printf("alpha at 0/50/100 %%: edge %d/%d/%d, sidebar glass %d/%d/%d\n", a_edge[0], a_edge[1],
+           a_edge[2], a_glass[0], a_glass[1], a_glass[2]);
+    VT_CHECK(a_edge[0] >= 250 && a_glass[0] >= 250);
+    VT_CHECK(a_edge[1] < a_edge[0] && a_edge[2] < a_edge[1]);
+    VT_CHECK(a_glass[2] < a_glass[0] && a_glass[2] < 250);
+    VT_CHECK(a_edge[2] > 90); /* never fully clear */
+    app->see_through = 0;
+  }
   if (gpu.error[0]) fprintf(stderr, "gpu reported: %s\n", gpu.error);
   VT_CHECK(gpu.error[0] == '\0');
 

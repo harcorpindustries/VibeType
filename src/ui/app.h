@@ -59,8 +59,13 @@ typedef struct vt_app {
   float tab_y, tab_v;
   double anim_time;
   int animating;
-  int see_through; /* the window shows the desktop behind it */
+  int see_through; /* the window can show the desktop behind it */
   int animate_bg;  /* the backdrop lights drift (settings.animate) */
+  float transparency;  /* 0..100 (%): how much of the desktop shows through */
+  int transparency_dirty; /* changed by the slider, not saved yet */
+  double page_since;   /* when the shown page appeared (it fades in) */
+  int last_screen;     /* to notice page changes */
+  int os_reduce_motion; /* the system asks for less motion */
 
   /* practice / speed: a private engine fed by the window's key events */
   vt_engine *eng;
@@ -98,7 +103,7 @@ typedef struct vt_app {
 
   /* settings */
   float set_window, set_overlap;
-  int set_auto_space, set_auto_cap, set_undo, set_popup, set_see_through;
+  int set_auto_space, set_auto_cap, set_undo, set_popup;
   int finger_guide; /* practice: colour keys by finger (settings.finger_guide) */
   char set_layout[64], saved_layout[64]; /* keyboard_layout (Linux) */
   int settings_dirty;
@@ -137,6 +142,10 @@ int vt_app_lesson_unlocked(const vt_app *a);
 /* Ends running animations at their final state (for screenshots). */
 void vt_app_settle(vt_app *a);
 double vt_app_next_wakeup(const vt_app *a);
+/* How see-through the window is now (0..1; 0 when it cannot be). */
+float vt_app_transparency(const vt_app *a);
+/* The least opacity glass adds over what shows through (for the GPU). */
+float vt_app_glass_floor(const vt_app *a);
 /* Compute conflict risk with fn (e.g. the GPU); NULL = CPU reference. */
 void vt_app_set_conflict_engine(vt_app *a,
                                 int (*fn)(void *ctx, const vt_corpus *c, const uint64_t *masks,

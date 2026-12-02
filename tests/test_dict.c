@@ -121,6 +121,8 @@ int main(void) {
   expect_err("[settings]\nspeed = 1\n", "line 2: unknown setting speed");
   expect_err("[macros]\n", "line 1: unknown table macros");
   expect_err("[settings]\npopup = 1\n", "line 2: expected true/false for popup");
+  expect_err("[settings]\ntransparency = 101\n",
+             "line 2: expected a percentage from 0 to 100 for transparency");
   expect_err("[settings]\nfinger_guide = \"yes\"\n",
              "line 2: expected true/false for finger_guide");
   {
@@ -146,15 +148,18 @@ int main(void) {
     VT_CHECK_EQ_INT(s.settings.popup, 0);
     VT_CHECK_EQ_INT(s.settings.finger_guide, 1);
     VT_CHECK_EQ_INT(s.settings.see_through, 1);
+    VT_CHECK_EQ_INT((int)s.settings.transparency, 25);
     VT_CHECK_EQ_INT(s.settings.animate, 1);
     VT_CHECK_EQ_STR(s.settings.keyboard_layout, "");
     VT_CHECK_EQ_INT(load(&s,
                          "[settings]\npopup = true\nsee_through = false\nstats = true\nanimate = false\n"
+                         "transparency = 60\n"
                          "keyboard_layout = \"fr(bepo)\"\n",
                          err),
                     0);
     VT_CHECK_EQ_INT(s.settings.popup, 1);
     VT_CHECK_EQ_INT(s.settings.see_through, 0);
+    VT_CHECK_EQ_INT((int)s.settings.transparency, 60);
     VT_CHECK_EQ_INT(s.settings.animate, 0);
     VT_CHECK_EQ_INT(s.settings.stats_enabled, 1);
     VT_CHECK_EQ_STR(s.settings.keyboard_layout, "fr(bepo)");
