@@ -33,11 +33,9 @@ typedef struct vt_draw_cmd {
   uint32_t sx, sy, sw, sh;          /* scissor (framebuffer pixels) */
 } vt_draw_cmd;
 
-/* One frame: where its layers start (see vt_canvas), the pointer (lights
- * glass; negative when outside the window) and the clear colour. */
+/* One frame: where its layers start (see vt_canvas) and the clear colour. */
 typedef struct vt_gpu_frame {
   uint32_t backdrop_cmds, overlay_cmds;
-  float mouse_x, mouse_y; /* framebuffer pixels */
   uint32_t clear;         /* RGBA8 */
   int transparent;        /* the window is see-through */
 } vt_gpu_frame;

@@ -45,8 +45,6 @@ static void shot(vt_app *a, const char *dir, const char *name, float mx, float m
   memset(&f, 0, sizeof(f));
   f.backdrop_cmds = g_cv.backdrop_cmds;
   f.overlay_cmds = g_cv.overlay_cmds;
-  f.mouse_x = mx >= 0.0f ? mx * SCALE : -1.0f;
-  f.mouse_y = mx >= 0.0f ? my * SCALE : -1.0f;
   f.clear = a->ui.th.bg;
   if (vt_gpu_render_offscreen(&g_gpu, w, h, g_cv.v, g_cv.nv, g_cv.cmds, g_cv.ncmd, &f, g_img) != 0) {
     fprintf(stderr, "render failed: %s\n", name);

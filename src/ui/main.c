@@ -351,12 +351,9 @@ int main(int argc, char **argv) {
     vt_app_frame(&g_app, &cv, &g_in, (float)ww, (float)wh);
     {
       vt_gpu_frame f;
-      int hovered = glfwGetWindowAttrib(win, GLFW_HOVERED);
       memset(&f, 0, sizeof(f));
       f.backdrop_cmds = cv.backdrop_cmds;
       f.overlay_cmds = cv.overlay_cmds;
-      f.mouse_x = hovered ? g_in.mx * scale : -1.0f;
-      f.mouse_y = hovered ? g_in.my * scale : -1.0f;
       f.transparent = g_app.see_through;
       f.clear = g_app.see_through ? 0u : g_app.ui.th.bg;
       vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, &f);
