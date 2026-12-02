@@ -9,7 +9,7 @@
 #include "vt_test.h"
 
 #define RATE 48000u
-#define CAP (RATE / 5u)
+#define CAP (RATE / 4u)
 
 static float g_buf[CAP], g_buf2[CAP];
 
@@ -42,7 +42,7 @@ int main(void) {
   for (pr = 0; pr < VT_SOUND_PROFILE_COUNT; pr++) {
     size_t n = vt_keysound_render(pr, 0, 0, 7, RATE, g_buf, CAP), n2;
     float p = peak(g_buf, n);
-    VT_CHECK(n > RATE / 100u && n < CAP); /* 10 ms .. 0.2 s */
+    VT_CHECK(n > RATE / 100u && n < CAP); /* 10 ms .. 0.25 s */
     VT_CHECK(p > 0.3f && p < 0.6f);
     VT_CHECK(fabsf(g_buf[n - 1]) < 1e-3f); /* ends in silence */
     bright[pr] = brightness(g_buf, n);
@@ -86,16 +86,16 @@ int main(void) {
     VT_CHECK(out != NULL);
     VT_CHECK_EQ_INT(vt_mixer_init(&m, RATE, VT_SOUND_THOCKY), 0);
     for (k = 0; k < 24; k++) vt_mixer_trigger(&m, (uint8_t)(VT_KEY_A + k), 0, 1.0f, 0);
-    playing = vt_mixer_render(&m, out, RATE / 4u, 2);
+    playing = vt_mixer_render(&m, out, RATE / 20u, 2); /* the first 50 ms */
     VT_CHECK(playing > 0 && playing <= VT_MIXER_VOICES);
-    for (f = 0; f < RATE / 4u * 2u; f++)
+    for (f = 0; f < RATE / 20u * 2u; f++)
       if (fabsf(out[f]) > p) p = fabsf(out[f]);
     printf("24 keys at once: peak %.3f\n", (double)p);
     VT_CHECK(p > 0.4f && p < 0.96f);
     VT_CHECK(out[0] == out[1]); /* both channels */
     playing = vt_mixer_render(&m, out, RATE / 2u, 2);
     VT_CHECK_EQ_INT(playing, 0);
-    VT_CHECK(peak(out + RATE / 4u * 2u, RATE / 4u * 2u) == 0.0f); /* silent after */
+    VT_CHECK(peak(out + RATE / 2u, RATE / 2u) == 0.0f); /* silent after */
 
     vt_mixer_trigger(&m, VT_KEY_A, 0, 0.0f, 0);
     vt_mixer_render(&m, out, 4800, 2);

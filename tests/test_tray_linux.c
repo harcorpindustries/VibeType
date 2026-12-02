@@ -193,8 +193,10 @@ int main(void) {
   VT_CHECK(r != NULL);
   if (r) {
     n = layout_label(r, 1, buf, sizeof(buf));
-    VT_CHECK_EQ_INT(n, 4);
+    VT_CHECK_EQ_INT(n, 5);
     VT_CHECK_EQ_STR(buf, "Open VibeType");
+    layout_label(r, 6, buf, sizeof(buf));
+    VT_CHECK_EQ_STR(buf, "Key sounds");
     layout_label(r, 5, buf, sizeof(buf));
     VT_CHECK(strstr(buf, "Running") != NULL);
     dbus_message_unref(r);

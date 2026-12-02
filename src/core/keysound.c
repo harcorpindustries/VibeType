@@ -169,7 +169,8 @@ size_t vt_keysound_render(int profile, int release, int big, uint32_t seed, uint
   for (k = 0; k < 3; k++)
     if (p.body_ms[k] > longest) longest = p.body_ms[k];
   if (p.clack_ms > longest) longest = p.clack_ms;
-  n = (size_t)((td + 6.0f * longest / 1000.0f + (big ? 0.03f : 0.0f)) * r);
+  /* about 40 dB down by the end (then the last 2 ms fade out) */
+  n = (size_t)((td + 4.5f * longest / 1000.0f + (big ? 0.03f : 0.0f)) * r);
   if (n > cap) n = cap;
 
   {
@@ -223,7 +224,7 @@ size_t vt_keysound_render(int profile, int release, int big, uint32_t seed, uint
 /* ---- mixer -------------------------------------------------------------- */
 
 int vt_mixer_init(vt_mixer *m, uint32_t rate, int profile) {
-  size_t per = (size_t)rate / 6u, used = 0; /* up to ~0.17 s each */
+  size_t per = (size_t)rate / 4u, used = 0; /* up to 0.25 s each */
   int rel, big, v;
   memset(m, 0, sizeof(*m));
   m->rate = rate;
