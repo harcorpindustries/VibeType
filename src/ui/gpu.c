@@ -23,21 +23,35 @@ static const char k_shader_head[] =
     "struct VIn {\n"
     "  @location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>,\n"
     "  @location(2) local: vec2<f32>, @location(3) half_size: vec2<f32>,\n"
-    "  @location(4) params: vec2<f32>, @location(5) color: vec4<f32> };\n"
+    "  @location(4) params: vec2<f32>, @location(5) color: vec4<f32>,\n"
+    "  @location(6) merge: vec4<f32> };\n"
     "struct VOut {\n"
     "  @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>,\n"
     "  @location(1) local: vec2<f32>, @location(2) half_size: vec2<f32>,\n"
-    "  @location(3) params: vec2<f32>, @location(4) color: vec4<f32> };\n"
+    "  @location(3) params: vec2<f32>, @location(4) color: vec4<f32>,\n"
+    "  @location(5) merge: vec4<f32> };\n"
     "@vertex fn vs(i: VIn) -> VOut {\n"
     "  var o: VOut;\n"
     "  o.pos = vec4<f32>(i.pos.x / u.size.x * 2.0 - 1.0, 1.0 - i.pos.y / u.size.y * 2.0, 0.0, 1.0);\n"
     "  o.uv = i.uv; o.local = i.local; o.half_size = i.half_size;\n"
-    "  o.params = i.params; o.color = i.color;\n"
+    "  o.params = i.params; o.color = i.color; o.merge = i.merge;\n"
     "  return o;\n"
     "}\n"
     "fn box(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {\n"
     "  let q = abs(p) - b + vec2<f32>(r, r);\n"
     "  return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;\n"
+    "}\n"
+    /* Liquid: a second box (m: centre offset, half size) melts into the
+     * first through a smooth minimum; k is how far they flow together.
+     * Everything after (edges, bending, highlights) follows the shape. */
+    "fn smin(a: f32, b: f32, k: f32) -> f32 {\n"
+    "  let h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);\n"
+    "  return mix(b, a, h) - k * h * (1.0 - h);\n"
+    "}\n"
+    "fn shape_d(p: vec2<f32>, b: vec2<f32>, r: f32, m: vec4<f32>, k: f32) -> f32 {\n"
+    "  let d = box(p, b, r);\n"
+    "  if (m.z <= 0.0) { return d; }\n"
+    "  return smin(d, box(p - m.xy, m.zw, r), max(k, 0.5));\n"
     "}\n"
     /* Glass as a slab with a rounded (squircle) edge: the height profile
      * gives a 3D surface normal; the view ray refracts through it (index
@@ -48,10 +62,13 @@ static const char k_shader_head[] =
     "";
 static const char k_shader_glass[] =
     "fn glass(snap: texture_2d<f32>, blur: texture_2d<f32>, pos: vec2<f32>, local: vec2<f32>,\n"
-    "         b: vec2<f32>, r: f32, tint: vec4<f32>, frost: f32, d: f32) -> vec4<f32> {\n"
+    "         b: vec2<f32>, r: f32, tint: vec4<f32>, frost: f32, d: f32, m: vec4<f32>,\n"
+    "         mk: f32) -> vec4<f32> {\n"
     "  let inside = max(-d, 0.0);\n"
-    "  let gx = box(local + vec2<f32>(1.0, 0.0), b, r) - box(local - vec2<f32>(1.0, 0.0), b, r);\n"
-    "  let gy = box(local + vec2<f32>(0.0, 1.0), b, r) - box(local - vec2<f32>(0.0, 1.0), b, r);\n"
+    "  let ex = vec2<f32>(1.0, 0.0);\n"
+    "  let ey = vec2<f32>(0.0, 1.0);\n"
+    "  let gx = shape_d(local + ex, b, r, m, mk) - shape_d(local - ex, b, r, m, mk);\n"
+    "  let gy = shape_d(local + ey, b, r, m, mk) - shape_d(local - ey, b, r, m, mk);\n"
     "  let n = normalize(vec2<f32>(gx, gy) + vec2<f32>(0.00001, 0.00001));\n"
     "  let bezel = clamp(min(b.x, b.y) * 0.6, 4.0, 44.0);\n"
     "  let q = 1.0 - clamp(inside / bezel, 0.0, 1.0);\n"
@@ -93,7 +110,7 @@ static const char k_shader_fs[] =
     "@fragment fn fs(i: VOut) -> @location(0) vec4<f32> {\n"
     "  let glyph = textureSample(atlas, samp, i.uv).r;\n"
     "  let k = i.params.y;\n"
-    "  let d = box(i.local, i.half_size, i.params.x);\n"
+    "  let d = shape_d(i.local, i.half_size, i.params.x, i.merge, i.uv.y);\n"
     "  let shape = clamp(0.5 - d, 0.0, 1.0);\n"
     "  var a = shape;\n"
     "  if (k > 0.5 && k < 1.5) {\n"
@@ -102,13 +119,19 @@ static const char k_shader_fs[] =
     "    let len = length(i.local) / max(i.half_size.x, 1.0);\n"
     "    a = pow(clamp(1.0 - len, 0.0, 1.0), 2.0);\n"
     "  } else if (k > 2.5 && k < 3.5) {\n"
-    "    let g = glass(snap_a, blur_a, i.pos.xy, i.local, i.half_size, i.params.x, i.color, i.uv.x, d);\n"
+    "    let g = glass(snap_a, blur_a, i.pos.xy, i.local, i.half_size, i.params.x, i.color, i.uv.x, d,\n"
+    "                  i.merge, i.uv.y);\n"
     "    return vec4<f32>(g.rgb, g.a * shape);\n"
     "  } else if (k > 3.5 && k < 4.5) {\n"
     "    a = shape * clamp(0.5 + d + i.uv.x, 0.0, 1.0);\n"
-    "  } else if (k > 4.5) {\n"
-    "    let g = glass(snap_b, blur_b, i.pos.xy, i.local, i.half_size, i.params.x, i.color, i.uv.x, d);\n"
+    "  } else if (k > 4.5 && k < 5.5) {\n"
+    "    let g = glass(snap_b, blur_b, i.pos.xy, i.local, i.half_size, i.params.x, i.color, i.uv.x, d,\n"
+    "                  i.merge, i.uv.y);\n"
     "    return vec4<f32>(g.rgb, g.a * shape);\n"
+    "  } else if (k > 5.5) {\n"
+    /* shadow: the shape's edge, softened over u pixels each way */
+    "    let s = max(i.uv.x, 1.0);\n"
+    "    a = 1.0 - smoothstep(-s, s, d);\n"
     "  }\n"
     "  return vec4<f32>(i.color.rgb, i.color.a * a);\n"
     "}\n";
@@ -264,7 +287,7 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   WGPUBindGroupLayoutDescriptor bgld = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
   WGPUPipelineLayoutDescriptor pld = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
   WGPUPipelineLayout pl;
-  WGPUVertexAttribute attrs[6];
+  WGPUVertexAttribute attrs[7];
   WGPUVertexBufferLayout vbl = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
   WGPUBlendState blend = WGPU_BLEND_STATE_INIT;
   WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
@@ -308,7 +331,7 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   pld.bindGroupLayouts = &g->bgl;
   pl = wgpuDeviceCreatePipelineLayout(g->device, &pld);
 
-  for (i = 0; i < 6; i++) {
+  for (i = 0; i < 7; i++) {
     WGPUVertexAttribute z = WGPU_VERTEX_ATTRIBUTE_INIT;
     attrs[i] = z;
     attrs[i].shaderLocation = (uint32_t)i;
@@ -325,9 +348,11 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   attrs[4].offset = offsetof(vt_vertex, radius);
   attrs[5].format = WGPUVertexFormat_Unorm8x4;
   attrs[5].offset = offsetof(vt_vertex, color);
+  attrs[6].format = WGPUVertexFormat_Float32x4;
+  attrs[6].offset = offsetof(vt_vertex, mx);
   vbl.stepMode = WGPUVertexStepMode_Vertex;
   vbl.arrayStride = sizeof(vt_vertex);
-  vbl.attributeCount = 6;
+  vbl.attributeCount = 7;
   vbl.attributes = attrs;
 
   /* Straight-alpha source over a premultiplied destination: the result is

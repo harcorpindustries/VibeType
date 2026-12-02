@@ -97,6 +97,11 @@ int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, fl
               float max);
 int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
            int selected);
+/* A row of n choices on one piece of glass; the selection is a drop of
+ * liquid glass that glides between them and flows towards the hovered one.
+ * Returns 1 when *selected changes. */
+int ui_segmented(vt_ui *u, uint32_t id, float x, float y, float w, float h,
+                 const char *const *labels, int n, int *selected);
 void ui_badge(vt_ui *u, float x, float y, const char *label, uint32_t bg, uint32_t fg);
 
 /* On-screen keyboard (US layout). target/down: 256-bit key sets. */

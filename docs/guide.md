@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.9.0, input backend linux-evdev, simd avx2
+VibeType 0.10.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -236,7 +236,8 @@ switch the pack off in Settings instead, or add your own chord with the same key
   hover effects and page changes instant. In the chord file: `animate = false`.
 - **Window transparency** (the **Window** card) — how much of what is behind
   the window shows through, blurred, from 0 % (solid) to 100 %; 25 % by default.
-  A bright window behind VibeType then glows softly through its glass. It changes
+  A bright window behind VibeType then glows softly through its glass; on macOS 26
+  and later the desktop is seen through the system's own Liquid Glass. It changes
   as you drag the slider. Works on macOS, on Windows 11 when the graphics driver
   allows it, and on KDE Plasma (X11); elsewhere, or when the system's **Reduce
   transparency** setting is on, the window stays solid. In the chord file:
@@ -254,7 +255,8 @@ switch the pack off in Settings instead, or add your own chord with the same key
   - **Key sounds** switches them on or off; so does **Key sounds** in the tray
     or menu-bar menu, and `vibetype sound on|off`.
   - **Volume** — 0 to 100 %.
-  - **Clicky / Tactile / Linear / Thocky** — the kind of switch: blue (a
+  - **Clicky / Tactile / Linear / Thocky** (a row of glass: the selection
+    flows towards the one you point at) — the kind of switch: blue (a
     sharp click), brown (a soft bump), red (smooth) or deep and muffled.
   - **Sound when a key comes up** — the softer upstroke too.
   - **Test** plays a short burst of typing.

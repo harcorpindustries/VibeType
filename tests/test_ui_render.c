@@ -275,6 +275,53 @@ int main(void) {
     VT_CHECK(a_edge[2] > 90); /* never fully clear */
     app->see_through = 0;
   }
+  /* Liquid glass: two boxes 12 px apart melt into one piece (the gap
+   * between them turns to glass) only when asked to. Shadows darken what
+   * is beneath and fade out with distance. */
+  {
+    const uint32_t W = 400, H = 200;
+    const uint32_t bgc = VT_RGBA(110, 110, 110, 255);
+    double gap[2] = {0.0, 0.0}, inside = 0.0, edge = 0.0, away = 0.0, centre = 0.0;
+    int pass;
+    g_w = W;
+    for (pass = 0; pass < 3; pass++) {
+      cv_begin(&cv, (float)W, (float)H, 1.0f);
+      cv_rect(&cv, 0.0f, 0.0f, (float)W, (float)H, 0.0f, bgc);
+      cv_backdrop_end(&cv);
+      if (pass < 2)
+        cv_glass_merge(&cv, 100.0f, 60.0f, 90.0f, 60.0f, 202.0f, 60.0f, 90.0f, 60.0f, 4.0f,
+                       VT_RGBA(255, 255, 255, 140), 0.2f, pass ? 30.0f : 0.0f);
+      else
+        cv_shadow(&cv, 150.0f, 60.0f, 100.0f, 60.0f, 4.0f, 10.0f, VT_RGBA(0, 0, 0, 220));
+      cv_finish(&cv);
+      memset(&fr, 0, sizeof(fr));
+      fr.backdrop_cmds = cv.backdrop_cmds;
+      fr.overlay_cmds = cv.overlay_cmds;
+      fr.clear = VT_RGBA(0, 0, 0, 255);
+      VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, W, H, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
+      if (shots && *shots) {
+        char file[1200];
+        snprintf(file, sizeof(file), "%s/liquid-%d.png", shots, pass);
+        write_png(file, img, W, H);
+      }
+      if (pass < 2) {
+        gap[pass] = mean_brightness(img, 194, 80, 198, 100);
+        inside = mean_brightness(img, 130, 80, 160, 100);
+      } else {
+        centre = mean_brightness(img, 190, 85, 210, 95);
+        edge = mean_brightness(img, 190, 121, 210, 123);
+        away = mean_brightness(img, 190, 170, 210, 180);
+      }
+    }
+    printf("liquid: gap %.0f apart, %.0f melted (glass %.0f); shadow centre %.0f edge %.0f far %.0f\n",
+           gap[0], gap[1], inside, centre, edge, away);
+    VT_CHECK(gap[0] > 100.0 && gap[0] < 120.0); /* apart: the backdrop shows in the gap */
+    VT_CHECK(gap[1] > gap[0] + 15.0);           /* melted: glass bridges it */
+    VT_CHECK(inside > gap[0] + 15.0);
+    VT_CHECK(centre < 40.0);
+    VT_CHECK(edge > centre + 10.0 && edge < away - 10.0); /* soft, not a hard edge */
+    VT_CHECK(away > 100.0 && away < 120.0);
+  }
   if (gpu.error[0]) fprintf(stderr, "gpu reported: %s\n", gpu.error);
   VT_CHECK(gpu.error[0] == '\0');
 
