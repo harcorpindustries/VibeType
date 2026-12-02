@@ -10,6 +10,7 @@
 typedef struct vt_theme {
   uint32_t bg, panel, panel2, border, text, text_dim, accent, accent_text, good, bad,
       warn, key, key_text, key_target, key_down;
+  uint32_t glass, glass_hi; /* glass tints (alpha = how much tint) */
 } vt_theme;
 
 enum { UI_KEY_BACKSPACE = 1, UI_KEY_ENTER = 2, UI_KEY_TAB = 4, UI_KEY_ESCAPE = 8,

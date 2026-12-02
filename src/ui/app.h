@@ -14,6 +14,10 @@
 enum { VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED, VT_SCREEN_STATS,
        VT_SCREEN_SETTINGS, VT_SCREEN_COUNT };
 
+/* Smallest window the pages are laid out for, in logical pixels. */
+#define VT_UI_MIN_WIDTH 980
+#define VT_UI_MIN_HEIGHT 640
+
 #define VT_MAX_PRACTICE 512
 
 typedef struct vt_practice_item {
@@ -49,6 +53,7 @@ typedef struct vt_app {
   int flash_ok;
   double flash_until;
   float scroll;
+  float page_scroll[8]; /* per page, for pages taller than the window */
 
   /* practice / speed: a private engine fed by the window's key events */
   vt_engine *eng;

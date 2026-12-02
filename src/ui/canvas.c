@@ -50,6 +50,7 @@ void cv_begin(vt_canvas *c, float width, float height, float scale) {
   c->nv = 0;
   c->ncmd = 0;
   c->nclip = 0;
+  c->backdrop_cmds = 0;
   new_cmd(c);
 }
 
@@ -83,16 +84,38 @@ void cv_rect(vt_canvas *c, float x, float y, float w, float h, float radius, uin
   if (w <= 0.0f || h <= 0.0f) return;
   if (r * 2.0f > w) r = w * 0.5f;
   if (r * 2.0f > h) r = h * 0.5f;
-  quad(c, x, y, x + w, y + h, 0.0f, 0.0f, 0.0f, 0.0f, r, 0.0f, color);
+  quad(c, x, y, x + w, y + h, 0.0f, 0.0f, 0.0f, 0.0f, r, VT_KIND_SHAPE, color);
+}
+
+static float fit_radius(float r, float w, float h) {
+  if (r * 2.0f > w) r = w * 0.5f;
+  if (r * 2.0f > h) r = h * 0.5f;
+  return r;
 }
 
 void cv_frame(vt_canvas *c, float x, float y, float w, float h, float radius, float t,
               uint32_t color) {
-  cv_rect(c, x, y, w, t, 0.0f, color);
-  cv_rect(c, x, y + h - t, w, t, 0.0f, color);
-  cv_rect(c, x, y + t, t, h - 2.0f * t, 0.0f, color);
-  cv_rect(c, x + w - t, y + t, t, h - 2.0f * t, 0.0f, color);
-  (void)radius;
+  /* A rounded ring: the shader cuts out the inside (thickness in u). */
+  if (w <= 0.0f || h <= 0.0f) return;
+  quad(c, x, y, x + w, y + h, t * c->scale, 0.0f, t * c->scale, 0.0f, fit_radius(radius, w, h),
+       VT_KIND_RING, color);
+}
+
+void cv_glass(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint) {
+  if (w <= 0.0f || h <= 0.0f) return;
+  quad(c, x, y, x + w, y + h, 0.0f, 0.0f, 0.0f, 0.0f, fit_radius(radius, w, h), VT_KIND_GLASS,
+       tint);
+}
+
+void cv_glow(vt_canvas *c, float cx, float cy, float radius, uint32_t color) {
+  if (radius <= 0.0f) return;
+  quad(c, cx - radius, cy - radius, cx + radius, cy + radius, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+       VT_KIND_GLOW, color);
+}
+
+void cv_backdrop_end(vt_canvas *c) {
+  new_cmd(c);
+  c->backdrop_cmds = c->ncmd - 1;
 }
 
 float cv_text_n(vt_canvas *c, int font, float x, float y, const char *s, size_t n,
@@ -105,7 +128,7 @@ float cv_text_n(vt_canvas *c, int font, float x, float y, const char *s, size_t 
     const vt_glyph *g = vt_font_glyph(f, cp);
     if (cp != ' ' && g->x1 > g->x0)
       quad(c, pen + g->x0, base + g->y0, pen + g->x1, base + g->y1, g->u0, g->v0, g->u1, g->v1,
-           0.0f, 1.0f, color);
+           0.0f, VT_KIND_GLYPH, color);
     pen += g->advance;
   }
   return pen - x;
