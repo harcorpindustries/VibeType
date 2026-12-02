@@ -300,7 +300,8 @@ static void load_dict(vt_app *a) {
   a->set_undo = a->dict.settings.undo_enabled;
   a->set_popup = a->dict.settings.popup;
   a->finger_guide = a->dict.settings.finger_guide;
-  a->set_see_through = a->dict.settings.see_through;
+  a->transparency = a->dict.settings.see_through ? (float)a->dict.settings.transparency : 0.0f;
+  a->transparency_dirty = 0;
   a->animate_bg = a->dict.settings.animate;
   snprintf(a->set_layout, sizeof(a->set_layout), "%s", a->dict.settings.keyboard_layout);
   memcpy(a->saved_layout, a->set_layout, sizeof(a->saved_layout));
@@ -548,6 +549,19 @@ void vt_app_settle(vt_app *a) {
   a->tab_y = 88.0f + (float)a->screen * 46.0f;
   a->tab_v = 0.0f;
   a->animating = 0;
+  a->last_screen = a->screen;
+  a->page_since = -1e9;
+  a->ui.snap = 1;
+}
+
+float vt_app_transparency(const vt_app *a) {
+  return a->see_through ? a->transparency / 100.0f : 0.0f;
+}
+
+float vt_app_glass_floor(const vt_app *a) {
+  /* Glass on a solid window covers everything; the more transparent the
+   * window, the more light from behind comes through the glass too. */
+  return 0.55f - 0.45f * vt_app_transparency(a);
 }
 
 double vt_app_next_wakeup(const vt_app *a) {
@@ -704,6 +718,9 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   ly = fy + 140.0f;
   list_h = h - (ly - y);
   card(a, x, ly, w, list_h);
+  /* Text-heavy: a little darker the more the window shows through. */
+  if (vt_app_transparency(a) > 0.0f)
+    cv_rect(u->cv, x, ly, w, list_h, VT_R, ui_fade(VT_RGBA(0, 0, 0, 255), 0.08f * vt_app_transparency(a)));
   content_h = (float)a->dict.n_entries * row;
   if (ui_hover(u, x, ly, w, list_h)) a->scroll -= u->in.wheel * 40.0f;
   if (a->scroll > content_h - (list_h - 56.0f)) a->scroll = content_h - (list_h - 56.0f);
@@ -714,8 +731,13 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
     const vt_entry *e = &a->dict.entries[i];
     float ry = ly + 50.0f + (float)i * row - a->scroll;
     char keys[160], out[300];
+    float rh;
     if (ry + row < ly || ry > ly + list_h) continue;
-    if (ui_hover(u, x, ry, w, row)) cv_rect(u->cv, x + 6.0f, ry, w - 12.0f, row, VT_R_SM, u->th.panel2);
+    /* The row under the pointer lights up; its controls come forward. */
+    rh = ui_hover_anim(u, ui_id("row", (int)i), ui_hover(u, x, ry, w, row) &&
+                                                   ui_hover(u, x, ly + 46.0f, w, list_h - 52.0f));
+    if (rh > 0.0f)
+      cv_rect(u->cv, x + 6.0f, ry, w - 12.0f, row, VT_R_SM, ui_fade(u->th.panel2, rh));
     keys_text(e, keys, sizeof(keys));
     cv_clip_push(u->cv, x + 18.0f, ry, 225.0f, row);
     label(a, VT_FONT_BODY, x + 18.0f, ry + 10.0f, keys, u->th.text);
@@ -742,9 +764,10 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
     }
     label(a, VT_FONT_BODY, x + w - 170.0f, ry + 10.0f, e->app ? e->app : "any", u->th.text_dim);
     if (e->pack) {
-      ui_badge(u, x + w - 62.0f, ry + 9.0f, "pack", u->th.border, u->th.text_dim);
-    } else if (ui_button(u, ui_id("del", (int)i), x + w - 52.0f, ry + 6.0f, 30.0f, 28.0f,
-                         "\xc3\x97", 0)) {
+      ui_badge(u, x + w - 62.0f, ry + 9.0f, "pack", ui_fade(u->th.border, 0.4f + 0.6f * rh),
+               ui_fade(u->th.text_dim, 0.4f + 0.6f * rh));
+    } else if (ui_icon_button(u, ui_id("del", (int)i), x + w - 52.0f, ry + 6.0f, 30.0f, 28.0f,
+                              "\xc3\x97", rh, 1)) {
       char err[512];
       if (vt_cfg_remove_entry(a->config_path, e->line, err, sizeof(err)) == 0) {
         flash(a, 1, "Removed");
@@ -1208,12 +1231,8 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   if (ui_toggle(u, ui_id("s_popup", 0), x + 20.0f, cy + 190.0f, &a->set_popup,
                 "Pop-up when a chord fires"))
     a->settings_dirty = 1;
-  /* Takes effect the next time the window opens. */
-  if (ui_toggle(u, ui_id("s_see", 0), x + 20.0f + (w - 40.0f) / 3.0f, cy + 190.0f,
-                &a->set_see_through, "See-through window"))
-    a->settings_dirty = 1;
   /* Applies at once; it is a window preference, not a chord setting. */
-  if (ui_toggle(u, ui_id("s_anim", 0), x + 20.0f + 2.0f * (w - 40.0f) / 3.0f, cy + 190.0f,
+  if (ui_toggle(u, ui_id("s_anim", 0), x + 20.0f + (w - 40.0f) / 3.0f, cy + 190.0f,
                 &a->animate_bg, "Moving background")) {
     char err[512];
     vt_cfg_set_setting(a->config_path, "animate", a->animate_bg ? "true" : "false", err,
@@ -1252,8 +1271,6 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
                              sizeof(err)) == 0;
     ok &= vt_cfg_set_setting(a->config_path, "popup", a->set_popup ? "true" : "false", err,
                              sizeof(err)) == 0;
-    ok &= vt_cfg_set_setting(a->config_path, "see_through", a->set_see_through ? "true" : "false",
-                             err, sizeof(err)) == 0;
     if (strcmp(a->set_layout, a->saved_layout) != 0) {
       /* keep only characters a layout name can have */
       char lv[80];
@@ -1316,6 +1333,37 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
 
   cy += 288.0f;
   {
+    /* Window transparency: applies while dragging, saved on release. */
+    card(a, x, cy, w, 112.0f);
+    label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Window", u->th.text);
+    if (a->see_through) {
+      snprintf(tmp, sizeof(tmp),
+               "Transparency: %.0f %%  (light from behind the window shows through the glass)",
+               (double)a->transparency);
+      label(a, VT_FONT_BODY, x + 20.0f, cy + 50.0f, tmp, u->th.text);
+      if (ui_slider(u, ui_id("s_transp", 0), x + 20.0f, cy + 74.0f, w - 40.0f, &a->transparency,
+                    0.0f, 100.0f)) {
+        a->transparency = floorf(a->transparency + 0.5f);
+        a->transparency_dirty = 1;
+      }
+      if (a->transparency_dirty && !u->in.mouse_down) {
+        char err[512], v[16];
+        snprintf(v, sizeof(v), "%.0f", (double)a->transparency);
+        vt_cfg_set_setting(a->config_path, "transparency", v, err, sizeof(err));
+        vt_cfg_set_setting(a->config_path, "see_through", a->transparency > 0.0f ? "true" : "false",
+                           err, sizeof(err));
+        a->transparency_dirty = 0;
+      }
+    } else {
+      label(a, VT_FONT_BODY, x + 20.0f, cy + 50.0f,
+            "This system cannot show the desktop through the window, or "
+            "\"Reduce transparency\" is on, so the window stays solid.",
+            u->th.text_dim);
+    }
+  }
+
+  cy += 132.0f;
+  {
     const vt_pack *p;
     int n = 0;
     float px;
@@ -1371,9 +1419,9 @@ static void backdrop(vt_app *a, float w, float h) {
   vt_canvas *cv = a->ui.cv;
   float m = w > h ? w : h, t = a->animate_bg ? (float)a->now : 0.0f;
   /* See-through window: the desktop, blurred by the system, shows through
-   * a dark veil; otherwise solid zinc-950. */
+   * a dark veil (solid zinc-950 at 0 %, 45 % opaque at 100 %). */
   cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f,
-          a->see_through ? (a->ui.th.bg & 0x00FFFFFFu) | (150u << 24) : a->ui.th.bg);
+          ui_fade(a->ui.th.bg, 1.0f - 0.55f * vt_app_transparency(a)));
   cv_glow(cv, w * (0.20f + 0.10f * sinf(t * 0.105f)), h * (0.16f + 0.10f * cosf(t * 0.083f)),
           m * 0.46f, VT_RGBA(255, 255, 255, 34));
   cv_glow(cv, w * (0.82f + 0.08f * cosf(t * 0.091f)), h * (0.30f + 0.14f * sinf(t * 0.067f)),
@@ -1427,6 +1475,9 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
       vt_engine_tick(a->eng, (uint64_t)(a->now * 1e6), on_engine_output, a);
   }
 
+  /* With less motion (system setting, or Moving background off) every
+   * state still changes, but at once. */
+  u->reduce_motion = a->os_reduce_motion || !a->animate_bg;
   ui_begin(u, cv, in);
   backdrop(a, w, h);
   cv_backdrop_end(cv);
@@ -1453,7 +1504,8 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     a->tab_v += (420.0f * (target - a->tab_y) - 2.0f * 0.72f * sqrtf(420.0f) * a->tab_v) * dt;
     a->tab_y += a->tab_v * dt;
     a->animating = fabsf(target - a->tab_y) > 0.25f || fabsf(a->tab_v) > 2.0f;
-    if (!a->animating) {
+    if (!a->animating || u->reduce_motion) {
+      a->animating = 0;
       a->tab_y = target;
       a->tab_v = 0.0f;
     }
@@ -1462,7 +1514,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     pw = side - 30.0f - grow * 0.35f;
     cv_layer(cv, 1);
     cv_glass(cv, 20.0f + (side - 30.0f - pw) * 0.5f, a->tab_y - grow * 0.5f, pw, 40.0f + grow,
-             VT_R_SM, u->th.glass_hi);
+             VT_R_SM, VT_RGBA(63, 63, 70, 140));
     cv_rect(cv, 28.0f, a->tab_y + 12.0f, 3.0f, 16.0f, VT_R_NONE, u->th.accent);
     cv_text(cv, VT_FONT_BODY, 36.0f, target + (40.0f - bf->ascent - bf->descent) * 0.5f,
             k_screen_names[a->screen], u->th.text);
@@ -1503,14 +1555,28 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     cx += (cw - 1560.0f) * 0.5f;
     cw = 1560.0f;
   }
+  {
+    /* A newly chosen page fades in, rising a few pixels (ease-out). */
+    float pt, top;
+    if (a->screen != a->last_screen) {
+      a->last_screen = a->screen;
+      a->page_since = a->now;
+    }
+    pt = (float)((a->now - a->page_since) / 0.16);
+    if (pt < 0.0f || pt > 1.0f || u->reduce_motion || u->snap) pt = 1.0f;
+    pt = 1.0f - (1.0f - pt) * (1.0f - pt) * (1.0f - pt);
+    if (pt < 1.0f) a->animating = 1;
+    cv_set_alpha(cv, pt);
+    top = pad + 6.0f * (1.0f - pt);
+    a->page_top = top; /* where floating page headers sit */
   switch (a->screen) {
-    case VT_SCREEN_CHORDS: screen_chords(a, cx, pad, cw, ch); break;
-    case VT_SCREEN_PRACTICE: screen_practice(a, cx, pad, cw, ch); break;
-    case VT_SCREEN_SPEED: screen_speed(a, cx, pad, cw, ch); break;
+    case VT_SCREEN_CHORDS: screen_chords(a, cx, top, cw, ch); break;
+    case VT_SCREEN_PRACTICE: screen_practice(a, cx, top, cw, ch); break;
+    case VT_SCREEN_SPEED: screen_speed(a, cx, top, cw, ch); break;
     case VT_SCREEN_STATS:
     default: {
-      float top = pad - a->page_scroll[a->screen], bottom;
-      a->page_top = pad;
+      float bottom;
+      top -= a->page_scroll[a->screen];
       cv_clip_push(cv, side, 0.0f, w - side, h);
       bottom = a->screen == VT_SCREEN_STATS ? screen_stats(a, cx, top, cw, ch)
                                             : screen_settings(a, cx, top, cw, ch);
@@ -1519,6 +1585,9 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
       break;
     }
   }
+    cv_set_alpha(cv, 1.0f);
+  }
+  if (u->moving) a->animating = 1; /* hover and press easing */
   ui_end(u);
   cv_finish(cv);
 

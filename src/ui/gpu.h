@@ -38,6 +38,7 @@ typedef struct vt_gpu_frame {
   uint32_t backdrop_cmds, overlay_cmds;
   uint32_t clear;         /* RGBA8 */
   int transparent;        /* the window is see-through */
+  float glass_floor;      /* see-through: least opacity glass adds (0..1) */
 } vt_gpu_frame;
 
 typedef struct vt_gpu {

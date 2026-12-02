@@ -55,7 +55,12 @@ void cv_begin(vt_canvas *c, float width, float height, float scale) {
   c->nclip = 0;
   c->backdrop_cmds = 0;
   c->overlay_cmds = 0;
+  c->alpha = 1.0f;
   new_cmd(c);
+}
+
+void cv_set_alpha(vt_canvas *c, float alpha) {
+  c->alpha = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
 }
 
 static void swap_stream(vt_canvas *c) {
@@ -115,6 +120,10 @@ static void quad(vt_canvas *c, float x0, float y0, float x1, float y1, float u0,
   float s = c->scale, hw = (x1 - x0) * 0.5f * s, hh = (y1 - y0) * 0.5f * s;
   int i;
   if (grow_v(c, 6) != 0) return;
+  if (c->alpha < 1.0f) {
+    uint32_t a = (uint32_t)((float)(color >> 24) * c->alpha + 0.5f);
+    color = (color & 0x00FFFFFFu) | (a << 24);
+  }
   for (i = 0; i < 4; i++) {
     int right = (i == 1 || i == 2), bottom = (i >= 2);
     q[i].x = (right ? x1 : x0) * s;

@@ -8,6 +8,7 @@
 
 void *vt_macos_metal_layer(GLFWwindow *window);
 void vt_macos_glass(GLFWwindow *window, int see_through);
+int vt_macos_prefers(int which);
 
 void *vt_macos_metal_layer(GLFWwindow *window) {
   NSWindow *ns = glfwGetCocoaWindow(window);
@@ -33,8 +34,18 @@ void vt_macos_glass(GLFWwindow *window, int see_through) {
   layer.opaque = NO;
   fx = [[NSVisualEffectView alloc] initWithFrame:content.frame];
   fx.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-  fx.material = NSVisualEffectMaterialUnderWindowBackground;
+  /* A light, dark-toned material; our own veil sets how much shows. It
+   * stays active while another app is in front. */
+  fx.material = NSVisualEffectMaterialHUDWindow;
+  fx.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
   fx.state = NSVisualEffectStateActive;
   fx.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [content.superview addSubview:fx positioned:NSWindowBelow relativeTo:content];
+}
+
+/* Accessibility settings: 0 = Reduce transparency, 1 = Reduce motion. */
+int vt_macos_prefers(int which) {
+  NSWorkspace *ws = [NSWorkspace sharedWorkspace];
+  return which == 0 ? ws.accessibilityDisplayShouldReduceTransparency
+                    : ws.accessibilityDisplayShouldReduceMotion;
 }

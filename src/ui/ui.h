@@ -34,6 +34,17 @@ typedef struct vt_ui_input {
   double time;       /* seconds */
 } vt_ui_input;
 
+/* Mouse cursor a widget asks for while hovered. */
+enum { UI_CURSOR_ARROW, UI_CURSOR_HAND, UI_CURSOR_TEXT };
+
+/* Eased per-widget values (hover, press, focus, ...), keyed by id. */
+#define UI_ANIM_SLOTS 512
+typedef struct ui_anim_slot {
+  uint32_t key;
+  uint32_t frame; /* last frame it was advanced */
+  float v;
+} ui_anim_slot;
+
 typedef struct vt_ui {
   vt_canvas *cv;
   vt_ui_input in;
@@ -42,6 +53,15 @@ typedef struct vt_ui {
   uint32_t focus_next; /* tab order: the field after the focused one */
   int want_tab;
   size_t caret;        /* caret byte offset in the focused field */
+  int cursor;          /* UI_CURSOR_* wanted this frame */
+  /* animation */
+  ui_anim_slot anim[UI_ANIM_SLOTS];
+  uint32_t frame;
+  double last_time;
+  float dt;            /* seconds since the previous frame */
+  int moving;          /* some eased value has not reached its target */
+  int reduce_motion;   /* values jump to their targets (still visible) */
+  int snap;            /* this frame only: jump to targets (screenshots) */
 } vt_ui;
 
 uint32_t ui_id(const char *s, int n);
@@ -50,6 +70,22 @@ void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in);
 void ui_end(vt_ui *u);
 
 int ui_hover(const vt_ui *u, float x, float y, float w, float h);
+/* Eases a value towards target (0..1 usually) at rate per second
+ * (about 4.6/rate seconds to get there), the same at any frame rate. A
+ * value seen for the first time starts at its target. channel tells apart
+ * several values of one widget. */
+float ui_anim(vt_ui *u, uint32_t id, int channel, float target, float rate);
+/* Rates: hover in and out, press. */
+#define UI_RATE_IN 30.0f
+#define UI_RATE_OUT 20.0f
+#define UI_RATE_PRESS 60.0f
+float ui_hover_anim(vt_ui *u, uint32_t id, int hover);
+/* A small glass button (e.g. delete) that shows fully only while reveal
+ * (0..1, e.g. its row's hover) is up; turns red while hovered if danger. */
+int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
+                   float reveal, int danger);
+/* colour with its alpha scaled by f */
+uint32_t ui_fade(uint32_t c, float f);
 int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
               int primary);
 /* Single-line UTF-8 editor. Returns 1 when Enter was pressed. */

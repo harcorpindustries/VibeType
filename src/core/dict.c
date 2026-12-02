@@ -27,6 +27,7 @@ void vt_settings_default(vt_settings *s) {
   s->auto_capitalize = 1;
   s->finger_guide = 1;
   s->see_through = 1;
+  s->transparency = 25;
   s->animate = 1;
 }
 
@@ -244,7 +245,11 @@ static int on_settings_value(load_ctx *c, const char *key,
   else if (strcmp(key, "min_overlap_ms") == 0) target = &s->min_overlap_ms;
   else if (strcmp(key, "sequence_timeout_ms") == 0) target = &s->sequence_timeout_ms;
   else if (strcmp(key, "undo_window_ms") == 0) target = &s->undo_window_ms;
-  else if (strcmp(key, "packs") == 0) {
+  else if (strcmp(key, "transparency") == 0) {
+    if (want_uint(v, 100, &s->transparency) != 0)
+      return fail(err, errlen, line, "expected a percentage from 0 to 100 for", key);
+    return 0;
+  } else if (strcmp(key, "packs") == 0) {
     size_t i;
     if (v->type != VT_TOML_STRING_ARRAY || v->n_items > 8)
       return fail(err, errlen, line, "expected a list of up to 8 pack names for", key);

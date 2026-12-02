@@ -120,6 +120,11 @@ if(VT_BUILD_UI)
   target_link_libraries(ui_docs_shots PRIVATE vt_ui_core)
   vt_set_warnings(ui_docs_shots)
 
+  add_executable(test_ui_anim test_ui_anim.c)
+  target_link_libraries(test_ui_anim PRIVATE vt_ui_core)
+  vt_set_warnings(test_ui_anim)
+  add_test(NAME test_ui_anim COMMAND test_ui_anim)
+
   add_executable(test_speed test_speed.c)
   target_link_libraries(test_speed PRIVATE vt_ui_core)
   vt_set_warnings(test_speed)

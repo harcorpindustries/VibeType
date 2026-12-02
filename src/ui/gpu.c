@@ -83,8 +83,9 @@ static const char k_shader_glass[] =
     "  let rim = 1.0 - smoothstep(0.0, 1.2, inside);\n"
     "  rgb = rgb + vec3<f32>(rim * 0.12);\n"
     /* See-through windows: what lies beneath may be partly transparent
-     * (the desktop shows there); glass stays at least mostly solid. */
-    "  let a = select(1.0, clamp(c.a + 0.55 + fres, 0.0, 1.0), u.flags.x > 0.5);\n"
+     * (the desktop shows there). Glass covers a part of the rest (flags.y,
+     * less the more transparent the window), more at its rim. */
+    "  let a = select(1.0, clamp(c.a + (1.0 - c.a) * (u.flags.y + fres), 0.0, 1.0), u.flags.x > 0.5);\n"
     "  return vec4<f32>(min(rgb, vec3<f32>(1.0, 1.0, 1.0)), a);\n"
     "}\n"
     "";
@@ -689,7 +690,8 @@ static void upload(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, uint32_t 
   u[1] = (float)h;
   u[2] = u[3] = 0.0f;
   u[4] = f->transparent ? 1.0f : 0.0f;
-  u[5] = u[6] = u[7] = 0.0f;
+  u[5] = f->glass_floor;
+  u[6] = u[7] = 0.0f;
   wgpuQueueWriteBuffer(g->queue, g->uniforms, 0, u, sizeof(u));
   if (need == 0) return;
   if (need > g->vbuf_size) {
