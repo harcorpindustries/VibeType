@@ -19,7 +19,7 @@ int main(void) {
   unsigned rng = 12345u, i, hits = 0;
 
   if (!masks || !cpu || !gpuo) return 1;
-  if (vt_gpu_init(&gpu, NULL, err, sizeof(err)) != 0) {
+  if (vt_gpu_init(&gpu, NULL, 0, err, sizeof(err)) != 0) {
     fprintf(stderr, "skipping: %s\n", err);
     return (req && *req) ? 1 : 77;
   }

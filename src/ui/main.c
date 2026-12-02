@@ -31,7 +31,88 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 
 #if defined(__APPLE__)
 void *vt_macos_metal_layer(GLFWwindow *window);
+void vt_macos_glass(GLFWwindow *window, int see_through);
 #endif
+#if defined(_WIN32)
+#include <windows.h>
+#elif !defined(__APPLE__)
+#include <dlfcn.h>
+#endif
+
+/* ---- see-through window ------------------------------------------------- */
+
+/* Whether this desktop can blur what is behind a window: macOS always,
+ * Windows 11 (Acrylic), and KDE Plasma on X11. Elsewhere a see-through
+ * window would show the desktop unblurred, which is unreadable. */
+static int can_see_through(void) {
+#if defined(__APPLE__)
+  return 1;
+#elif defined(_WIN32)
+  OSVERSIONINFOW v;
+  typedef LONG(WINAPI * rtl_fn)(OSVERSIONINFOW *);
+  rtl_fn rtl = (rtl_fn)(void (*)(void))GetProcAddress(GetModuleHandleW(L"ntdll.dll"),
+                                                    "RtlGetVersion");
+  memset(&v, 0, sizeof(v));
+  v.dwOSVersionInfoSize = sizeof(v);
+  return rtl && rtl(&v) == 0 && v.dwMajorVersion >= 10 && v.dwBuildNumber >= 22621;
+#else
+  const char *de = getenv("XDG_CURRENT_DESKTOP");
+  return glfwGetPlatform() == GLFW_PLATFORM_X11 && de && strstr(de, "KDE") != NULL;
+#endif
+}
+
+/* Asks the system to blur the desktop behind the window. */
+static void system_blur(GLFWwindow *win, int see_through) {
+#if defined(__APPLE__)
+  vt_macos_glass(win, see_through);
+#elif defined(_WIN32)
+  /* Dark title bar always; Acrylic behind the window when see-through. */
+  typedef HRESULT(WINAPI * set_attr_fn)(HWND, DWORD, LPCVOID, DWORD);
+  typedef struct { int l, r, t, b; } margins;
+  typedef HRESULT(WINAPI * extend_fn)(HWND, const margins *);
+  HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+  HWND hwnd = glfwGetWin32Window(win);
+  if (!dwm) return;
+  {
+    set_attr_fn set_attr = (set_attr_fn)(void (*)(void))GetProcAddress(dwm, "DwmSetWindowAttribute");
+    extend_fn extend = (extend_fn)(void (*)(void))GetProcAddress(dwm, "DwmExtendFrameIntoClientArea");
+    BOOL dark = TRUE;
+    if (set_attr) set_attr(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+    if (see_through && set_attr && extend) {
+      DWORD acrylic = 3; /* DWMSBT_TRANSIENTWINDOW */
+      margins m = {-1, -1, -1, -1};
+      extend(hwnd, &m);
+      set_attr(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &acrylic, sizeof(acrylic));
+    }
+  }
+#else
+  /* KDE Plasma (X11): an empty _KDE_NET_WM_BLUR_BEHIND_REGION blurs the
+   * whole window. libX11 is loaded at run time, like GLFW does. */
+  typedef unsigned long (*atom_fn)(void *, const char *, int);
+  typedef int (*prop_fn)(void *, unsigned long, unsigned long, unsigned long, int, int,
+                         const unsigned char *, int);
+  typedef int (*flush_fn)(void *);
+  void *x11;
+  if (!see_through || glfwGetPlatform() != GLFW_PLATFORM_X11) return;
+  x11 = dlopen("libX11.so.6", RTLD_LAZY | RTLD_LOCAL);
+  if (!x11) return;
+  {
+    atom_fn atom = NULL;
+    prop_fn prop = NULL;
+    flush_fn flush = NULL;
+    *(void **)(&atom) = dlsym(x11, "XInternAtom");
+    *(void **)(&prop) = dlsym(x11, "XChangeProperty");
+    *(void **)(&flush) = dlsym(x11, "XFlush");
+    if (atom && prop && flush) {
+      void *dpy = glfwGetX11Display();
+      unsigned long a = atom(dpy, "_KDE_NET_WM_BLUR_BEHIND_REGION", 0);
+      prop(dpy, (unsigned long)glfwGetX11Window(win), a, 6 /* XA_CARDINAL */, 32,
+           0 /* PropModeReplace */, NULL, 0);
+      flush(dpy);
+    }
+  }
+#endif
+}
 
 static vt_app g_app;
 static vt_ui_input g_in;
@@ -149,27 +230,27 @@ static void on_focus(GLFWwindow *w, int focused) {
   g_redraw = 1;
 }
 
-static int make_surface(GLFWwindow *win, vt_gpu *gpu, char *err, size_t errlen) {
+static int make_surface(GLFWwindow *win, vt_gpu *gpu, int see, char *err, size_t errlen) {
 #if defined(_WIN32)
   WGPUSurfaceSourceWindowsHWND src = WGPU_SURFACE_SOURCE_WINDOWS_HWND_INIT;
   src.hinstance = GetModuleHandleW(NULL);
   src.hwnd = glfwGetWin32Window(win);
-  return vt_gpu_init(gpu, &src.chain, err, errlen);
+  return vt_gpu_init(gpu, &src.chain, see, err, errlen);
 #elif defined(__APPLE__)
   WGPUSurfaceSourceMetalLayer src = WGPU_SURFACE_SOURCE_METAL_LAYER_INIT;
   src.layer = vt_macos_metal_layer(win);
-  return vt_gpu_init(gpu, &src.chain, err, errlen);
+  return vt_gpu_init(gpu, &src.chain, see, err, errlen);
 #else
   if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) {
     WGPUSurfaceSourceWaylandSurface src = WGPU_SURFACE_SOURCE_WAYLAND_SURFACE_INIT;
     src.display = glfwGetWaylandDisplay();
     src.surface = glfwGetWaylandWindow(win);
-    return vt_gpu_init(gpu, &src.chain, err, errlen);
+    return vt_gpu_init(gpu, &src.chain, see, err, errlen);
   } else {
     WGPUSurfaceSourceXlibWindow src = WGPU_SURFACE_SOURCE_XLIB_WINDOW_INIT;
     src.display = glfwGetX11Display();
     src.window = (uint64_t)glfwGetX11Window(win);
-    return vt_gpu_init(gpu, &src.chain, err, errlen);
+    return vt_gpu_init(gpu, &src.chain, see, err, errlen);
   }
 #endif
 }
@@ -181,7 +262,7 @@ int main(int argc, char **argv) {
   vt_canvas cv;
   char err[512], config[1024], sock[512];
   float scale = 0.0f;
-  int i;
+  int i, see;
 
   memset(&fonts, 0, sizeof(fonts));
   memset(&cv, 0, sizeof(cv));
@@ -199,8 +280,11 @@ int main(int argc, char **argv) {
     fprintf(stderr, "cannot open a window (no display?)\n");
     return 1;
   }
+  vt_app_init(&g_app, config, sock);
+  see = g_app.dict.settings.see_through && can_see_through();
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
   glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+  if (see) glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
   win = glfwCreateWindow(1180, 780, "VibeType", NULL, NULL);
   if (!win) {
     fprintf(stderr, "cannot create a window\n");
@@ -209,12 +293,15 @@ int main(int argc, char **argv) {
   }
   /* The smallest size every page is laid out for (taller pages scroll). */
   glfwSetWindowSizeLimits(win, VT_UI_MIN_WIDTH, VT_UI_MIN_HEIGHT, GLFW_DONT_CARE, GLFW_DONT_CARE);
-  if (make_surface(win, &gpu, err, sizeof(err)) != 0) {
+  if (make_surface(win, &gpu, see, err, sizeof(err)) != 0) {
     fprintf(stderr, "graphics: %s\n", err);
     glfwDestroyWindow(win);
     glfwTerminate();
     return 1;
   }
+  /* The surface decides: see-through only if it can blend with the desktop. */
+  g_app.see_through = see && gpu.transparent;
+  system_blur(win, g_app.see_through);
   glfwSetKeyCallback(win, on_key);
   glfwSetCharCallback(win, on_char);
   glfwSetMouseButtonCallback(win, on_mouse);
@@ -222,7 +309,6 @@ int main(int argc, char **argv) {
   glfwSetScrollCallback(win, on_scroll);
   glfwSetWindowFocusCallback(win, on_focus);
 
-  vt_app_init(&g_app, config, sock);
   {
     char name[200];
     snprintf(name, sizeof(name), "GPU (%.120s)", gpu.adapter_name[0] ? gpu.adapter_name : "wgpu");
@@ -263,7 +349,18 @@ int main(int argc, char **argv) {
     g_in.time = glfwGetTime();
     cv_begin(&cv, (float)ww, (float)wh, scale);
     vt_app_frame(&g_app, &cv, &g_in, (float)ww, (float)wh);
-    vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, cv.backdrop_cmds, g_app.ui.th.bg);
+    {
+      vt_gpu_frame f;
+      int hovered = glfwGetWindowAttrib(win, GLFW_HOVERED);
+      memset(&f, 0, sizeof(f));
+      f.backdrop_cmds = cv.backdrop_cmds;
+      f.overlay_cmds = cv.overlay_cmds;
+      f.mouse_x = hovered ? g_in.mx * scale : -1.0f;
+      f.mouse_y = hovered ? g_in.my * scale : -1.0f;
+      f.transparent = g_app.see_through;
+      f.clear = g_app.see_through ? 0u : g_app.ui.th.bg;
+      vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, &f);
+    }
     g_redraw = 0;
     /* one-shot inputs are consumed by this frame */
     g_in.mouse_pressed = g_in.mouse_released = 0;

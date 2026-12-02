@@ -7,6 +7,13 @@
 
 #include "canvas.h"
 
+/* Design tokens, after Tailwind CSS: spacing in 4 px steps (VT_SP(4) is
+ * 16 px, Tailwind's "4") and corner radii. VibeType's corners are sharp. */
+#define VT_SP(n) ((float)(n) * 4.0f)
+#define VT_R_NONE 0.0f /* rounded-none */
+#define VT_R_SM 2.0f   /* rounded-sm */
+#define VT_R 4.0f      /* rounded */
+
 typedef struct vt_theme {
   uint32_t bg, panel, panel2, border, text, text_dim, accent, accent_text, good, bad,
       warn, key, key_text, key_target, key_down;

@@ -86,12 +86,13 @@ int main(void) {
   vt_ui_input in;
   char err[512], dir[600], path[1200];
   uint8_t *img;
+  vt_gpu_frame fr;
   int s, z;
 
   crc_init();
   memset(&fonts, 0, sizeof(fonts));
   memset(&cv, 0, sizeof(cv));
-  if (vt_gpu_init(&gpu, NULL, err, sizeof(err)) != 0) {
+  if (vt_gpu_init(&gpu, NULL, 0, err, sizeof(err)) != 0) {
     fprintf(stderr, "skipping: %s\n", err);
     return (req && *req) ? 1 : 77;
   }
@@ -136,12 +137,19 @@ int main(void) {
       in.mx = in.my = -100.0f;
       in.time = 10.0;
       app->screen = s;
+      vt_app_settle(app);
       cv_begin(&cv, (float)W, (float)H, 1.0f);
       vt_app_frame(app, &cv, &in, (float)W, (float)H);
       VT_CHECK(cv.nv > 100);
       VT_CHECK(cv.backdrop_cmds > 0);
-      VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, W, H, cv.v, cv.nv, cv.cmds, cv.ncmd,
-                                              cv.backdrop_cmds, app->ui.th.bg, img),
+      memset(&fr, 0, sizeof(fr));
+      fr.backdrop_cmds = cv.backdrop_cmds;
+      fr.overlay_cmds = cv.overlay_cmds;
+      fr.mouse_x = (float)W * 0.7f; /* lights the glass as a pointer would */
+      fr.mouse_y = 120.0f;
+      fr.clear = app->ui.th.bg;
+      VT_CHECK(cv.overlay_cmds > cv.backdrop_cmds);
+      VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, W, H, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img),
                       0);
       if (shots && *shots) {
         char file[1200];
@@ -170,6 +178,25 @@ int main(void) {
         VT_CHECK(n > 2000);
       }
     }
+  /* The glass tab selection slides to a newly chosen tab and settles. */
+  {
+    int k, settled = -1;
+    app->screen = VT_SCREEN_CHORDS;
+    vt_app_settle(app);
+    app->screen = VT_SCREEN_STATS;
+    memset(&in, 0, sizeof(in));
+    in.mx = in.my = -100.0f;
+    for (k = 0; k < 240 && settled < 0; k++) {
+      in.time = 20.0 + (double)k / 60.0;
+      cv_begin(&cv, 1180.0f, 780.0f, 1.0f);
+      vt_app_frame(app, &cv, &in, 1180.0f, 780.0f);
+      if (k == 3) VT_CHECK(app->animating); /* moving, not jumping */
+      if (k > 3 && !app->animating) settled = k;
+    }
+    printf("tab selection settled after %d frames\n", settled);
+    VT_CHECK(settled > 0 && settled < 120);
+    VT_CHECK(app->tab_y > 88.0f + 3.0f * 46.0f - 0.5f && app->tab_y < 88.0f + 3.0f * 46.0f + 0.5f);
+  }
   if (gpu.error[0]) fprintf(stderr, "gpu reported: %s\n", gpu.error);
   VT_CHECK(gpu.error[0] == '\0');
 

@@ -44,14 +44,68 @@ static void new_cmd(vt_canvas *c) {
 }
 
 void cv_begin(vt_canvas *c, float width, float height, float scale) {
+  if (c->layer) cv_layer(c, 0);
   c->width = width;
   c->height = height;
   c->scale = scale;
   c->nv = 0;
   c->ncmd = 0;
+  c->ov.nv = 0;
+  c->ov.ncmd = 0;
   c->nclip = 0;
   c->backdrop_cmds = 0;
+  c->overlay_cmds = 0;
   new_cmd(c);
+}
+
+static void swap_stream(vt_canvas *c) {
+  vt_stream t = c->ov;
+  c->ov.v = c->v;
+  c->ov.nv = c->nv;
+  c->ov.capv = c->capv;
+  c->ov.cmds = c->cmds;
+  c->ov.ncmd = c->ncmd;
+  c->ov.capcmd = c->capcmd;
+  c->v = t.v;
+  c->nv = t.nv;
+  c->capv = t.capv;
+  c->cmds = t.cmds;
+  c->ncmd = t.ncmd;
+  c->capcmd = t.capcmd;
+}
+
+/* The layer being drawn owns the canvas arrays; the other waits in ov. */
+void cv_layer(vt_canvas *c, int layer) {
+  layer = layer ? 1 : 0;
+  if (layer == c->layer) return;
+  swap_stream(c);
+  c->layer = layer;
+  new_cmd(c); /* with the current clip */
+}
+
+void cv_finish(vt_canvas *c) {
+  uint32_t base, i;
+  if (c->layer) cv_layer(c, 0);
+  if (c->ov.nv == 0) return;
+  if (grow_v(c, c->ov.nv) != 0) return;
+  while (c->ncmd + c->ov.ncmd > c->capcmd) {
+    uint32_t cap = c->capcmd ? c->capcmd * 2 : 64;
+    vt_draw_cmd *nc = (vt_draw_cmd *)realloc(c->cmds, (size_t)cap * sizeof(*nc));
+    if (!nc) return;
+    c->cmds = nc;
+    c->capcmd = cap;
+  }
+  base = c->nv;
+  memcpy(c->v + c->nv, c->ov.v, (size_t)c->ov.nv * sizeof(vt_vertex));
+  c->nv += c->ov.nv;
+  c->overlay_cmds = c->ncmd;
+  for (i = 0; i < c->ov.ncmd; i++) {
+    vt_draw_cmd d = c->ov.cmds[i];
+    d.first += base;
+    c->cmds[c->ncmd++] = d;
+  }
+  c->ov.nv = 0;
+  c->ov.ncmd = 0;
 }
 
 static void quad(vt_canvas *c, float x0, float y0, float x1, float y1, float u0, float v0,
@@ -101,10 +155,17 @@ void cv_frame(vt_canvas *c, float x, float y, float w, float h, float radius, fl
        VT_KIND_RING, color);
 }
 
-void cv_glass(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint) {
+void cv_glass_ex(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint,
+                 float frost) {
   if (w <= 0.0f || h <= 0.0f) return;
-  quad(c, x, y, x + w, y + h, 0.0f, 0.0f, 0.0f, 0.0f, fit_radius(radius, w, h), VT_KIND_GLASS,
-       tint);
+  quad(c, x, y, x + w, y + h, frost, 0.0f, frost, 0.0f, fit_radius(radius, w, h),
+       c->layer ? VT_KIND_GLASS2 : VT_KIND_GLASS, tint);
+}
+
+void cv_glass(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint) {
+  /* Panels on the page are well frosted; floating glass is clearer, so
+   * what passes beneath stays visible. */
+  cv_glass_ex(c, x, y, w, h, radius, tint, c->layer ? 0.35f : 0.85f);
 }
 
 void cv_glow(vt_canvas *c, float cx, float cy, float radius, uint32_t color) {
@@ -172,7 +233,10 @@ void cv_clip_pop(vt_canvas *c) {
 }
 
 void cv_free(vt_canvas *c) {
+  if (c->layer) cv_layer(c, 0);
   free(c->v);
   free(c->cmds);
+  free(c->ov.v);
+  free(c->ov.cmds);
   memset(c, 0, sizeof(*c));
 }

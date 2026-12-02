@@ -9,12 +9,14 @@
 #include <stdint.h>
 #include <webgpu/webgpu.h>
 
-/* What a vertex draws. For rings, u holds the thickness (pixels). */
+/* What a vertex draws. For rings, u holds the thickness (pixels); for
+ * glass, how frosted it is (0..1). */
 #define VT_KIND_SHAPE 0.0f
 #define VT_KIND_GLYPH 1.0f
 #define VT_KIND_GLOW 2.0f
 #define VT_KIND_GLASS 3.0f
 #define VT_KIND_RING 4.0f
+#define VT_KIND_GLASS2 5.0f /* glass on the floating layer */
 
 typedef struct vt_vertex {
   float x, y;        /* framebuffer pixels */
@@ -31,6 +33,15 @@ typedef struct vt_draw_cmd {
   uint32_t sx, sy, sw, sh;          /* scissor (framebuffer pixels) */
 } vt_draw_cmd;
 
+/* One frame: where its layers start (see vt_canvas), the pointer (lights
+ * glass; negative when outside the window) and the clear colour. */
+typedef struct vt_gpu_frame {
+  uint32_t backdrop_cmds, overlay_cmds;
+  float mouse_x, mouse_y; /* framebuffer pixels */
+  uint32_t clear;         /* RGBA8 */
+  int transparent;        /* the window is see-through */
+} vt_gpu_frame;
+
 typedef struct vt_gpu {
   WGPUInstance instance;
   WGPUSurface surface; /* NULL when headless */
@@ -38,23 +49,25 @@ typedef struct vt_gpu {
   WGPUDevice device;
   WGPUQueue queue;
   WGPUTextureFormat format;
+  WGPUCompositeAlphaMode alpha_mode;
+  int transparent; /* the surface blends with what is behind the window */
   WGPURenderPipeline pipeline;
   WGPUBindGroupLayout bgl;
-  WGPUBindGroup bind_group;
+  WGPUBindGroup groups[3]; /* while drawing snapshot A, snapshot B, the frame */
   WGPUBuffer uniforms;
   WGPUBuffer vbuf;
   uint64_t vbuf_size;
   WGPUTexture atlas;
   WGPUTextureView atlas_view;
   WGPUSampler sampler;
-  /* Glass: the backdrop (full size) and two half-size blur targets; glass
-   * samples blur[1]. dummy stands in before the first backdrop. */
+  /* Glass: snapshots A and B, sharp (full size) and blurred (half size,
+   * ping-pong); dummy stands in before the first snapshot. */
   WGPURenderPipeline blur_pipeline;
   WGPUBindGroupLayout blur_bgl;
   WGPUBuffer blur_uniforms[4];
-  WGPUBindGroup blur_groups[4];
-  WGPUTexture backdrop, blur[2], dummy;
-  WGPUTextureView backdrop_view, blur_view[2], dummy_view;
+  WGPUBindGroup blur_groups[2][4];
+  WGPUTexture snap[2], blur[2][2], dummy;
+  WGPUTextureView snap_view[2], blur_view[2][2], dummy_view;
   uint32_t bd_width, bd_height;
   WGPUTextureFormat bd_format;
   uint32_t width, height;
@@ -63,9 +76,10 @@ typedef struct vt_gpu {
 } vt_gpu;
 
 /* surface_chain: platform surface source (see surface_*.c), or NULL for a
- * headless device. */
-int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, char *err,
-                size_t errlen);
+ * headless device. want_transparent: ask for a surface that blends with
+ * the desktop (g->transparent says whether it does). */
+int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, int want_transparent,
+                char *err, size_t errlen);
 void vt_gpu_shutdown(vt_gpu *g);
 
 /* Uploads the 8-bit glyph atlas (creates the texture on first use). */
@@ -73,18 +87,14 @@ int vt_gpu_set_atlas(vt_gpu *g, const uint8_t *pixels, uint32_t w, uint32_t h);
 
 void vt_gpu_resize(vt_gpu *g, uint32_t width, uint32_t height);
 
-/* Draws one frame to the window surface. Commands [0, backdrop_cmds) are
- * drawn first and blurred for glass (0: no glass this frame). Returns 0, 1
- * if the surface needs reconfiguring (skip this frame), -1 on error. */
-int vt_gpu_present(vt_gpu *g, const vt_vertex *verts, uint32_t nverts,
-                   const vt_draw_cmd *cmds, uint32_t ncmds, uint32_t backdrop_cmds,
-                   uint32_t clear_rgba);
-
+/* Draws one frame to the window surface. Returns 0, 1 if the surface
+ * needs reconfiguring (skip this frame), -1 on error. */
+int vt_gpu_present(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, const vt_draw_cmd *cmds,
+                   uint32_t ncmds, const vt_gpu_frame *f);
 /* Draws into an offscreen RGBA8 texture and copies the pixels to out
  * (width*height*4 bytes, rows top to bottom). */
-int vt_gpu_render_offscreen(vt_gpu *g, uint32_t width, uint32_t height,
-                            const vt_vertex *verts, uint32_t nverts,
-                            const vt_draw_cmd *cmds, uint32_t ncmds, uint32_t backdrop_cmds,
-                            uint32_t clear_rgba, uint8_t *out);
+int vt_gpu_render_offscreen(vt_gpu *g, uint32_t width, uint32_t height, const vt_vertex *verts,
+                            uint32_t nverts, const vt_draw_cmd *cmds, uint32_t ncmds,
+                            const vt_gpu_frame *f, uint8_t *out);
 
 #endif

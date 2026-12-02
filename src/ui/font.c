@@ -7,10 +7,14 @@
 
 extern const unsigned char vt_font_sans[];
 extern const size_t vt_font_sans_size;
+extern const unsigned char vt_font_sans_semi[];
+extern const size_t vt_font_sans_semi_size;
 extern const unsigned char vt_font_mono[];
 extern const size_t vt_font_mono_size;
 
-static const float k_sizes[VT_FONT_COUNT] = {13.0f, 15.0f, 20.0f, 28.0f, 56.0f, 22.0f};
+/* Tailwind's type scale: text-xs, text-sm, text-lg, text-2xl, text-5xl and
+ * text-lg for monospace; headings are semibold. */
+static const float k_sizes[VT_FONT_COUNT] = {12.0f, 14.0f, 18.0f, 24.0f, 48.0f, 18.0f};
 static const int k_extra_cp[VT_FONT_EXTRA] = {0x00B7, 0x00D7, 0x2026, 0x2192, 0x2022, 0x2190};
 
 uint32_t vt_utf8_next(const char **ps) {
@@ -65,7 +69,10 @@ float vt_text_width(const vt_fonts *fs, int font, const char *s) {
 }
 
 static int bake(vt_fonts *fs, stbtt_pack_context *pc, int idx) {
-  const unsigned char *data = idx == VT_FONT_MONO ? vt_font_mono : vt_font_sans;
+  const unsigned char *data = idx == VT_FONT_MONO ? vt_font_mono
+                              : (idx == VT_FONT_HEAD || idx == VT_FONT_TITLE || idx == VT_FONT_HUGE)
+                                  ? vt_font_sans_semi
+                                  : vt_font_sans;
   float px = k_sizes[idx] * fs->scale;
   stbtt_packedchar ascii[VT_FONT_ASCII], extra[VT_FONT_EXTRA];
   stbtt_pack_range ranges[2];

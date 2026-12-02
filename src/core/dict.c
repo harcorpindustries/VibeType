@@ -26,6 +26,8 @@ void vt_settings_default(vt_settings *s) {
   s->auto_space = 0;
   s->auto_capitalize = 1;
   s->finger_guide = 1;
+  s->see_through = 1;
+  s->animate = 1;
 }
 
 void vt_dict_init(vt_dict *d) {
@@ -269,10 +271,13 @@ static int on_settings_value(load_ctx *c, const char *key,
     }
     return 0;
   } else if (strcmp(key, "stats") == 0 || strcmp(key, "popup") == 0 ||
-             strcmp(key, "finger_guide") == 0) {
+             strcmp(key, "finger_guide") == 0 || strcmp(key, "see_through") == 0 ||
+             strcmp(key, "animate") == 0) {
     if (v->type != VT_TOML_BOOL)
       return fail(err, errlen, line, "expected true/false for", key);
-    if (key[0] == 's') s->stats_enabled = v->b;
+    if (key[0] == 'a') s->animate = v->b;
+    else if (key[0] == 's' && key[1] == 't') s->stats_enabled = v->b;
+    else if (key[0] == 's') s->see_through = v->b;
     else if (key[0] == 'p') s->popup = v->b;
     else s->finger_guide = v->b;
     return 0;

@@ -14,6 +14,14 @@ typedef struct vt_clip {
   float x, y, w, h;
 } vt_clip;
 
+/* One list of vertices and draw commands. */
+typedef struct vt_stream {
+  vt_vertex *v;
+  uint32_t nv, capv;
+  vt_draw_cmd *cmds;
+  uint32_t ncmd, capcmd;
+} vt_stream;
+
 typedef struct vt_canvas {
   vt_fonts *fonts;
   float scale;
@@ -24,9 +32,13 @@ typedef struct vt_canvas {
   uint32_t ncmd, capcmd;
   vt_clip clips[16];
   int nclip;
-  /* Commands [0, backdrop_cmds) are the backdrop: drawn first, blurred,
-   * and seen through glass (cv_backdrop_end). 0 = no backdrop. */
-  uint32_t backdrop_cmds;
+  /* Layers, in drawing order: the backdrop (commands [0, backdrop_cmds)),
+   * the page (up to overlay_cmds) and the floating layer (the rest). Glass
+   * on the page shows the backdrop; glass on the floating layer shows the
+   * backdrop and the page. 0 = no such layer. */
+  uint32_t backdrop_cmds, overlay_cmds;
+  int layer;     /* 0 = page, 1 = floating (see cv_layer) */
+  vt_stream ov;  /* the other layer's stream while it is not being drawn */
 } vt_canvas;
 
 void cv_begin(vt_canvas *c, float width, float height, float scale);
@@ -34,9 +46,19 @@ void cv_rect(vt_canvas *c, float x, float y, float w, float h, float radius, uin
 /* Rounded border of thickness t. */
 void cv_frame(vt_canvas *c, float x, float y, float w, float h, float radius, float t,
               uint32_t color);
-/* Liquid glass: shows the blurred backdrop, bent at the rounded edges like
- * a lens, with a light rim. tint: colour mixed in by its alpha. */
+/* Liquid glass: what lies beneath, seen through a slab of glass whose
+ * rounded edge bends it like a lens, lit along the rim. tint: colour mixed
+ * in by its alpha (more over bright content, so text stays readable). On
+ * the page it shows the backdrop; on the floating layer, everything. */
 void cv_glass(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint);
+/* frost: 0 = clear glass, 1 = fully frosted (blurred). */
+void cv_glass_ex(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint,
+                 float frost);
+/* Draw on the page (0) or the floating layer (1), which is drawn after the
+ * whole page whatever the order of the calls. */
+void cv_layer(vt_canvas *c, int layer);
+/* Puts the floating layer after the page; call once the frame is drawn. */
+void cv_finish(vt_canvas *c);
 /* Soft round light, fading out from the centre (backdrop decoration). */
 void cv_glow(vt_canvas *c, float cx, float cy, float radius, uint32_t color);
 /* Ends the backdrop: everything drawn so far is what glass shows. */

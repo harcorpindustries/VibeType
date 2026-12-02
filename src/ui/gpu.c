@@ -6,12 +6,20 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char k_shader[] =
-    "struct U { size: vec2<f32>, pad: vec2<f32> };\n"
+/* The 2D shader. Every vertex says what it draws (VT_KIND_*): rounded
+ * shapes and rings (signed distance), glyphs (atlas), soft glows, and two
+ * levels of glass: page glass sees snapshot A (the backdrop), floating
+ * glass sees snapshot B (backdrop and page). Each snapshot comes sharp and
+ * blurred. */
+static const char k_shader_head[] =
+    "struct U { size: vec2<f32>, mouse: vec2<f32>, flags: vec4<f32> };\n"
     "@group(0) @binding(0) var<uniform> u: U;\n"
     "@group(0) @binding(1) var atlas: texture_2d<f32>;\n"
     "@group(0) @binding(2) var samp: sampler;\n"
-    "@group(0) @binding(3) var backdrop: texture_2d<f32>;\n"
+    "@group(0) @binding(3) var snap_a: texture_2d<f32>;\n"
+    "@group(0) @binding(4) var blur_a: texture_2d<f32>;\n"
+    "@group(0) @binding(5) var snap_b: texture_2d<f32>;\n"
+    "@group(0) @binding(6) var blur_b: texture_2d<f32>;\n"
     "struct VIn {\n"
     "  @location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>,\n"
     "  @location(2) local: vec2<f32>, @location(3) half_size: vec2<f32>,\n"
@@ -27,38 +35,68 @@ static const char k_shader[] =
     "  o.params = i.params; o.color = i.color;\n"
     "  return o;\n"
     "}\n"
-    /* Signed distance to a rounded box (negative inside). */
     "fn box(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {\n"
     "  let q = abs(p) - b + vec2<f32>(r, r);\n"
     "  return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;\n"
     "}\n"
-    /* Liquid glass: the blurred backdrop, bent near the edge by a round
-     * lens profile (with a little colour fringing), tinted, and lit along
-     * the rim from the top left. */
-    "fn glass(pos: vec2<f32>, local: vec2<f32>, b: vec2<f32>, r: f32, tint: vec4<f32>,\n"
-    "         d: f32) -> vec3<f32> {\n"
+    /* Glass as a slab with a rounded (squircle) edge: the height profile
+     * gives a 3D surface normal; the view ray refracts through it (index
+     * 1.5, a little more for blue than red, so edges fringe); the bent ray
+     * picks what lies beneath. Then tint (stronger over bright content),
+     * Fresnel reflection at grazing angles and a specular highlight from
+     * the pointer and from a soft light at the top left. */
+    "";
+static const char k_shader_glass[] =
+    "fn glass(snap: texture_2d<f32>, blur: texture_2d<f32>, pos: vec2<f32>, local: vec2<f32>,\n"
+    "         b: vec2<f32>, r: f32, tint: vec4<f32>, frost: f32, d: f32) -> vec4<f32> {\n"
     "  let inside = max(-d, 0.0);\n"
     "  let gx = box(local + vec2<f32>(1.0, 0.0), b, r) - box(local - vec2<f32>(1.0, 0.0), b, r);\n"
     "  let gy = box(local + vec2<f32>(0.0, 1.0), b, r) - box(local - vec2<f32>(0.0, 1.0), b, r);\n"
-    "  let n = normalize(vec2<f32>(gx, gy) + vec2<f32>(0.0001, 0.0001));\n"
-    "  let bezel = clamp(min(b.x, b.y) * 0.5, 4.0, 30.0);\n"
-    "  let t = clamp(1.0 - inside / bezel, 0.0, 1.0);\n"
-    "  let bend = 1.0 - sqrt(max(1.0 - t * t, 0.0));\n"
+    "  let n = normalize(vec2<f32>(gx, gy) + vec2<f32>(0.00001, 0.00001));\n"
+    "  let bezel = clamp(min(b.x, b.y) * 0.6, 4.0, 44.0);\n"
+    "  let q = 1.0 - clamp(inside / bezel, 0.0, 1.0);\n"
+    "  let slope = min(q * q * q * pow(max(1.0 - q * q * q * q, 0.0001), -0.75), 6.0);\n"
+    "  let N = normalize(vec3<f32>(n * slope, 1.0));\n"
+    "  let thick = bezel * 1.2;\n"
+    "  let tr = refract(vec3<f32>(0.0, 0.0, -1.0), N, 1.0 / 1.47);\n"
+    "  let tg = refract(vec3<f32>(0.0, 0.0, -1.0), N, 1.0 / 1.50);\n"
+    "  let tb = refract(vec3<f32>(0.0, 0.0, -1.0), N, 1.0 / 1.54);\n"
     "  let px = vec2<f32>(1.0, 1.0) / u.size;\n"
-    "  let uv = (pos + n * bend * bezel * 1.1) * px;\n"
-    "  let ca = n * bend * 4.0 * px;\n"
-    "  let cr = textureSampleLevel(backdrop, samp, uv + ca, 0.0).r;\n"
-    "  let cg = textureSampleLevel(backdrop, samp, uv, 0.0).g;\n"
-    "  let cb = textureSampleLevel(backdrop, samp, uv - ca, 0.0).b;\n"
-    "  var c = mix(vec3<f32>(cr, cg, cb), tint.rgb, tint.a);\n"
-    "  let l = dot(n, normalize(vec2<f32>(-0.45, -0.9)));\n"
-    "  let rim = 1.0 - smoothstep(0.0, 1.5, inside);\n"
-    "  let band = 1.0 - smoothstep(0.0, bezel, inside);\n"
-    "  let top = clamp(0.5 - local.y / (2.0 * b.y), 0.0, 1.0);\n"
-    "  c = c + vec3<f32>(rim * (0.08 + 0.42 * max(l, 0.0) + 0.14 * max(-l, 0.0)));\n"
-    "  c = c + vec3<f32>(band * 0.05 * (0.4 + 0.6 * max(l, 0.0)) + 0.02 * top);\n"
-    "  return min(c, vec3<f32>(1.0, 1.0, 1.0));\n"
+    "  let ur = (pos + tr.xy / max(-tr.z, 0.25) * thick) * px;\n"
+    "  let ug = (pos + tg.xy / max(-tg.z, 0.25) * thick) * px;\n"
+    "  let ub = (pos + tb.xy / max(-tb.z, 0.25) * thick) * px;\n"
+    "  let sharp = vec4<f32>(textureSampleLevel(snap, samp, ur, 0.0).r,\n"
+    "                        textureSampleLevel(snap, samp, ug, 0.0).g,\n"
+    "                        textureSampleLevel(snap, samp, ub, 0.0).b,\n"
+    "                        textureSampleLevel(snap, samp, ug, 0.0).a);\n"
+    "  let soft = textureSampleLevel(blur, samp, ug, 0.0);\n"
+    "  var c = mix(sharp, soft, clamp(frost, 0.0, 1.0));\n"
+    "  let lum = dot(soft.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));\n"
+    "  let ta = clamp(tint.a + 0.5 * lum, 0.0, 0.94);\n"
+    "  var rgb = mix(c.rgb, tint.rgb, ta);\n"
+    "  let V = vec3<f32>(0.0, 0.0, 1.0);\n"
+    "  let fres = 0.04 + 0.96 * pow(1.0 - clamp(N.z, 0.0, 1.0), 5.0);\n"
+    "  rgb = rgb + fres * (vec3<f32>(0.55, 0.55, 0.58) + 0.4 * soft.rgb);\n"
+    "  let Lk = normalize(vec3<f32>(-0.45, -0.85, 0.6));\n"
+    "  var spec = pow(max(dot(N, normalize(Lk + V)), 0.0), 40.0) * 0.55;\n"
+    "  if (u.mouse.x >= 0.0) {\n"
+    "    let toward = vec3<f32>(u.mouse - pos, 0.0);\n"
+    "    let dist = length(toward.xy);\n"
+    "    let Lm = normalize(vec3<f32>(toward.xy, 0.35 * max(u.size.x, u.size.y)));\n"
+    "    let near = clamp(1.0 - dist / (0.6 * max(u.size.x, u.size.y)), 0.0, 1.0);\n"
+    "    spec = spec + pow(max(dot(N, normalize(Lm + V)), 0.0), 60.0) * 0.9 * near;\n"
+    "    rgb = rgb + vec3<f32>(0.035 * near * near * (1.0 - q));\n"
+    "  }\n"
+    "  rgb = rgb + vec3<f32>(spec);\n"
+    "  let rim = 1.0 - smoothstep(0.0, 1.2, inside);\n"
+    "  rgb = rgb + vec3<f32>(rim * 0.12);\n"
+    /* See-through windows: what lies beneath may be partly transparent
+     * (the desktop shows there); glass stays at least mostly solid. */
+    "  let a = select(1.0, clamp(c.a + 0.55 + fres, 0.0, 1.0), u.flags.x > 0.5);\n"
+    "  return vec4<f32>(min(rgb, vec3<f32>(1.0, 1.0, 1.0)), a);\n"
     "}\n"
+    "";
+static const char k_shader_fs[] =
     "@fragment fn fs(i: VOut) -> @location(0) vec4<f32> {\n"
     "  let glyph = textureSample(atlas, samp, i.uv).r;\n"
     "  let k = i.params.y;\n"
@@ -71,9 +109,13 @@ static const char k_shader[] =
     "    let len = length(i.local) / max(i.half_size.x, 1.0);\n"
     "    a = pow(clamp(1.0 - len, 0.0, 1.0), 2.0);\n"
     "  } else if (k > 2.5 && k < 3.5) {\n"
-    "    return vec4<f32>(glass(i.pos.xy, i.local, i.half_size, i.params.x, i.color, d), shape);\n"
-    "  } else if (k > 3.5) {\n"
+    "    let g = glass(snap_a, blur_a, i.pos.xy, i.local, i.half_size, i.params.x, i.color, i.uv.x, d);\n"
+    "    return vec4<f32>(g.rgb, g.a * shape);\n"
+    "  } else if (k > 3.5 && k < 4.5) {\n"
     "    a = shape * clamp(0.5 + d + i.uv.x, 0.0, 1.0);\n"
+    "  } else if (k > 4.5) {\n"
+    "    let g = glass(snap_b, blur_b, i.pos.xy, i.local, i.half_size, i.params.x, i.color, i.uv.x, d);\n"
+    "    return vec4<f32>(g.rgb, g.a * shape);\n"
     "  }\n"
     "  return vec4<f32>(i.color.rgb, i.color.a * a);\n"
     "}\n";
@@ -110,6 +152,9 @@ static WGPUStringView sv(const char *s) {
   v.length = WGPU_STRLEN;
   return v;
 }
+
+#define VT_UNIFORM_SIZE 32u
+#define VT_TEX_BINDINGS 4 /* snap_a, blur_a, snap_b, blur_b */
 
 /* ---- device setup ---------------------------------------------------- */
 
@@ -222,7 +267,7 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   WGPUShaderSourceWGSL wgsl = WGPU_SHADER_SOURCE_WGSL_INIT;
   WGPUShaderModuleDescriptor smd = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
   WGPUShaderModule sm;
-  WGPUBindGroupLayoutEntry e[4];
+  WGPUBindGroupLayoutEntry e[3 + VT_TEX_BINDINGS];
   WGPUBindGroupLayoutDescriptor bgld = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
   WGPUPipelineLayoutDescriptor pld = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
   WGPUPipelineLayout pl;
@@ -237,26 +282,32 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   if (g->pipeline) wgpuRenderPipelineRelease(g->pipeline);
   g->pipeline = NULL;
 
-  wgsl.code = sv(k_shader);
+  /* The shader is kept in parts: C compilers need not accept string
+   * literals longer than 4095 characters. */
+  {
+    static char src[sizeof(k_shader_head) + sizeof(k_shader_glass) + sizeof(k_shader_fs)];
+    snprintf(src, sizeof(src), "%s%s%s", k_shader_head, k_shader_glass, k_shader_fs);
+    wgsl.code = sv(src);
+  }
   smd.nextInChain = &wgsl.chain;
   smd.label = sv("vibetype-2d");
   sm = wgpuDeviceCreateShaderModule(g->device, &smd);
   if (!sm) return -1;
 
   if (!g->bgl) {
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 3 + VT_TEX_BINDINGS; i++) {
       WGPUBindGroupLayoutEntry z = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
       e[i] = z;
       e[i].binding = (uint32_t)i;
       e[i].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+      if (i == 1 || i >= 3) {
+        e[i].texture.sampleType = WGPUTextureSampleType_Float;
+        e[i].texture.viewDimension = WGPUTextureViewDimension_2D;
+      }
     }
     e[0].buffer.type = WGPUBufferBindingType_Uniform;
-    e[1].texture.sampleType = WGPUTextureSampleType_Float;
-    e[1].texture.viewDimension = WGPUTextureViewDimension_2D;
     e[2].sampler.type = WGPUSamplerBindingType_Filtering;
-    e[3].texture.sampleType = WGPUTextureSampleType_Float;
-    e[3].texture.viewDimension = WGPUTextureViewDimension_2D;
-    bgld.entryCount = 4;
+    bgld.entryCount = 3 + VT_TEX_BINDINGS;
     bgld.entries = e;
     g->bgl = wgpuDeviceCreateBindGroupLayout(g->device, &bgld);
   }
@@ -286,6 +337,9 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   vbl.attributeCount = 6;
   vbl.attributes = attrs;
 
+  /* Straight-alpha source over a premultiplied destination: the result is
+   * premultiplied, which is what a see-through window hands the
+   * compositor (and the same as plain blending on an opaque one). */
   blend.color.operation = WGPUBlendOperation_Add;
   blend.color.srcFactor = WGPUBlendFactor_SrcAlpha;
   blend.color.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
@@ -319,26 +373,37 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   return 0;
 }
 
-static void rebuild_bind_group(vt_gpu *g) {
-  WGPUBindGroupEntry be[4];
-  WGPUBindGroupDescriptor bgd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-  int i;
+/* Three bind groups differ only in the snapshots they show: while
+ * snapshot A is drawn nothing is visible through glass; while B is drawn,
+ * A is; the final frame sees both. A texture is never bound while it is
+ * being drawn into. */
+static void rebuild_bind_groups(vt_gpu *g) {
+  int k, i;
   if (!g->atlas_view || !g->dummy_view) return;
-  if (g->bind_group) wgpuBindGroupRelease(g->bind_group);
-  for (i = 0; i < 4; i++) {
-    WGPUBindGroupEntry z = WGPU_BIND_GROUP_ENTRY_INIT;
-    be[i] = z;
-    be[i].binding = (uint32_t)i;
+  for (k = 0; k < 3; k++) {
+    WGPUBindGroupEntry be[3 + VT_TEX_BINDINGS];
+    WGPUBindGroupDescriptor bgd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    WGPUTextureView tv[VT_TEX_BINDINGS];
+    if (g->groups[k]) wgpuBindGroupRelease(g->groups[k]);
+    for (i = 0; i < 3 + VT_TEX_BINDINGS; i++) {
+      WGPUBindGroupEntry z = WGPU_BIND_GROUP_ENTRY_INIT;
+      be[i] = z;
+      be[i].binding = (uint32_t)i;
+    }
+    tv[0] = (k >= 1 && g->snap_view[0]) ? g->snap_view[0] : g->dummy_view;
+    tv[1] = (k >= 1 && g->blur_view[0][1]) ? g->blur_view[0][1] : g->dummy_view;
+    tv[2] = (k >= 2 && g->snap_view[1]) ? g->snap_view[1] : g->dummy_view;
+    tv[3] = (k >= 2 && g->blur_view[1][1]) ? g->blur_view[1][1] : g->dummy_view;
+    be[0].buffer = g->uniforms;
+    be[0].size = VT_UNIFORM_SIZE;
+    be[1].textureView = g->atlas_view;
+    be[2].sampler = g->sampler;
+    for (i = 0; i < VT_TEX_BINDINGS; i++) be[3 + i].textureView = tv[i];
+    bgd.layout = g->bgl;
+    bgd.entryCount = 3 + VT_TEX_BINDINGS;
+    bgd.entries = be;
+    g->groups[k] = wgpuDeviceCreateBindGroup(g->device, &bgd);
   }
-  be[0].buffer = g->uniforms;
-  be[0].size = 16;
-  be[1].textureView = g->atlas_view;
-  be[2].sampler = g->sampler;
-  be[3].textureView = g->blur_view[1] ? g->blur_view[1] : g->dummy_view;
-  bgd.layout = g->bgl;
-  bgd.entryCount = 4;
-  bgd.entries = be;
-  g->bind_group = wgpuDeviceCreateBindGroup(g->device, &bgd);
 }
 
 static WGPUTexture make_texture(vt_gpu *g, uint32_t w, uint32_t h, WGPUTextureFormat format,
@@ -356,47 +421,47 @@ static WGPUTexture make_texture(vt_gpu *g, uint32_t w, uint32_t h, WGPUTextureFo
 }
 
 static void release_targets(vt_gpu *g) {
-  int i;
-  for (i = 0; i < 4; i++) {
-    if (g->blur_groups[i]) wgpuBindGroupRelease(g->blur_groups[i]);
-    g->blur_groups[i] = NULL;
+  int l, i;
+  for (l = 0; l < 2; l++) {
+    for (i = 0; i < 4; i++) {
+      if (g->blur_groups[l][i]) wgpuBindGroupRelease(g->blur_groups[l][i]);
+      g->blur_groups[l][i] = NULL;
+    }
+    for (i = 0; i < 2; i++) {
+      if (g->blur_view[l][i]) wgpuTextureViewRelease(g->blur_view[l][i]);
+      if (g->blur[l][i]) wgpuTextureRelease(g->blur[l][i]);
+      g->blur_view[l][i] = NULL;
+      g->blur[l][i] = NULL;
+    }
+    if (g->snap_view[l]) wgpuTextureViewRelease(g->snap_view[l]);
+    if (g->snap[l]) wgpuTextureRelease(g->snap[l]);
+    g->snap_view[l] = NULL;
+    g->snap[l] = NULL;
   }
-  for (i = 0; i < 2; i++) {
-    if (g->blur_view[i]) wgpuTextureViewRelease(g->blur_view[i]);
-    if (g->blur[i]) wgpuTextureRelease(g->blur[i]);
-    g->blur_view[i] = NULL;
-    g->blur[i] = NULL;
-  }
-  if (g->backdrop_view) wgpuTextureViewRelease(g->backdrop_view);
-  if (g->backdrop) wgpuTextureRelease(g->backdrop);
-  g->backdrop_view = NULL;
-  g->backdrop = NULL;
   g->bd_width = g->bd_height = 0;
 }
 
-/* The backdrop and blur targets for a w x h frame: the backdrop at full
- * size, the blur at half size (four passes: across, down, then again
- * twice as wide, which gives a soft frosted look at little cost). */
+/* Two snapshots for a w x h frame, each kept sharp (full size) and blurred
+ * (half size, four passes: across, down, then again twice as wide). */
 static int ensure_targets(vt_gpu *g, uint32_t w, uint32_t h) {
   static const int src_of[4] = {-1, 0, 1, 0};
   static const float spread[4] = {1.5f, 1.5f, 3.5f, 3.5f};
   WGPUTextureUsage usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
   uint32_t hw = w / 2 ? w / 2 : 1, hh = h / 2 ? h / 2 : 1;
-  int i;
-  if (g->backdrop && g->bd_width == w && g->bd_height == h && g->bd_format == g->format) return 0;
+  int l, i, j;
+  if (g->snap[0] && g->bd_width == w && g->bd_height == h && g->bd_format == g->format) return 0;
   release_targets(g);
-  g->backdrop = make_texture(g, w, h, g->format, usage);
-  g->blur[0] = make_texture(g, hw, hh, g->format, usage);
-  g->blur[1] = make_texture(g, hw, hh, g->format, usage);
-  if (!g->backdrop || !g->blur[0] || !g->blur[1]) return -1;
-  g->backdrop_view = wgpuTextureCreateView(g->backdrop, NULL);
-  g->blur_view[0] = wgpuTextureCreateView(g->blur[0], NULL);
-  g->blur_view[1] = wgpuTextureCreateView(g->blur[1], NULL);
+  for (l = 0; l < 2; l++) {
+    g->snap[l] = make_texture(g, w, h, g->format, usage);
+    g->blur[l][0] = make_texture(g, hw, hh, g->format, usage);
+    g->blur[l][1] = make_texture(g, hw, hh, g->format, usage);
+    if (!g->snap[l] || !g->blur[l][0] || !g->blur[l][1]) return -1;
+    g->snap_view[l] = wgpuTextureCreateView(g->snap[l], NULL);
+    g->blur_view[l][0] = wgpuTextureCreateView(g->blur[l][0], NULL);
+    g->blur_view[l][1] = wgpuTextureCreateView(g->blur[l][1], NULL);
+  }
   for (i = 0; i < 4; i++) {
-    WGPUBindGroupEntry be[3];
-    WGPUBindGroupDescriptor bgd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
     float dir[4];
-    int j;
     if (!g->blur_uniforms[i]) {
       WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
       bd.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
@@ -407,29 +472,34 @@ static int ensure_targets(vt_gpu *g, uint32_t w, uint32_t h) {
     dir[1] = (i % 2 == 1) ? spread[i] / (float)hh : 0.0f;
     dir[2] = dir[3] = 0.0f;
     wgpuQueueWriteBuffer(g->queue, g->blur_uniforms[i], 0, dir, sizeof(dir));
-    for (j = 0; j < 3; j++) {
-      WGPUBindGroupEntry z = WGPU_BIND_GROUP_ENTRY_INIT;
-      be[j] = z;
-      be[j].binding = (uint32_t)j;
-    }
-    be[0].buffer = g->blur_uniforms[i];
-    be[0].size = 16;
-    be[1].textureView = src_of[i] < 0 ? g->backdrop_view : g->blur_view[src_of[i]];
-    be[2].sampler = g->sampler;
-    bgd.layout = g->blur_bgl;
-    bgd.entryCount = 3;
-    bgd.entries = be;
-    g->blur_groups[i] = wgpuDeviceCreateBindGroup(g->device, &bgd);
   }
+  for (l = 0; l < 2; l++)
+    for (i = 0; i < 4; i++) {
+      WGPUBindGroupEntry be[3];
+      WGPUBindGroupDescriptor bgd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+      for (j = 0; j < 3; j++) {
+        WGPUBindGroupEntry z = WGPU_BIND_GROUP_ENTRY_INIT;
+        be[j] = z;
+        be[j].binding = (uint32_t)j;
+      }
+      be[0].buffer = g->blur_uniforms[i];
+      be[0].size = 16;
+      be[1].textureView = src_of[i] < 0 ? g->snap_view[l] : g->blur_view[l][src_of[i]];
+      be[2].sampler = g->sampler;
+      bgd.layout = g->blur_bgl;
+      bgd.entryCount = 3;
+      bgd.entries = be;
+      g->blur_groups[l][i] = wgpuDeviceCreateBindGroup(g->device, &bgd);
+    }
   g->bd_width = w;
   g->bd_height = h;
   g->bd_format = g->format;
-  rebuild_bind_group(g);
+  rebuild_bind_groups(g);
   return 0;
 }
 
-int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, char *err,
-                size_t errlen) {
+int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, int want_transparent,
+                char *err, size_t errlen) {
   WGPURequestAdapterOptions ao = WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
   WGPURequestAdapterCallbackInfo aci = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
   WGPUDeviceDescriptor dd = WGPU_DEVICE_DESCRIPTOR_INIT;
@@ -441,6 +511,7 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, char *err,
   req_state st;
 
   memset(g, 0, sizeof(*g));
+  g->alpha_mode = WGPUCompositeAlphaMode_Opaque;
   g->instance = wgpuCreateInstance(NULL);
   if (!g->instance) {
     snprintf(err, errlen, "cannot create a WebGPU instance");
@@ -512,12 +583,23 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, char *err,
           break;
         }
       }
+      /* A see-through window needs the compositor to blend our alpha. */
+      g->alpha_mode = WGPUCompositeAlphaMode_Opaque;
+      for (i = 0; want_transparent && i < caps.alphaModeCount; i++)
+        if (caps.alphaModes[i] == WGPUCompositeAlphaMode_Premultiplied)
+          g->alpha_mode = WGPUCompositeAlphaMode_Premultiplied;
+      for (i = 0; want_transparent && g->alpha_mode == WGPUCompositeAlphaMode_Opaque &&
+                  i < caps.alphaModeCount;
+           i++)
+        if (caps.alphaModes[i] == WGPUCompositeAlphaMode_Unpremultiplied)
+          g->alpha_mode = WGPUCompositeAlphaMode_Unpremultiplied;
+      g->transparent = g->alpha_mode != WGPUCompositeAlphaMode_Opaque;
       wgpuSurfaceCapabilitiesFreeMembers(caps);
     }
   }
 
   bd.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
-  bd.size = 16;
+  bd.size = VT_UNIFORM_SIZE;
   g->uniforms = wgpuDeviceCreateBuffer(g->device, &bd);
   sd.magFilter = WGPUFilterMode_Linear;
   sd.minFilter = WGPUFilterMode_Linear;
@@ -525,7 +607,7 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, char *err,
   sd.addressModeV = WGPUAddressMode_ClampToEdge;
   g->sampler = wgpuDeviceCreateSampler(g->device, &sd);
   {
-    /* Seen through glass until the first backdrop is drawn. */
+    /* Seen through glass until the first snapshot is drawn. */
     WGPUTexelCopyTextureInfo dst = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
     WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
     WGPUExtent3D one = WGPU_EXTENT_3D_INIT;
@@ -551,11 +633,12 @@ void vt_gpu_shutdown(vt_gpu *g) {
   release_targets(g);
   for (i = 0; i < 4; i++)
     if (g->blur_uniforms[i]) wgpuBufferRelease(g->blur_uniforms[i]);
+  for (i = 0; i < 3; i++)
+    if (g->groups[i]) wgpuBindGroupRelease(g->groups[i]);
   if (g->blur_pipeline) wgpuRenderPipelineRelease(g->blur_pipeline);
   if (g->blur_bgl) wgpuBindGroupLayoutRelease(g->blur_bgl);
   if (g->dummy_view) wgpuTextureViewRelease(g->dummy_view);
   if (g->dummy) wgpuTextureRelease(g->dummy);
-  if (g->bind_group) wgpuBindGroupRelease(g->bind_group);
   if (g->bgl) wgpuBindGroupLayoutRelease(g->bgl);
   if (g->pipeline) wgpuRenderPipelineRelease(g->pipeline);
   if (g->vbuf) wgpuBufferRelease(g->vbuf);
@@ -576,18 +659,10 @@ int vt_gpu_set_atlas(vt_gpu *g, const uint8_t *pixels, uint32_t w, uint32_t h) {
   WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
   WGPUExtent3D size = WGPU_EXTENT_3D_INIT;
   if (!g->atlas) {
-    WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
-    td.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
-    td.dimension = WGPUTextureDimension_2D;
-    td.size.width = w;
-    td.size.height = h;
-    td.size.depthOrArrayLayers = 1;
-    td.format = WGPUTextureFormat_R8Unorm;
-    td.mipLevelCount = 1;
-    td.sampleCount = 1;
-    g->atlas = wgpuDeviceCreateTexture(g->device, &td);
+    g->atlas = make_texture(g, w, h, WGPUTextureFormat_R8Unorm,
+                            WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst);
     g->atlas_view = wgpuTextureCreateView(g->atlas, NULL);
-    rebuild_bind_group(g);
+    rebuild_bind_groups(g);
   }
   dst.texture = g->atlas;
   layout.bytesPerRow = w;
@@ -609,18 +684,21 @@ void vt_gpu_resize(vt_gpu *g, uint32_t width, uint32_t height) {
   cfg.usage = WGPUTextureUsage_RenderAttachment;
   cfg.width = width;
   cfg.height = height;
-  cfg.alphaMode = WGPUCompositeAlphaMode_Auto;
+  cfg.alphaMode = g->alpha_mode;
   cfg.presentMode = WGPUPresentMode_Fifo;
   wgpuSurfaceConfigure(g->surface, &cfg);
 }
 
-static void upload(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, uint32_t w,
-                   uint32_t h) {
-  float u[4];
+static void upload(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, uint32_t w, uint32_t h,
+                   const vt_gpu_frame *f) {
+  float u[8];
   uint64_t need = (uint64_t)nverts * sizeof(vt_vertex);
   u[0] = (float)w;
   u[1] = (float)h;
-  u[2] = u[3] = 0.0f;
+  u[2] = f->mouse_x;
+  u[3] = f->mouse_y;
+  u[4] = f->transparent ? 1.0f : 0.0f;
+  u[5] = u[6] = u[7] = 0.0f;
   wgpuQueueWriteBuffer(g->queue, g->uniforms, 0, u, sizeof(u));
   if (need == 0) return;
   if (need > g->vbuf_size) {
@@ -636,9 +714,9 @@ static void upload(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, uint32_t 
   wgpuQueueWriteBuffer(g->queue, g->vbuf, 0, verts, (size_t)need);
 }
 
-static void draw_pass(vt_gpu *g, WGPUCommandEncoder enc, WGPUTextureView view,
-                      uint32_t w, uint32_t h, uint32_t nverts, const vt_draw_cmd *cmds,
-                      uint32_t ncmds, uint32_t clear) {
+static void draw_pass(vt_gpu *g, WGPUCommandEncoder enc, WGPUTextureView view, uint32_t w,
+                      uint32_t h, uint32_t nverts, const vt_draw_cmd *cmds, uint32_t ncmds,
+                      WGPUBindGroup group, uint32_t clear) {
   WGPURenderPassColorAttachment ca = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
   WGPURenderPassEncoder pass;
@@ -653,9 +731,9 @@ static void draw_pass(vt_gpu *g, WGPUCommandEncoder enc, WGPUTextureView view,
   rp.colorAttachmentCount = 1;
   rp.colorAttachments = &ca;
   pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  if (nverts > 0 && g->bind_group) {
+  if (nverts > 0 && group) {
     wgpuRenderPassEncoderSetPipeline(pass, g->pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, g->bind_group, 0, NULL);
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, NULL);
     wgpuRenderPassEncoderSetVertexBuffer(pass, 0, g->vbuf, 0,
                                          (uint64_t)nverts * sizeof(vt_vertex));
     for (i = 0; i < ncmds; i++) {
@@ -673,39 +751,44 @@ static void draw_pass(vt_gpu *g, WGPUCommandEncoder enc, WGPUTextureView view,
   wgpuRenderPassEncoderRelease(pass);
 }
 
-static void blur_pass(vt_gpu *g, WGPUCommandEncoder enc, int i) {
+static void blur_pass(vt_gpu *g, WGPUCommandEncoder enc, int level, int i) {
   WGPURenderPassColorAttachment ca = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
   WGPURenderPassEncoder pass;
-  ca.view = g->blur_view[i % 2];
+  ca.view = g->blur_view[level][i % 2];
   ca.loadOp = WGPULoadOp_Clear;
   ca.storeOp = WGPUStoreOp_Store;
   rp.colorAttachmentCount = 1;
   rp.colorAttachments = &ca;
   pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
   wgpuRenderPassEncoderSetPipeline(pass, g->blur_pipeline);
-  wgpuRenderPassEncoderSetBindGroup(pass, 0, g->blur_groups[i], 0, NULL);
+  wgpuRenderPassEncoderSetBindGroup(pass, 0, g->blur_groups[level][i], 0, NULL);
   wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
   wgpuRenderPassEncoderEnd(pass);
   wgpuRenderPassEncoderRelease(pass);
 }
 
-/* The backdrop (commands before backdrop_cmds) into its own texture, blurred
- * for glass, then the whole frame. */
+/* Snapshot A (the backdrop) and B (backdrop and page), each blurred, then
+ * the whole frame. */
 static void encode(vt_gpu *g, WGPUCommandEncoder enc, WGPUTextureView view, uint32_t w,
                    uint32_t h, uint32_t nverts, const vt_draw_cmd *cmds, uint32_t ncmds,
-                   uint32_t backdrop_cmds, uint32_t clear) {
-  if (backdrop_cmds > 0 && backdrop_cmds <= ncmds && ensure_targets(g, w, h) == 0) {
-    int i;
-    draw_pass(g, enc, g->backdrop_view, w, h, nverts, cmds, backdrop_cmds, clear);
-    for (i = 0; i < 4; i++) blur_pass(g, enc, i);
+                   const vt_gpu_frame *f) {
+  uint32_t split[2];
+  int l, i;
+  split[0] = f->backdrop_cmds;
+  split[1] = f->overlay_cmds;
+  if (split[0] > 0 && split[0] <= ncmds && ensure_targets(g, w, h) == 0) {
+    for (l = 0; l < 2; l++) {
+      if (split[l] == 0 || split[l] > ncmds) continue;
+      draw_pass(g, enc, g->snap_view[l], w, h, nverts, cmds, split[l], g->groups[l], f->clear);
+      for (i = 0; i < 4; i++) blur_pass(g, enc, l, i);
+    }
   }
-  draw_pass(g, enc, view, w, h, nverts, cmds, ncmds, clear);
+  draw_pass(g, enc, view, w, h, nverts, cmds, ncmds, g->groups[2], f->clear);
 }
 
-int vt_gpu_present(vt_gpu *g, const vt_vertex *verts, uint32_t nverts,
-                   const vt_draw_cmd *cmds, uint32_t ncmds, uint32_t backdrop_cmds,
-                   uint32_t clear_rgba) {
+int vt_gpu_present(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, const vt_draw_cmd *cmds,
+                   uint32_t ncmds, const vt_gpu_frame *f) {
   WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
   WGPUTextureView view;
   WGPUCommandEncoder enc;
@@ -722,10 +805,10 @@ int vt_gpu_present(vt_gpu *g, const vt_vertex *verts, uint32_t nverts,
     }
     return st.status == WGPUSurfaceGetCurrentTextureStatus_Timeout ? 1 : -1;
   }
-  upload(g, verts, nverts, g->width, g->height);
+  upload(g, verts, nverts, g->width, g->height, f);
   view = wgpuTextureCreateView(st.texture, NULL);
   enc = wgpuDeviceCreateCommandEncoder(g->device, NULL);
-  encode(g, enc, view, g->width, g->height, nverts, cmds, ncmds, backdrop_cmds, clear_rgba);
+  encode(g, enc, view, g->width, g->height, nverts, cmds, ncmds, f);
   cb = wgpuCommandEncoderFinish(enc, NULL);
   wgpuQueueSubmit(g->queue, 1, &cb);
   wgpuSurfacePresent(g->surface);
@@ -750,11 +833,9 @@ static void on_mapped(WGPUMapAsyncStatus status, WGPUStringView message, void *u
   m->done = 1;
 }
 
-int vt_gpu_render_offscreen(vt_gpu *g, uint32_t width, uint32_t height,
-                            const vt_vertex *verts, uint32_t nverts,
-                            const vt_draw_cmd *cmds, uint32_t ncmds, uint32_t backdrop_cmds,
-                            uint32_t clear_rgba, uint8_t *out) {
-  WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
+int vt_gpu_render_offscreen(vt_gpu *g, uint32_t width, uint32_t height, const vt_vertex *verts,
+                            uint32_t nverts, const vt_draw_cmd *cmds, uint32_t ncmds,
+                            const vt_gpu_frame *f, uint8_t *out) {
   WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
   WGPUTexelCopyTextureInfo src = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
   WGPUTexelCopyBufferInfo dst = WGPU_TEXEL_COPY_BUFFER_INFO_INIT;
@@ -769,24 +850,20 @@ int vt_gpu_render_offscreen(vt_gpu *g, uint32_t width, uint32_t height,
   uint32_t stride = (width * 4 + 255u) & ~255u, y;
   int i, rc = -1;
 
-  if (g->format != WGPUTextureFormat_RGBA8Unorm) create_pipeline(g, WGPUTextureFormat_RGBA8Unorm);
-  td.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
-  td.dimension = WGPUTextureDimension_2D;
-  td.size.width = width;
-  td.size.height = height;
-  td.size.depthOrArrayLayers = 1;
-  td.format = WGPUTextureFormat_RGBA8Unorm;
-  td.mipLevelCount = 1;
-  td.sampleCount = 1;
-  tex = wgpuDeviceCreateTexture(g->device, &td);
+  if (g->format != WGPUTextureFormat_RGBA8Unorm) {
+    create_pipeline(g, WGPUTextureFormat_RGBA8Unorm);
+    rebuild_bind_groups(g);
+  }
+  tex = make_texture(g, width, height, WGPUTextureFormat_RGBA8Unorm,
+                     WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc);
   view = wgpuTextureCreateView(tex, NULL);
   bd.usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst;
   bd.size = (uint64_t)stride * height;
   rb = wgpuDeviceCreateBuffer(g->device, &bd);
 
-  upload(g, verts, nverts, width, height);
+  upload(g, verts, nverts, width, height, f);
   enc = wgpuDeviceCreateCommandEncoder(g->device, NULL);
-  encode(g, enc, view, width, height, nverts, cmds, ncmds, backdrop_cmds, clear_rgba);
+  encode(g, enc, view, width, height, nverts, cmds, ncmds, f);
   src.texture = tex;
   dst.buffer = rb;
   dst.layout.bytesPerRow = stride;

@@ -54,6 +54,13 @@ typedef struct vt_app {
   double flash_until;
   float scroll;
   float page_scroll[8]; /* per page, for pages taller than the window */
+  float page_top;       /* where a scrolling page's floating header sits */
+  /* Animation: the sliding tab selection (position and speed). */
+  float tab_y, tab_v;
+  double anim_time;
+  int animating;
+  int see_through; /* the window shows the desktop behind it */
+  int animate_bg;  /* the backdrop lights drift (settings.animate) */
 
   /* practice / speed: a private engine fed by the window's key events */
   vt_engine *eng;
@@ -91,7 +98,7 @@ typedef struct vt_app {
 
   /* settings */
   float set_window, set_overlap;
-  int set_auto_space, set_auto_cap, set_undo, set_popup;
+  int set_auto_space, set_auto_cap, set_undo, set_popup, set_see_through;
   int finger_guide; /* practice: colour keys by finger (settings.finger_guide) */
   char set_layout[64], saved_layout[64]; /* keyboard_layout (Linux) */
   int settings_dirty;
@@ -127,6 +134,8 @@ void vt_app_focus(vt_app *a, int focused);
 /* How many practice items are unlocked (exposed for tests). */
 int vt_app_lesson_unlocked(const vt_app *a);
 /* Next time the app needs a frame without input (0 = only on input). */
+/* Ends running animations at their final state (for screenshots). */
+void vt_app_settle(vt_app *a);
 double vt_app_next_wakeup(const vt_app *a);
 /* Compute conflict risk with fn (e.g. the GPU); NULL = CPU reference. */
 void vt_app_set_conflict_engine(vt_app *a,

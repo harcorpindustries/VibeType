@@ -55,6 +55,8 @@ typedef struct vt_settings {
   int stats_enabled;           /* keep usage counts (off by default) */
   int popup;                   /* show a pop-up when a chord fires */
   int finger_guide;            /* practice: show which finger presses each key */
+  int see_through;             /* window: show the blurred desktop behind it */
+  int animate;                 /* window: let the background lights drift */
   char keyboard_layout[64];    /* Linux: "" = follow the desktop, or "de" */
   char packs[8][32];           /* enabled built-in chord packs */
   char disabled_apps[16][64];  /* chords are off while these apps have focus */

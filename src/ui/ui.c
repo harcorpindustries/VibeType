@@ -17,27 +17,27 @@ uint32_t ui_id(const char *s, int n) {
 }
 
 void ui_theme_dark(vt_theme *t) {
-  /* Harcorp Industries: near-black surfaces with white as the one accent.
-   * Panels are liquid glass over a softly lit backdrop; colour is kept for
-   * meaning only (status, risk, fingers). Text keeps a contrast ratio of
-   * at least 4.5:1 on every surface. */
-  t->bg = VT_RGBA(5, 5, 7, 255);
-  t->panel = VT_RGBA(17, 18, 22, 255);
-  t->panel2 = VT_RGBA(28, 29, 35, 255);
-  t->border = VT_RGBA(48, 50, 58, 255);
-  t->text = VT_RGBA(244, 244, 246, 255);
-  t->text_dim = VT_RGBA(152, 155, 166, 255);
-  t->accent = VT_RGBA(246, 246, 248, 255);
-  t->accent_text = VT_RGBA(10, 10, 12, 255);
-  t->good = VT_RGBA(74, 222, 128, 255);
-  t->bad = VT_RGBA(248, 113, 113, 255);
-  t->warn = VT_RGBA(251, 191, 36, 255);
-  t->key = VT_RGBA(24, 25, 30, 255);
-  t->key_text = VT_RGBA(205, 207, 215, 255);
-  t->key_target = VT_RGBA(246, 246, 248, 255);
-  t->key_down = VT_RGBA(56, 189, 248, 255);
-  t->glass = VT_RGBA(14, 15, 19, 150);
-  t->glass_hi = VT_RGBA(40, 42, 50, 150);
+  /* Tailwind CSS colours: the zinc greys with white as the one accent
+   * (Harcorp Industries); emerald, red and amber for status only. Body
+   * text (zinc-100 on zinc-950) is about 18:1, secondary text (zinc-400)
+   * over 7:1. */
+  t->bg = VT_RGBA(9, 9, 11, 255);          /* zinc-950 */
+  t->panel = VT_RGBA(24, 24, 27, 255);     /* zinc-900 */
+  t->panel2 = VT_RGBA(39, 39, 42, 255);    /* zinc-800 */
+  t->border = VT_RGBA(63, 63, 70, 255);    /* zinc-700 */
+  t->text = VT_RGBA(244, 244, 245, 255);   /* zinc-100 */
+  t->text_dim = VT_RGBA(161, 161, 170, 255); /* zinc-400 */
+  t->accent = VT_RGBA(255, 255, 255, 255); /* white */
+  t->accent_text = VT_RGBA(9, 9, 11, 255); /* zinc-950 */
+  t->good = VT_RGBA(52, 211, 153, 255);    /* emerald-400 */
+  t->bad = VT_RGBA(248, 113, 113, 255);    /* red-400 */
+  t->warn = VT_RGBA(251, 191, 36, 255);    /* amber-400 */
+  t->key = VT_RGBA(24, 24, 27, 255);       /* zinc-900 */
+  t->key_text = VT_RGBA(212, 212, 216, 255); /* zinc-300 */
+  t->key_target = VT_RGBA(255, 255, 255, 255);
+  t->key_down = VT_RGBA(56, 189, 248, 255); /* sky-400 */
+  t->glass = VT_RGBA(24, 24, 27, 140);     /* zinc-900 at 55% */
+  t->glass_hi = VT_RGBA(63, 63, 70, 140);  /* zinc-700 at 55% */
 }
 
 void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in) {
@@ -73,11 +73,17 @@ int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const c
   if (u->active == id && u->in.mouse_down)
     bg = primary ? ui_mix(u->th.accent, u->th.text_dim, 0.4f) : u->th.border;
   if (primary) {
-    cv_rect(u->cv, x, y, w, h, h * 0.5f, bg);
+    cv_rect(u->cv, x, y, w, h, VT_R_SM, bg);
   } else {
-    /* Secondary buttons are small panes of glass. */
-    cv_glass(u->cv, x, y, w, h, h * 0.5f, hover ? u->th.glass_hi : u->th.glass);
-    if (u->active == id && u->in.mouse_down) cv_rect(u->cv, x, y, w, h, h * 0.5f, VT_RGBA(255, 255, 255, 20));
+    /* Secondary buttons float: glass that bends whatever lies beneath,
+     * pressing in a little while held. */
+    float in = (u->active == id && u->in.mouse_down) ? 2.0f : 0.0f;
+    cv_layer(u->cv, 1);
+    cv_glass(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM,
+             hover ? u->th.glass_hi : u->th.glass);
+    cv_text_center(u->cv, VT_FONT_BODY, x, y, w, h, label, fg);
+    cv_layer(u->cv, 0);
+    return clicked;
   }
   cv_text_center(u->cv, VT_FONT_BODY, x, y, w, h, label, fg);
   return clicked;
@@ -169,9 +175,9 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
     u->caret = strlen(buf);
     u->focus_next = 0;
   }
-  cv_rect(u->cv, x, y, w, h, 9.0f, VT_RGBA(0, 0, 0, 90));
-  if (u->focus == id) cv_frame(u->cv, x, y, w, h, 9.0f, 1.5f, u->th.accent);
-  else cv_frame(u->cv, x, y, w, h, 9.0f, 1.0f, hover ? u->th.text_dim : u->th.border);
+  cv_rect(u->cv, x, y, w, h, VT_R_SM, VT_RGBA(0, 0, 0, 90));
+  if (u->focus == id) cv_frame(u->cv, x, y, w, h, VT_R_SM, 1.5f, u->th.accent);
+  else cv_frame(u->cv, x, y, w, h, VT_R_SM, 1.0f, hover ? u->th.text_dim : u->th.border);
   ty = y + (h - (f->ascent + f->descent)) * 0.5f;
   cv_clip_push(u->cv, x + 6.0f, y, w - 12.0f, h);
   if (buf[0]) cv_text(u->cv, font, x + 10.0f, ty, buf, u->th.text);
@@ -194,8 +200,8 @@ int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *l
     *value = !*value;
     changed = 1;
   }
-  cv_rect(u->cv, x, y, w, h, 11.0f, *value ? u->th.accent : u->th.border);
-  cv_rect(u->cv, *value ? x + w - 19.0f : x + 3.0f, y + 3.0f, 16.0f, 16.0f, 8.0f,
+  cv_rect(u->cv, x, y, w, h, VT_R_SM, *value ? u->th.accent : u->th.border);
+  cv_rect(u->cv, *value ? x + w - 19.0f : x + 3.0f, y + 3.0f, 16.0f, 16.0f, 1.0f,
           *value ? u->th.accent_text : u->th.text_dim);
   cv_text(u->cv, VT_FONT_BODY, x + w + 12.0f, y + 2.0f, label, u->th.text);
   return changed;
@@ -220,9 +226,9 @@ int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, fl
   }
   if (t < 0.0f) t = 0.0f;
   if (t > 1.0f) t = 1.0f;
-  cv_rect(u->cv, x, y + 9.0f, w, 4.0f, 2.0f, u->th.border);
-  cv_rect(u->cv, x, y + 9.0f, w * t, 4.0f, 2.0f, u->th.accent);
-  cv_rect(u->cv, x + w * t - 9.0f, y + 2.0f, 18.0f, 18.0f, 9.0f,
+  cv_rect(u->cv, x, y + 9.0f, w, 4.0f, VT_R_NONE, u->th.border);
+  cv_rect(u->cv, x, y + 9.0f, w * t, 4.0f, VT_R_NONE, u->th.accent);
+  cv_rect(u->cv, x + w * t - 9.0f, y + 2.0f, 18.0f, 18.0f, VT_R_SM,
           hover || u->active == id ? VT_RGBA(255, 255, 255, 255) : u->th.text);
   return changed;
 }
@@ -232,9 +238,9 @@ int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char
   int hover = ui_hover(u, x, y, w, h), clicked = 0;
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
-  if (selected) cv_glass(u->cv, x, y, w, h, 10.0f, u->th.glass_hi);
-  else if (hover) cv_rect(u->cv, x, y, w, h, 10.0f, VT_RGBA(255, 255, 255, 10));
-  if (selected) cv_rect(u->cv, x + 6.0f, y + 10.0f, 3.0f, h - 20.0f, 1.5f, u->th.accent);
+  /* The selected tab's glass is drawn by the caller (it slides between
+   * tabs); here only the hover wash and the label. */
+  if (!selected && hover) cv_rect(u->cv, x, y, w, h, VT_R_SM, VT_RGBA(255, 255, 255, 10));
   cv_text(u->cv, VT_FONT_BODY, x + 16.0f,
           y + (h - u->cv->fonts->f[VT_FONT_BODY].ascent -
                u->cv->fonts->f[VT_FONT_BODY].descent) * 0.5f,
@@ -244,7 +250,7 @@ int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char
 
 void ui_badge(vt_ui *u, float x, float y, const char *label, uint32_t bg, uint32_t fg) {
   float w = vt_text_width(u->cv->fonts, VT_FONT_SMALL, label) + 16.0f;
-  cv_rect(u->cv, x, y, w, 22.0f, 11.0f, bg);
+  cv_rect(u->cv, x, y, w, 22.0f, VT_R_SM, bg);
   cv_text_center(u->cv, VT_FONT_SMALL, x, y, w, 22.0f, label, fg);
 }
 
@@ -299,11 +305,11 @@ uint32_t ui_finger_color(int finger) {
   /* One colour per finger, the same on both hands; all keep white text
    * readable. */
   static const uint32_t c[5] = {
-      VT_RGBA(219, 39, 119, 255), /* pinky: pink */
-      VT_RGBA(217, 119, 6, 255),  /* ring: amber */
-      VT_RGBA(22, 163, 74, 255),  /* middle: green */
-      VT_RGBA(37, 99, 235, 255),  /* index: blue */
-      VT_RGBA(13, 148, 136, 255)  /* thumb: teal */
+      VT_RGBA(219, 39, 119, 255), /* pinky: pink-600 */
+      VT_RGBA(217, 119, 6, 255),  /* ring: amber-600 */
+      VT_RGBA(22, 163, 74, 255),  /* middle: green-600 */
+      VT_RGBA(37, 99, 235, 255),  /* index: blue-600 */
+      VT_RGBA(13, 148, 136, 255)  /* thumb: teal-600 */
   };
   if (finger < 0 || finger >= VT_FINGER_COUNT) return 0;
   return c[finger < 5 ? finger : 9 - finger];
@@ -338,7 +344,7 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
         bg = ui_finger_color(fingers[k->key]);
         fg = VT_RGBA(255, 255, 255, 255);
       }
-      cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, unit * 0.14f, bg);
+      cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, VT_R_SM, bg);
       if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 34.0f) {
         /* The key, and below it the finger that presses it. */
         cv_text_center(u->cv,
@@ -354,7 +360,7 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
           int hf = vt_finger_home(k->key);
           if (hf != VT_FINGER_NONE)
             cv_rect(u->cv, px + gap + unit * 0.18f, py + unit - gap - unit * 0.1f,
-                    w - 2.0f * gap - unit * 0.36f, unit * 0.05f, unit * 0.025f,
+                    w - 2.0f * gap - unit * 0.36f, unit * 0.05f, VT_R_NONE,
                     ui_mix(u->th.key, ui_finger_color(hf), 0.7f));
         }
         cv_text_center(u->cv,

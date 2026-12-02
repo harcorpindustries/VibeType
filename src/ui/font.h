@@ -5,12 +5,12 @@
 #include <stdint.h>
 
 enum {
-  VT_FONT_SMALL = 0, /* 13 px */
-  VT_FONT_BODY,      /* 15 px */
-  VT_FONT_HEAD,      /* 20 px */
-  VT_FONT_TITLE,     /* 28 px */
-  VT_FONT_HUGE,      /* 56 px */
-  VT_FONT_MONO,      /* 22 px */
+  VT_FONT_SMALL = 0, /* 12 px, text-xs */
+  VT_FONT_BODY,      /* 14 px, text-sm */
+  VT_FONT_HEAD,      /* 18 px, text-lg semibold */
+  VT_FONT_TITLE,     /* 24 px, text-2xl semibold */
+  VT_FONT_HUGE,      /* 48 px, text-5xl semibold */
+  VT_FONT_MONO,      /* 18 px */
   VT_FONT_COUNT
 };
 
