@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(VibeType VERSION 0.4.3 LANGUAGES C)
+project(VibeType VERSION 0.5.0 LANGUAGES C)
 if(APPLE)
   enable_language(OBJC)
 endif()
@@ -31,6 +31,7 @@ add_library(vt_core STATIC
   src/core/macro.c
   src/core/conflict.c
   src/core/words_en.c
+  src/core/fingers.c
   src/core/packs.c
   src/core/stats.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c

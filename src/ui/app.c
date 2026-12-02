@@ -11,6 +11,7 @@
 #include "ipc.h"
 #include "sys.h"
 #include "vibetype/expand.h"
+#include "vibetype/fingers.h"
 #include "vibetype/keys.h"
 #include "vibetype/packs.h"
 #include "vibetype/platform.h"
@@ -298,6 +299,7 @@ static void load_dict(vt_app *a) {
   a->set_auto_cap = a->dict.settings.auto_capitalize;
   a->set_undo = a->dict.settings.undo_enabled;
   a->set_popup = a->dict.settings.popup;
+  a->finger_guide = a->dict.settings.finger_guide;
   snprintf(a->set_layout, sizeof(a->set_layout), "%s", a->dict.settings.keyboard_layout);
   memcpy(a->saved_layout, a->set_layout, sizeof(a->saved_layout));
   a->settings_dirty = 0;
@@ -804,7 +806,37 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
     unit = (w - 80.0f) / 15.0f;
     if (unit > 46.0f) unit = 46.0f;
     kbw = ui_keyboard_width(unit);
-    ui_keyboard(u, cx - kbw * 0.5f, y + 236.0f, unit, e->keys.w, a->held);
+    if (a->finger_guide) {
+      /* Which finger presses which key. Keys that share a finger in normal
+       * typing are spread over free neighbours, since a chord holds them
+       * all at once. */
+      int8_t fingers[256];
+      if (vt_finger_plan(e->keys.w, fingers) > 0)
+        cv_text_center(u->cv, VT_FONT_SMALL, x, y + 214.0f, w, 20.0f,
+                       "Some keys share a finger: try a different hand position, or a "
+                       "different chord.",
+                       u->th.warn);
+      ui_keyboard_guide(u, cx - kbw * 0.5f, y + 236.0f, unit, e->keys.w, a->held, fingers);
+      {
+        /* Colour legend, where the page is tall enough for it. */
+        float ly = y + 236.0f + unit * 5.0f + 42.0f, lw = 0.0f, lx;
+        int f;
+        if (ly + 16.0f <= y + h - 130.0f) {
+          for (f = VT_FINGER_L_PINKY; f <= VT_FINGER_L_THUMB; f++)
+            lw += 14.0f + vt_text_width(u->cv->fonts, VT_FONT_SMALL, vt_finger_short_name(f)) +
+                  22.0f;
+          lx = cx - (lw - 22.0f) * 0.5f;
+          for (f = VT_FINGER_L_PINKY; f <= VT_FINGER_L_THUMB; f++) {
+            const char *nm = vt_finger_short_name(f);
+            cv_rect(u->cv, lx, ly + 4.0f, 10.0f, 10.0f, 5.0f, ui_finger_color(f));
+            cv_text(u->cv, VT_FONT_SMALL, lx + 14.0f, ly, nm, u->th.text_dim);
+            lx += 14.0f + vt_text_width(u->cv->fonts, VT_FONT_SMALL, nm) + 22.0f;
+          }
+        }
+      }
+    } else {
+      ui_keyboard(u, cx - kbw * 0.5f, y + 236.0f, unit, e->keys.w, a->held);
+    }
 
     if (a->result[0] && a->now - a->result_time < 3.0)
       cv_text_center(u->cv, VT_FONT_HEAD, x, y + 246.0f + unit * 5.0f, w, 30.0f, a->result,
@@ -841,6 +873,16 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   cv_text_center(u->cv, VT_FONT_BODY, x, y + h - 64.0f, w, 24.0f, tmp, u->th.text_dim);
   if (ui_button(u, ui_id("skip", 0), x + w - 120.0f, y + 100.0f, 100.0f, 34.0f, "Skip", 0))
     pick_target(a);
+  if (ui_toggle(u, ui_id("finger_guide", 0), x + w - 290.0f, y + 106.0f, &a->finger_guide,
+                "Fingers")) {
+    char err[512];
+    a->dict.settings.finger_guide = a->finger_guide;
+    if (vt_cfg_set_setting(a->config_path, "finger_guide", a->finger_guide ? "true" : "false",
+                           err, sizeof(err)) != 0) {
+      snprintf(tmp, sizeof(tmp), "Could not save: %.200s", err);
+      flash(a, 0, tmp);
+    }
+  }
 }
 
 static void screen_speed(vt_app *a, float x, float y, float w, float h) {

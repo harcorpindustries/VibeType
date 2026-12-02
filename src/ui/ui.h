@@ -58,6 +58,14 @@ void ui_badge(vt_ui *u, float x, float y, const char *label, uint32_t bg, uint32
 /* On-screen keyboard (US layout). target/down: 256-bit key sets. */
 void ui_keyboard(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
                  const uint64_t down[4]);
+/* The practice keyboard with a finger guide: target keys in the colour of
+ * the finger that presses them (fingers[key], from vt_finger_plan) with its
+ * name, and a thin strip on every other key for its home finger. */
+void ui_keyboard_guide(vt_ui *u, float x, float y, float unit, const uint64_t target[4],
+                       const uint64_t down[4], const int8_t fingers[256]);
+/* The colour for a finger (VT_FINGER_*); the same finger of both hands
+ * shares it. */
+uint32_t ui_finger_color(int finger);
 float ui_keyboard_width(float unit);
 /* Keyboard coloured by how often each key was pressed. */
 void ui_keyboard_heat(vt_ui *u, float x, float y, float unit, const uint64_t counts[256]);

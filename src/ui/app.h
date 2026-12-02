@@ -87,6 +87,7 @@ typedef struct vt_app {
   /* settings */
   float set_window, set_overlap;
   int set_auto_space, set_auto_cap, set_undo, set_popup;
+  int finger_guide; /* practice: colour keys by finger (settings.finger_guide) */
   char set_layout[64], saved_layout[64]; /* keyboard_layout (Linux) */
   int settings_dirty;
   char set_disabled[512], saved_disabled[512]; /* comma-separated app names */

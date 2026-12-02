@@ -23,6 +23,7 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 #define H 740u
 
 #include "vt_png.h"
+#include "vibetype/fingers.h"
 
 /* ---- checks ---------------------------------------------------------- */
 static uint32_t px(const uint8_t *img, uint32_t x, uint32_t y) {
@@ -135,8 +136,14 @@ int main(void) {
     VT_CHECK(count_color(img, 12, (uint32_t)(84 + s * 44), 16, (uint32_t)(84 + s * 44 + 38),
                          app->ui.th.accent) > 10);
     VT_CHECK(count_bright(img, 242, 32, 600, 70) > 150);
-    if (s == VT_SCREEN_PRACTICE)
-      VT_CHECK(count_color(img, 242, 260, W - 30, 520, app->ui.th.key_target) > 3000);
+    if (s == VT_SCREEN_PRACTICE) {
+      /* The finger guide (on by default) colours the target keys by finger. */
+      int f;
+      size_t n = 0;
+      for (f = VT_FINGER_L_PINKY; f <= VT_FINGER_L_THUMB; f++)
+        n += count_color(img, 242, 260, W - 30, 520, ui_finger_color(f));
+      VT_CHECK(n > 3000);
+    }
   }
   if (gpu.error[0]) fprintf(stderr, "gpu reported: %s\n", gpu.error);
   VT_CHECK(gpu.error[0] == '\0');
