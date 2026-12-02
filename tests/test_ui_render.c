@@ -145,8 +145,6 @@ int main(void) {
       memset(&fr, 0, sizeof(fr));
       fr.backdrop_cmds = cv.backdrop_cmds;
       fr.overlay_cmds = cv.overlay_cmds;
-      fr.mouse_x = (float)W * 0.7f; /* lights the glass as a pointer would */
-      fr.mouse_y = 120.0f;
       fr.clear = app->ui.th.bg;
       VT_CHECK(cv.overlay_cmds > cv.backdrop_cmds);
       VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, W, H, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img),

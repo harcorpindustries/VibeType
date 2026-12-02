@@ -12,7 +12,7 @@
  * glass sees snapshot B (backdrop and page). Each snapshot comes sharp and
  * blurred. */
 static const char k_shader_head[] =
-    "struct U { size: vec2<f32>, mouse: vec2<f32>, flags: vec4<f32> };\n"
+    "struct U { size: vec2<f32>, pad: vec2<f32>, flags: vec4<f32> };\n"
     "@group(0) @binding(0) var<uniform> u: U;\n"
     "@group(0) @binding(1) var atlas: texture_2d<f32>;\n"
     "@group(0) @binding(2) var samp: sampler;\n"
@@ -43,8 +43,8 @@ static const char k_shader_head[] =
      * gives a 3D surface normal; the view ray refracts through it (index
      * 1.5, a little more for blue than red, so edges fringe); the bent ray
      * picks what lies beneath. Then tint (stronger over bright content),
-     * Fresnel reflection at grazing angles and a specular highlight from
-     * the pointer and from a soft light at the top left. */
+     * Fresnel reflection at grazing angles and a specular highlight from a
+     * soft light at the top left. */
     "";
 static const char k_shader_glass[] =
     "fn glass(snap: texture_2d<f32>, blur: texture_2d<f32>, pos: vec2<f32>, local: vec2<f32>,\n"
@@ -78,15 +78,7 @@ static const char k_shader_glass[] =
     "  let fres = 0.04 + 0.96 * pow(1.0 - clamp(N.z, 0.0, 1.0), 5.0);\n"
     "  rgb = rgb + fres * (vec3<f32>(0.55, 0.55, 0.58) + 0.4 * soft.rgb);\n"
     "  let Lk = normalize(vec3<f32>(-0.45, -0.85, 0.6));\n"
-    "  var spec = pow(max(dot(N, normalize(Lk + V)), 0.0), 40.0) * 0.55;\n"
-    "  if (u.mouse.x >= 0.0) {\n"
-    "    let toward = vec3<f32>(u.mouse - pos, 0.0);\n"
-    "    let dist = length(toward.xy);\n"
-    "    let Lm = normalize(vec3<f32>(toward.xy, 0.35 * max(u.size.x, u.size.y)));\n"
-    "    let near = clamp(1.0 - dist / (0.6 * max(u.size.x, u.size.y)), 0.0, 1.0);\n"
-    "    spec = spec + pow(max(dot(N, normalize(Lm + V)), 0.0), 60.0) * 0.9 * near;\n"
-    "    rgb = rgb + vec3<f32>(0.035 * near * near * (1.0 - q));\n"
-    "  }\n"
+    "  let spec = pow(max(dot(N, normalize(Lk + V)), 0.0), 40.0) * 0.55;\n"
     "  rgb = rgb + vec3<f32>(spec);\n"
     "  let rim = 1.0 - smoothstep(0.0, 1.2, inside);\n"
     "  rgb = rgb + vec3<f32>(rim * 0.12);\n"
@@ -695,8 +687,7 @@ static void upload(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, uint32_t 
   uint64_t need = (uint64_t)nverts * sizeof(vt_vertex);
   u[0] = (float)w;
   u[1] = (float)h;
-  u[2] = f->mouse_x;
-  u[3] = f->mouse_y;
+  u[2] = u[3] = 0.0f;
   u[4] = f->transparent ? 1.0f : 0.0f;
   u[5] = u[6] = u[7] = 0.0f;
   wgpuQueueWriteBuffer(g->queue, g->uniforms, 0, u, sizeof(u));
