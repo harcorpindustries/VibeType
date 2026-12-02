@@ -19,6 +19,10 @@ esac
 
 STAGE="$(mktemp -d)"
 cmake --install "$BUILD" --config Release --prefix "$STAGE" >/dev/null
+# Program sizes, for the build log (stdout carries only the archive path).
+for f in "$STAGE"/bin/* "$STAGE"/*.exe; do
+  [ -f "$f" ] && printf 'size %10s  %s\n' "$(wc -c < "$f" | tr -d ' ')" "$(basename "$f")" >&2
+done
 # macOS: sign with VibeType's own certificate (VT_SIGN_IDENTITY, set up by
 # .github/scripts/macos-signing.sh). macOS keeps Accessibility and Input
 # Monitoring permission for a program only while its signature stays the
