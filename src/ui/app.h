@@ -66,6 +66,11 @@ typedef struct vt_app {
   double page_since;   /* when the shown page appeared (it fades in) */
   int last_screen;     /* to notice page changes */
   int os_reduce_motion; /* the system asks for less motion */
+  /* key sounds (settings.sound*) */
+  int set_sound, set_sound_release, set_sound_profile;
+  float set_sound_volume;
+  int sound_volume_dirty;
+  char sound_error[200]; /* from the service's status */
 
   /* practice / speed: a private engine fed by the window's key events */
   vt_engine *eng;

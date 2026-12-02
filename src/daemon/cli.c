@@ -121,6 +121,7 @@ static void usage(void) {
       "  ui                     open the VibeType window (chords, practice, settings)\n"
       "  check                  rate how likely each chord fires during normal typing\n"
       "  packs [enable|disable NAME]  built-in chord packs (english-core, python, ...)\n"
+      "  sound [on|off|test]    mechanical key sounds (settings: sound_volume, sound_profile)\n"
       "  doctor                 check permissions and conflicts\n"
       "  config-path            print the chord file location\n"
       "  daemon [--config PATH] [--no-input]\n"
@@ -607,6 +608,16 @@ int vt_cli_main(int argc, char **argv) {
       free(resp); /* the service also picks up the change by itself */
     }
     return 0;
+  }
+  if (!strcmp(cmd, "sound")) {
+    char line[32];
+    const char *arg = argc > 2 ? argv[2] : "test";
+    if (strcmp(arg, "on") && strcmp(arg, "off") && strcmp(arg, "test") && strcmp(arg, "toggle")) {
+      fprintf(stderr, "usage: vibetype sound [on|off|toggle|test]\n");
+      return 1;
+    }
+    snprintf(line, sizeof(line), "sound %s", arg);
+    return send_simple(sock, line, 0);
   }
   if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
   if (!strcmp(cmd, "check")) return cmd_check(config);

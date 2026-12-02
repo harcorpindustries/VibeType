@@ -7,13 +7,14 @@
 #include "tray.h"
 
 #define WM_VT_TRAY (WM_APP + 1)
-enum { ID_OPEN = 1, ID_QUIT };
+enum { ID_OPEN = 1, ID_QUIT, ID_SOUND };
 
 static vt_tray_callbacks g_cb;
 static HWND g_hwnd;
 static NOTIFYICONDATAW g_nid;
 static HICON g_icons[3];
 static int g_state;
+static int g_sound;
 
 /* A small rounded square in the VibeType accent colour (dimmed when chords are off,
  * amber while waiting for access). */
@@ -81,6 +82,7 @@ static void show_menu(HWND hwnd) {
   POINT pt;
   UINT cmd;
   AppendMenuW(m, MF_STRING, ID_OPEN, L"Open VibeType");
+  AppendMenuW(m, MF_STRING | (g_sound ? MF_CHECKED : MF_UNCHECKED), ID_SOUND, L"Key sounds");
   AppendMenuW(m, MF_SEPARATOR, 0, NULL);
   AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"Harcorp Industries");
   AppendMenuW(m, MF_STRING, ID_QUIT, L"Quit VibeType");
@@ -92,6 +94,7 @@ static void show_menu(HWND hwnd) {
   DestroyMenu(m);
   if (cmd == ID_OPEN && g_cb.open_ui) g_cb.open_ui(g_cb.ud);
   if (cmd == ID_QUIT && g_cb.quit) g_cb.quit(g_cb.ud);
+  if (cmd == ID_SOUND && g_cb.toggle_sound) g_cb.toggle_sound(g_cb.ud);
 }
 
 static LRESULT CALLBACK tray_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -144,6 +147,8 @@ void vt_tray_update(int state) {
   g_state = state;
   apply_state();
 }
+
+void vt_tray_set_sound(int on) { g_sound = on != 0; }
 
 void vt_tray_destroy(void) {
   int i;

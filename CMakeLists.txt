@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(VibeType VERSION 0.8.0 LANGUAGES C)
+project(VibeType VERSION 0.9.0 LANGUAGES C)
 if(APPLE)
   enable_language(OBJC)
 endif()
@@ -35,6 +35,7 @@ add_library(vt_core STATIC
   src/core/fingers.c
   src/core/packs.c
   src/core/stats.c
+  src/core/keysound.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c
   src/core/simd/dispatch.c
 )
@@ -47,6 +48,9 @@ target_include_directories(vt_core PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${CMAKE_CURRENT_BINARY_DIR}/generated
 )
+if(UNIX AND NOT APPLE)
+  target_link_libraries(vt_core PUBLIC m)
+endif()
 vt_set_warnings(vt_core)
 vt_optimize_for_speed(vt_core)
 
@@ -97,7 +101,9 @@ vt_optimize_for_speed(vt_platform)
 message(STATUS "VibeType input backend: ${VT_PLATFORM_BACKEND}")
 
 # ---- Service, control channel and CLI --------------------------------------
+include(cmake/Audio.cmake)
 add_library(vt_service STATIC
+  src/daemon/sound.c
   src/daemon/sys.c
   src/daemon/ipc.c
   src/daemon/daemon.c
@@ -105,7 +111,7 @@ add_library(vt_service STATIC
   src/daemon/cli.c
   src/daemon/config_edit.c
   src/daemon/update.c)
-target_link_libraries(vt_service PUBLIC vt_platform)
+target_link_libraries(vt_service PUBLIC vt_platform vt_audio)
 target_include_directories(vt_service PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/daemon)
 if(WIN32)
   target_sources(vt_service PRIVATE src/daemon/tray_win32.c src/daemon/osd_win32.c)

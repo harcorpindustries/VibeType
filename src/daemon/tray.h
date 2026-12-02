@@ -7,6 +7,7 @@
 typedef struct vt_tray_callbacks {
   void (*open_ui)(void *ud);
   void (*quit)(void *ud);
+  void (*toggle_sound)(void *ud); /* the "Key sounds" item */
   void *ud;
 } vt_tray_callbacks;
 
@@ -15,6 +16,8 @@ int vt_tray_create(const vt_tray_callbacks *cb);
 /* state: 0 running, 1 chords off for now (practising, or an app from
  * disabled_apps is in front), 2 waiting for input access. */
 void vt_tray_update(int state);
+/* Shows whether key sounds are on (a tick by "Key sounds"). */
+void vt_tray_set_sound(int on);
 void vt_tray_destroy(void);
 /* Waits up to ms while keeping the tray responsive (used when no input
  * loop is running). */

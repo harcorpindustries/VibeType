@@ -27,7 +27,7 @@
 #define PROPS_IFACE "org.freedesktop.DBus.Properties"
 #define WATCHER "org.kde.StatusNotifierWatcher"
 
-enum { ID_ROOT = 0, ID_OPEN = 1, ID_SEP = 3, ID_QUIT = 4, ID_STATE = 5 };
+enum { ID_ROOT = 0, ID_OPEN = 1, ID_SEP = 3, ID_QUIT = 4, ID_STATE = 5, ID_SOUND = 6 };
 
 /* ---- the parts of libdbus we use ----------------------------------------- */
 
@@ -130,7 +130,7 @@ static int load_dbus(void) {
 static vt_tray_callbacks g_cb;
 static pthread_t g_thread;
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
-static int g_state = 0, g_shown_state = -1, g_quit, g_running;
+static int g_state = 0, g_shown_state = -1, g_quit, g_running, g_sound;
 static DBusConnection *g_conn;
 static char g_name[96];
 static uint32_t g_revision = 1;
@@ -139,6 +139,14 @@ static int current_state(void) {
   int s;
   pthread_mutex_lock(&g_mu);
   s = g_state;
+  pthread_mutex_unlock(&g_mu);
+  return s;
+}
+
+static int current_sound(void) {
+  int s;
+  pthread_mutex_lock(&g_mu);
+  s = g_sound;
   pthread_mutex_unlock(&g_mu);
   return s;
 }
@@ -179,6 +187,18 @@ static void dict_bool(vt_dbus_iter *dict, const char *k, int b) {
   D.open_container(dict, 'e', NULL, &e);
   put_str(&e, k);
   put_variant_bool(&e, b);
+  D.close_container(dict, &e);
+}
+
+/* dbusmenu "toggle-state" is an int32 (1 = ticked). */
+static void dict_int(vt_dbus_iter *dict, const char *k, int i) {
+  vt_dbus_iter e, v;
+  int32_t x = i;
+  D.open_container(dict, 'e', NULL, &e);
+  put_str(&e, k);
+  D.open_container(&e, 'v', "i", &v);
+  D.append_basic(&v, 'i', &x);
+  D.close_container(&e, &v);
   D.close_container(dict, &e);
 }
 
@@ -297,13 +317,18 @@ static void menu_item_props(vt_dbus_iter *dict, int id, int state) {
       break;
     }
     case ID_OPEN: dict_str(dict, "label", "Open VibeType"); break;
+    case ID_SOUND:
+      dict_str(dict, "label", "Key sounds");
+      dict_str(dict, "toggle-type", "checkmark");
+      dict_int(dict, "toggle-state", current_sound());
+      break;
     case ID_SEP: dict_str(dict, "type", "separator"); break;
     case ID_QUIT: dict_str(dict, "label", "Quit VibeType"); break;
     default: break;
   }
 }
 
-static const int k_children[] = {ID_STATE, ID_OPEN, ID_SEP, ID_QUIT};
+static const int k_children[] = {ID_STATE, ID_OPEN, ID_SOUND, ID_SEP, ID_QUIT};
 
 /* (ia{sv}av) for one item and, for the root, its children. */
 static void put_item(vt_dbus_iter *it, int id, int depth, int state) {
@@ -497,7 +522,7 @@ static void handle_call(DBusMessage *m) {
     r = D.new_method_return(m);
     D.iter_init_append(r, &out);
     D.open_container(&out, 'a', "(ia{sv})", &arr);
-    for (id = ID_ROOT; id <= ID_STATE; id++) {
+    for (id = ID_ROOT; id <= ID_SOUND; id++) {
       vt_dbus_iter st, dict;
       int32_t i32 = id;
       D.open_container(&arr, 'r', NULL, &st);
@@ -535,6 +560,7 @@ static void handle_call(DBusMessage *m) {
     if (!strcmp(ev, "clicked")) {
       if (id == ID_OPEN && g_cb.open_ui) g_cb.open_ui(g_cb.ud);
       else if (id == ID_QUIT && g_cb.quit) g_cb.quit(g_cb.ud);
+      else if (id == ID_SOUND && g_cb.toggle_sound) g_cb.toggle_sound(g_cb.ud);
     }
   } else if (is_menu && D.is_method_call(m, MENU_IFACE, "EventGroup")) {
     vt_dbus_iter arr;
@@ -615,7 +641,7 @@ static void *tray_main(void *arg) {
       D.msg_unref(m);
     }
     pthread_mutex_lock(&g_mu);
-    st = g_state;
+    st = g_state | (g_sound << 4); /* a change to either refreshes the menu */
     quit = g_quit;
     pthread_mutex_unlock(&g_mu);
     if (quit) break;
@@ -687,6 +713,12 @@ int vt_tray_create(const vt_tray_callbacks *cb) {
 void vt_tray_update(int state) {
   pthread_mutex_lock(&g_mu);
   g_state = state;
+  pthread_mutex_unlock(&g_mu);
+}
+
+void vt_tray_set_sound(int on) {
+  pthread_mutex_lock(&g_mu);
+  g_sound = on != 0;
   pthread_mutex_unlock(&g_mu);
 }
 

@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.8.0, input backend linux-evdev, simd avx2
+VibeType 0.9.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -248,6 +248,22 @@ switch the pack off in Settings instead, or add your own chord with the same key
   as `steam, minecraft`) where chords should switch off while the app is in front.
   Useful for games, where keys are held together all the time. In the chord file:
   `disabled_apps = ["steam", "minecraft"]`.
+- **Sound** — mechanical keyboard sounds for every key you press, in every app.
+  They are made on the fly (no recordings), so no two presses sound quite the
+  same, and long keys (space, enter, shift) sound deeper. Off by default.
+  - **Key sounds** switches them on or off; so does **Key sounds** in the tray
+    or menu-bar menu, and `vibetype sound on|off`.
+  - **Volume** — 0 to 100 %.
+  - **Clicky / Tactile / Linear / Thocky** — the kind of switch: blue (a
+    sharp click), brown (a soft bump), red (smooth) or deep and muffled.
+  - **Sound when a key comes up** — the softer upstroke too.
+  - **Test** plays a short burst of typing.
+
+  Text that chords type makes no sound, and holding a key down does not repeat
+  it. In the chord file: `sound = true`, `sound_volume = 50`,
+  `sound_profile = "tactile"`, `sound_release = true`. On Linux the service plays
+  through PulseAudio or PipeWire (or ALSA); if no sound output is available,
+  Settings and `vibetype status` say so.
 - **Chord packs** — switch the built-in packs on or off:
 
 | Pack | Contents |
@@ -362,6 +378,7 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | `vibetype check` | Typing risk of every chord |
 | `vibetype packs` / `packs enable NAME` / `packs disable NAME` | Built-in chord packs |
 | `vibetype reload` | Reload the chord file now |
+| `vibetype sound on` / `off` / `test` | Key sounds on or off, or play a sample |
 | `vibetype doctor` | Check permissions and known conflicts |
 | `vibetype config-path` | Where the chord file is |
 | `vibetype start` | Start VibeType again (after `quit`) |
