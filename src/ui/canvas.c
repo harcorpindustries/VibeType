@@ -113,11 +113,15 @@ void cv_finish(vt_canvas *c) {
   c->ov.ncmd = 0;
 }
 
-static void quad(vt_canvas *c, float x0, float y0, float x1, float y1, float u0, float v0,
-                 float u1, float v1, float radius, float kind, uint32_t color) {
+/* One quad covering [x0,y0]-[x1,y1] (logical pixels) for a shape centred
+ * at (cx, cy) with half size (hw, hh); m: an optional second box (centre,
+ * half size; mw = 0 for none) the shape melts into. */
+static void emit(vt_canvas *c, float x0, float y0, float x1, float y1, float cx, float cy,
+                 float hw, float hh, float radius, float kind, float u0, float v0, float u1,
+                 float v1, const float *m, uint32_t color) {
   vt_vertex q[4];
   static const int order[6] = {0, 1, 2, 0, 2, 3};
-  float s = c->scale, hw = (x1 - x0) * 0.5f * s, hh = (y1 - y0) * 0.5f * s;
+  float s = c->scale;
   int i;
   if (grow_v(c, 6) != 0) return;
   if (c->alpha < 1.0f) {
@@ -126,20 +130,35 @@ static void quad(vt_canvas *c, float x0, float y0, float x1, float y1, float u0,
   }
   for (i = 0; i < 4; i++) {
     int right = (i == 1 || i == 2), bottom = (i >= 2);
-    q[i].x = (right ? x1 : x0) * s;
-    q[i].y = (bottom ? y1 : y0) * s;
+    float px = right ? x1 : x0, py = bottom ? y1 : y0;
+    q[i].x = px * s;
+    q[i].y = py * s;
     q[i].u = right ? u1 : u0;
     q[i].v = bottom ? v1 : v0;
-    q[i].lx = right ? hw : -hw;
-    q[i].ly = bottom ? hh : -hh;
-    q[i].hw = hw;
-    q[i].hh = hh;
+    q[i].lx = (px - cx) * s;
+    q[i].ly = (py - cy) * s;
+    q[i].hw = hw * s;
+    q[i].hh = hh * s;
     q[i].radius = radius * s;
     q[i].kind = kind;
+    if (m && m[2] > 0.0f && m[3] > 0.0f) {
+      q[i].mx = (m[0] - cx) * s;
+      q[i].my = (m[1] - cy) * s;
+      q[i].mw = m[2] * s;
+      q[i].mh = m[3] * s;
+    } else {
+      q[i].mx = q[i].my = q[i].mw = q[i].mh = 0.0f;
+    }
     q[i].color = color;
   }
   for (i = 0; i < 6; i++) c->v[c->nv++] = q[order[i]];
   c->cmds[c->ncmd - 1].count += 6;
+}
+
+static void quad(vt_canvas *c, float x0, float y0, float x1, float y1, float u0, float v0,
+                 float u1, float v1, float radius, float kind, uint32_t color) {
+  emit(c, x0, y0, x1, y1, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (x1 - x0) * 0.5f,
+       (y1 - y0) * 0.5f, radius, kind, u0, v0, u1, v1, NULL, color);
 }
 
 void cv_rect(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t color) {
@@ -175,6 +194,48 @@ void cv_glass(vt_canvas *c, float x, float y, float w, float h, float radius, ui
   /* Panels on the page are well frosted; floating glass is clearer, so
    * what passes beneath stays visible. */
   cv_glass_ex(c, x, y, w, h, radius, tint, c->layer ? 0.35f : 0.85f);
+}
+
+/* Two boxes as one melted shape: the quad covers both (plus room for the
+ * bridge and, for shadows, the blur), centred on the first. */
+static void melted(vt_canvas *c, float ax, float ay, float aw, float ah, float bx, float by,
+                   float bw, float bh, float radius, float kind, float u, float k, float pad,
+                   uint32_t color) {
+  float m[4], x0 = ax, y0 = ay, x1 = ax + aw, y1 = ay + ah, r = fit_radius(radius, aw, ah);
+  int two = bw > 0.5f && bh > 0.5f;
+  if (aw <= 0.0f || ah <= 0.0f) return;
+  if (two) {
+    float br = fit_radius(radius, bw, bh);
+    if (br < r) r = br;
+    if (bx < x0) x0 = bx;
+    if (by < y0) y0 = by;
+    if (bx + bw > x1) x1 = bx + bw;
+    if (by + bh > y1) y1 = by + bh;
+    m[0] = bx + bw * 0.5f;
+    m[1] = by + bh * 0.5f;
+    m[2] = bw * 0.5f;
+    m[3] = bh * 0.5f;
+  }
+  emit(c, x0 - pad, y0 - pad, x1 + pad, y1 + pad, ax + aw * 0.5f, ay + ah * 0.5f, aw * 0.5f,
+       ah * 0.5f, r, kind, u, k * c->scale, u, k * c->scale, two ? m : NULL, color);
+}
+
+void cv_glass_merge(vt_canvas *c, float ax, float ay, float aw, float ah, float bx, float by,
+                    float bw, float bh, float radius, uint32_t tint, float frost, float k) {
+  melted(c, ax, ay, aw, ah, bx, by, bw, bh, radius, c->layer ? VT_KIND_GLASS2 : VT_KIND_GLASS,
+         frost, k, 1.0f, tint);
+}
+
+void cv_shadow(vt_canvas *c, float x, float y, float w, float h, float radius, float blur,
+               uint32_t color) {
+  cv_shadow_merge(c, x, y, w, h, 0.0f, 0.0f, 0.0f, 0.0f, radius, blur, 0.0f, color);
+}
+
+void cv_shadow_merge(vt_canvas *c, float ax, float ay, float aw, float ah, float bx, float by,
+                     float bw, float bh, float radius, float blur, float k, uint32_t color) {
+  if (blur < 1.0f) blur = 1.0f;
+  melted(c, ax, ay, aw, ah, bx, by, bw, bh, radius, VT_KIND_SHADOW, blur * c->scale, k,
+         blur + 1.0f, color);
 }
 
 void cv_glow(vt_canvas *c, float cx, float cy, float radius, uint32_t color) {

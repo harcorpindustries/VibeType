@@ -17,6 +17,7 @@
 #define VT_KIND_GLASS 3.0f
 #define VT_KIND_RING 4.0f
 #define VT_KIND_GLASS2 5.0f /* glass on the floating layer */
+#define VT_KIND_SHADOW 6.0f /* soft shadow: u is the blur (pixels) */
 
 typedef struct vt_vertex {
   float x, y;        /* framebuffer pixels */
@@ -25,6 +26,10 @@ typedef struct vt_vertex {
   float hw, hh;      /* half size of the shape */
   float radius;      /* corner radius */
   float kind;        /* VT_KIND_* */
+  /* A second rounded box the shape melts into (glass, shadows): its centre
+   * relative to this shape's centre and its half size; mw = 0 for none.
+   * v then holds how far the two flow together (pixels). */
+  float mx, my, mw, mh;
   uint32_t color;    /* RGBA8, R in the lowest byte */
 } vt_vertex;
 

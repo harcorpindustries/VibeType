@@ -595,6 +595,8 @@ double vt_app_next_wakeup(const vt_app *a) {
 /* ---- drawing helpers -------------------------------------------------- */
 
 static void card(vt_app *a, float x, float y, float w, float h) {
+  /* glass panels sit a little above the backdrop */
+  cv_shadow(a->ui.cv, x, y + 4.0f, w, h, VT_R, 12.0f, VT_RGBA(0, 0, 0, 80));
   cv_glass(a->ui.cv, x, y, w, h, VT_R, a->ui.th.glass);
 }
 
@@ -649,6 +651,7 @@ static void page_header(vt_app *a, float x, float w, const char *title, const ch
   vt_ui *u = &a->ui;
   float top = a->page_top;
   cv_layer(u->cv, 1);
+  cv_shadow(u->cv, x - 16.0f, top - 8.0f, w + 32.0f, 84.0f, VT_R, 16.0f, VT_RGBA(0, 0, 0, 120));
   cv_glass(u->cv, x - 16.0f, top - 14.0f, w + 32.0f, 84.0f, VT_R, u->th.glass);
   label(a, VT_FONT_TITLE, x, top - 2.0f, title, u->th.text);
   cv_clip_push(u->cv, x, top, w, 70.0f);
@@ -792,6 +795,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
           u->th.text_dim);
   cv_clip_pop(u->cv);
   cv_layer(u->cv, 1);
+  cv_shadow(u->cv, x + 8.0f, ly + 11.0f, w - 16.0f, 34.0f, VT_R_SM, 8.0f, VT_RGBA(0, 0, 0, 100));
   cv_glass(u->cv, x + 8.0f, ly + 8.0f, w - 16.0f, 34.0f, VT_R_SM, u->th.glass);
   label(a, VT_FONT_SMALL, x + 18.0f, ly + 17.0f, "KEYS", u->th.text_dim);
   label(a, VT_FONT_SMALL, x + 250.0f, ly + 17.0f, "ACTION", u->th.text_dim);
@@ -1376,8 +1380,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     static const char *const names[VT_SOUND_PROFILE_COUNT] = {"Clicky", "Tactile", "Linear",
                                                               "Thocky"};
     char err[512], v[32];
-    int k;
-    float bx = x + 20.0f, bw = 96.0f;
+    float bx = x + 20.0f, bw = 104.0f;
     card(a, x, cy, w, 196.0f);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Sound", u->th.text);
     label(a, VT_FONT_SMALL, x + 110.0f, cy + 22.0f,
@@ -1417,16 +1420,12 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
       if (a->set_sound) service_cmd(a, "sound test");
     }
     /* the switch type, and a button to hear it */
-    for (k = 0; k < VT_SOUND_PROFILE_COUNT; k++) {
-      if (ui_button(u, ui_id("s_sound_prof", k), bx, cy + 146.0f, bw, 34.0f, names[k],
-                    k == a->set_sound_profile)) {
-        a->set_sound_profile = k;
-        snprintf(v, sizeof(v), "\"%s\"", vt_sound_profile_name(k));
-        vt_cfg_set_setting(a->config_path, "sound_profile", v, err, sizeof(err));
-        service_cmd(a, "reload");
-        if (a->set_sound) service_cmd(a, "sound test");
-      }
-      bx += bw + 8.0f;
+    if (ui_segmented(u, ui_id("s_sound_prof", 0), bx, cy + 146.0f, 4.0f * bw, 34.0f, names,
+                     VT_SOUND_PROFILE_COUNT, &a->set_sound_profile)) {
+      snprintf(v, sizeof(v), "\"%s\"", vt_sound_profile_name(a->set_sound_profile));
+      vt_cfg_set_setting(a->config_path, "sound_profile", v, err, sizeof(err));
+      service_cmd(a, "reload");
+      if (a->set_sound) service_cmd(a, "sound test");
     }
     if (a->set_sound &&
         ui_button(u, ui_id("s_sound_test", 0), x + w - 140.0f, cy + 146.0f, 120.0f, 34.0f,
@@ -1555,6 +1554,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   cv_backdrop_end(cv);
 
   /* sidebar: a pane of glass floating over the backdrop */
+  cv_shadow(cv, 10.0f, 14.0f, side - 10.0f, h - 20.0f, VT_R, 14.0f, VT_RGBA(0, 0, 0, 90));
   cv_glass(cv, 10.0f, 10.0f, side - 10.0f, h - 20.0f, VT_R, u->th.glass);
   cv_rect(cv, 28.0f, 30.0f, 28.0f, 28.0f, VT_R_SM, u->th.accent);
   cv_text_center(cv, VT_FONT_HEAD, 28.0f, 30.0f, 28.0f, 28.0f, "V", u->th.accent_text);
@@ -1585,8 +1585,25 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     grow = speed * 0.035f > 24.0f ? 24.0f : speed * 0.035f;
     pw = side - 30.0f - grow * 0.35f;
     cv_layer(cv, 1);
-    cv_glass(cv, 20.0f + (side - 30.0f - pw) * 0.5f, a->tab_y - grow * 0.5f, pw, 40.0f + grow,
-             VT_R_SM, VT_RGBA(63, 63, 70, 140));
+    {
+      /* Liquid: while it travels, a drop waits at the destination and
+       * swells as the selection nears, the two flowing together before
+       * they become one. */
+      float gx = 20.0f + (side - 30.0f - pw) * 0.5f, gy = a->tab_y - grow * 0.5f;
+      float dist = fabsf(target - a->tab_y), pull = 1.0f - dist / 140.0f, dw = 0.0f, dh = 0.0f;
+      float k_melt = 0.0f;
+      if (a->animating && pull > 0.0f && dist > 1.0f) {
+        dw = (side - 30.0f) * (0.4f + 0.6f * pull);
+        dh = 40.0f * (0.4f + 0.6f * pull);
+        k_melt = 30.0f * pull;
+      }
+      cv_shadow_merge(cv, gx, gy + 3.0f, pw, 40.0f + grow, 20.0f + (side - 30.0f - dw) * 0.5f,
+                      target + (40.0f - dh) * 0.5f + 3.0f, dw, dh, VT_R_SM, 8.0f, k_melt,
+                      VT_RGBA(0, 0, 0, 110));
+      cv_glass_merge(cv, gx, gy, pw, 40.0f + grow, 20.0f + (side - 30.0f - dw) * 0.5f,
+                     target + (40.0f - dh) * 0.5f, dw, dh, VT_R_SM, VT_RGBA(63, 63, 70, 140),
+                     0.35f, k_melt);
+    }
     cv_rect(cv, 28.0f, a->tab_y + 12.0f, 3.0f, 16.0f, VT_R_NONE, u->th.accent);
     cv_text(cv, VT_FONT_BODY, 36.0f, target + (40.0f - bf->ascent - bf->descent) * 0.5f,
             k_screen_names[a->screen], u->th.text);

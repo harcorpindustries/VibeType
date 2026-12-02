@@ -148,6 +148,9 @@ int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const c
   in = 2.0f * pr;
   fg = ui_mix(u->th.text_dim, u->th.text, 0.5f + 0.5f * hv);
   cv_layer(u->cv, 1);
+  /* lifted off the page: a soft shadow that tightens as it presses in */
+  cv_shadow(u->cv, x + in, y + in + 3.0f - 2.0f * pr, w - 2.0f * in, h - 2.0f * in, VT_R_SM,
+            7.0f - 3.0f * pr + 2.0f * hv, VT_RGBA(0, 0, 0, (int)(90.0f + 40.0f * hv)));
   cv_glass_ex(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM,
               ui_mix(u->th.glass, u->th.glass_hi, hv), 0.35f - 0.2f * hv);
   if (hv > 0.0f)
@@ -176,6 +179,8 @@ int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, co
   fg = danger ? ui_mix(u->th.text, u->th.bad, hv) : ui_mix(u->th.text_dim, u->th.text, hv);
   ring = danger ? ui_fade(u->th.bad, 0.85f * hv) : VT_RGBA(255, 255, 255, (int)(70.0f * hv));
   cv_layer(u->cv, 1);
+  cv_shadow(u->cv, x + in, y + in + 2.0f, w - 2.0f * in, h - 2.0f * in, VT_R_SM, 5.0f,
+            VT_RGBA(0, 0, 0, (int)(70.0f * show)));
   cv_glass_ex(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM,
               ui_fade(ui_mix(u->th.glass, u->th.glass_hi, hv), show), 0.35f - 0.2f * hv);
   cv_frame(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, VT_R_SM, 1.0f,
@@ -352,6 +357,62 @@ int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, fl
     cv_rect(u->cv, x + w * t - r, y + 11.0f - r, 2.0f * r, 2.0f * r, VT_R_SM,
             ui_mix(u->th.text, VT_RGBA(255, 255, 255, 255), hv));
   }
+  return changed;
+}
+
+int ui_segmented(vt_ui *u, uint32_t id, float x, float y, float w, float h,
+                 const char *const *labels, int n, int *selected) {
+  float sw = w / (float)n, pos, hv_best = 0.0f, bx = 0.0f;
+  int k, hover_k = -1, changed = 0;
+  if (n <= 0) return 0;
+  /* the track: one long piece of page glass */
+  cv_shadow(u->cv, x, y + 2.0f, w, h, VT_R, 6.0f, VT_RGBA(0, 0, 0, 70));
+  cv_glass(u->cv, x, y, w, h, VT_R, u->th.glass);
+  for (k = 0; k < n; k++) {
+    uint32_t kid = id ^ (uint32_t)(k * 0x9E3779B1u);
+    int hover = ui_hover(u, x + sw * (float)k, y, sw, h);
+    float hv;
+    if (hover) {
+      u->cursor = UI_CURSOR_HAND;
+      if (u->in.mouse_pressed) u->active = kid;
+      if (u->active == kid && u->in.mouse_released && *selected != k) {
+        *selected = k;
+        changed = 1;
+      }
+    }
+    hv = ui_hover_anim(u, kid, hover && k != *selected);
+    if (hv > hv_best) {
+      hv_best = hv;
+      hover_k = k;
+    }
+  }
+  /* The selection is a drop of glass that glides to the chosen segment,
+   * and reaches out towards the one under the pointer, flowing into it. */
+  pos = ui_anim(u, id, 5, (float)*selected, 16.0f);
+  cv_layer(u->cv, 1);
+  {
+    float ax = x + sw * pos + 3.0f, ay = y + 3.0f, aw = sw - 6.0f, ah = h - 6.0f;
+    float bw = 0.0f, bh = 0.0f, by = 0.0f, k_melt = 0.0f;
+    if (hover_k >= 0) {
+      float g = 0.35f + 0.45f * hv_best; /* the reaching drop grows as hover fades in */
+      bw = aw * g;
+      bh = ah * g;
+      bx = x + sw * (float)hover_k + (sw - bw) * 0.5f;
+      by = y + (h - bh) * 0.5f;
+      k_melt = 26.0f * hv_best;
+    }
+    cv_shadow_merge(u->cv, ax, ay + 2.0f, aw, ah, bx, by + 2.0f, hover_k >= 0 ? bw : 0.0f, bh,
+                    VT_R_SM, 6.0f, k_melt, VT_RGBA(0, 0, 0, 110));
+    cv_glass_merge(u->cv, ax, ay, aw, ah, bx, by, hover_k >= 0 ? bw : 0.0f, bh, VT_R_SM,
+                   u->th.glass_hi, 0.2f, k_melt);
+  }
+  for (k = 0; k < n; k++) {
+    float prox = 1.0f - fabsf(pos - (float)k);
+    if (prox < 0.0f) prox = 0.0f;
+    cv_text_center(u->cv, VT_FONT_BODY, x + sw * (float)k, y, sw, h, labels[k],
+                   ui_mix(u->th.text_dim, u->th.text, prox));
+  }
+  cv_layer(u->cv, 0);
   return changed;
 }
 

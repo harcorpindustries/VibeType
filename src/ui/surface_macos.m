@@ -18,8 +18,8 @@ void *vt_macos_metal_layer(GLFWwindow *window) {
   return (__bridge void *)layer;
 }
 
-/* See-through: the system blurs the desktop behind the window (a visual
- * effect view under the content view) and our layer blends over it. */
+/* See-through: the system's glass (macOS 26+) or blur shows the desktop
+ * behind the window, under the content view; our layer blends over it. */
 void vt_macos_glass(GLFWwindow *window, int see_through) {
   NSWindow *ns = glfwGetCocoaWindow(window);
   NSView *content = ns.contentView;
@@ -32,6 +32,23 @@ void vt_macos_glass(GLFWwindow *window, int see_through) {
   ns.opaque = NO;
   ns.backgroundColor = [NSColor clearColor];
   layer.opaque = NO;
+  {
+    /* macOS 26 and later: the system's own Liquid Glass behind the window,
+     * so the desktop is bent through real glass, not only blurred. Looked
+     * up at run time so VibeType still builds and runs on older systems. */
+    Class glass_class = NSClassFromString(@"NSGlassEffectView");
+    if (glass_class) {
+      NSView *g = [[glass_class alloc] initWithFrame:content.frame];
+      if (g) {
+        g.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        g.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        if ([g respondsToSelector:NSSelectorFromString(@"setTintColor:")])
+          [g setValue:[NSColor colorWithWhite:0.0 alpha:0.25] forKey:@"tintColor"];
+        [content.superview addSubview:g positioned:NSWindowBelow relativeTo:content];
+        return;
+      }
+    }
+  }
   fx = [[NSVisualEffectView alloc] initWithFrame:content.frame];
   fx.blendingMode = NSVisualEffectBlendingModeBehindWindow;
   /* A light, dark-toned material; our own veil sets how much shows. It

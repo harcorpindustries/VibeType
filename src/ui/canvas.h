@@ -63,6 +63,15 @@ void cv_layer(vt_canvas *c, int layer);
 /* Puts the floating layer after the page; call once the frame is drawn. */
 void cv_finish(vt_canvas *c);
 /* Soft round light, fading out from the centre (backdrop decoration). */
+/* Liquid glass: two boxes melted into one piece where they come within
+ * about k pixels of each other (bw = 0: just the first). */
+void cv_glass_merge(vt_canvas *c, float ax, float ay, float aw, float ah, float bx, float by,
+                    float bw, float bh, float radius, uint32_t tint, float frost, float k);
+/* A soft shadow of a rounded box, blurred over about 2 x blur pixels. */
+void cv_shadow(vt_canvas *c, float x, float y, float w, float h, float radius, float blur,
+               uint32_t color);
+void cv_shadow_merge(vt_canvas *c, float ax, float ay, float aw, float ah, float bx, float by,
+                     float bw, float bh, float radius, float blur, float k, uint32_t color);
 void cv_glow(vt_canvas *c, float cx, float cy, float radius, uint32_t color);
 /* Ends the backdrop: everything drawn so far is what glass shows. */
 void cv_backdrop_end(vt_canvas *c);
