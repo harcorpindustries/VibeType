@@ -169,16 +169,16 @@ int main(int argc, char **argv) {
   memset(a->held, 0, sizeof(a->held));
   {
     double t = a->now - 7.5;
-    int i, k;
+    int wi, k;
     a->tt_mode = VT_TT_TIME;
     a->tt_time = 30;
     vt_app_speed_custom(a, "the quick brown fox jumps over the lazy dog and then it runs far away "
                            "from the farm into the woods where nobody can find it again today");
     a->tt.opt.mode = VT_TT_WORDS; /* shown as a words test */
-    for (i = 0; i < 9; i++) {
-      const char *w = a->tt.w[i].target;
+    for (wi = 0; wi < 9; wi++) {
+      const char *w = a->tt.w[wi].target;
       for (k = 0; w[k]; k++) {
-        vt_tt_char(&a->tt, (i == 4 && k == 2) ? 'x' : w[k], t, 0); /* one typo */
+        vt_tt_char(&a->tt, (wi == 4 && k == 2) ? 'x' : w[k], t, 0); /* one typo */
         t += 0.16;
       }
       vt_tt_char(&a->tt, ' ', t, 0);
