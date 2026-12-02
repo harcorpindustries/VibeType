@@ -75,9 +75,15 @@ int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const c
   if (primary) {
     cv_rect(u->cv, x, y, w, h, h * 0.5f, bg);
   } else {
-    /* Secondary buttons are small panes of glass. */
-    cv_glass(u->cv, x, y, w, h, h * 0.5f, hover ? u->th.glass_hi : u->th.glass);
-    if (u->active == id && u->in.mouse_down) cv_rect(u->cv, x, y, w, h, h * 0.5f, VT_RGBA(255, 255, 255, 20));
+    /* Secondary buttons float: glass that bends whatever lies beneath,
+     * pressing in a little while held. */
+    float in = (u->active == id && u->in.mouse_down) ? 2.0f : 0.0f;
+    cv_layer(u->cv, 1);
+    cv_glass(u->cv, x + in, y + in, w - 2.0f * in, h - 2.0f * in, (h - 2.0f * in) * 0.5f,
+             hover ? u->th.glass_hi : u->th.glass);
+    cv_text_center(u->cv, VT_FONT_BODY, x, y, w, h, label, fg);
+    cv_layer(u->cv, 0);
+    return clicked;
   }
   cv_text_center(u->cv, VT_FONT_BODY, x, y, w, h, label, fg);
   return clicked;
@@ -232,9 +238,9 @@ int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char
   int hover = ui_hover(u, x, y, w, h), clicked = 0;
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
-  if (selected) cv_glass(u->cv, x, y, w, h, 10.0f, u->th.glass_hi);
-  else if (hover) cv_rect(u->cv, x, y, w, h, 10.0f, VT_RGBA(255, 255, 255, 10));
-  if (selected) cv_rect(u->cv, x + 6.0f, y + 10.0f, 3.0f, h - 20.0f, 1.5f, u->th.accent);
+  /* The selected tab's glass is drawn by the caller (it slides between
+   * tabs); here only the hover wash and the label. */
+  if (!selected && hover) cv_rect(u->cv, x, y, w, h, h * 0.5f, VT_RGBA(255, 255, 255, 10));
   cv_text(u->cv, VT_FONT_BODY, x + 16.0f,
           y + (h - u->cv->fonts->f[VT_FONT_BODY].ascent -
                u->cv->fonts->f[VT_FONT_BODY].descent) * 0.5f,
