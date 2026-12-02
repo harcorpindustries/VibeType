@@ -791,18 +791,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   if (a->target >= 0) {
     const vt_entry *e = &a->dict.entries[a->items[a->target].entry];
     char word[200], keys[160];
-    float tw;
-    one_line(e->payload, word, sizeof(word));
-    keys_text(e, keys, sizeof(keys));
-    tw = vt_text_width(u->cv->fonts, VT_FONT_HUGE, word);
-    if (tw > w - 40.0f) tw = w - 40.0f;
-    cv_clip_push(u->cv, x + 20.0f, y + 100.0f, w - 40.0f, 90.0f);
-    label(a, VT_FONT_HUGE, cx - tw * 0.5f, y + 112.0f, word, u->th.text);
-    cv_clip_pop(u->cv);
-    cv_text_center(u->cv, VT_FONT_HEAD, x, y + 186.0f, w, 28.0f, keys, u->th.accent);
-    if (a->items[a->target].attempts == 0)
-      ui_badge(u, x + 20.0f, y + 100.0f, "New chord", u->th.accent, u->th.accent_text);
-
+    float tw, py;
     /* The keyboard grows with the window: as wide as the card allows and
      * as tall as leaves room for the result, legend and progress below. */
     unit = (w - 80.0f) / 15.0f;
@@ -810,20 +799,36 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
     if (unit > 66.0f) unit = 66.0f;
     if (unit < 28.0f) unit = 28.0f;
     kbw = ui_keyboard_width(unit);
+    /* On tall windows the word and keyboard sit in the middle of the
+     * room above the progress bar rather than at the top. */
+    py = (h - 236.0f - unit * 5.0f - 190.0f) * 0.4f;
+    if (py < 0.0f) py = 0.0f;
+    py += y;
+    one_line(e->payload, word, sizeof(word));
+    keys_text(e, keys, sizeof(keys));
+    tw = vt_text_width(u->cv->fonts, VT_FONT_HUGE, word);
+    if (tw > w - 40.0f) tw = w - 40.0f;
+    cv_clip_push(u->cv, x + 20.0f, py + 100.0f, w - 40.0f, 90.0f);
+    label(a, VT_FONT_HUGE, cx - tw * 0.5f, py + 112.0f, word, u->th.text);
+    cv_clip_pop(u->cv);
+    cv_text_center(u->cv, VT_FONT_HEAD, x, py + 186.0f, w, 28.0f, keys, u->th.accent);
+    if (a->items[a->target].attempts == 0)
+      ui_badge(u, x + 20.0f, y + 100.0f, "New chord", u->th.accent, u->th.accent_text);
+
     if (a->finger_guide) {
       /* Which finger presses which key. Keys that share a finger in normal
        * typing are spread over free neighbours, since a chord holds them
        * all at once. */
       int8_t fingers[256];
       if (vt_finger_plan(e->keys.w, fingers) > 0)
-        cv_text_center(u->cv, VT_FONT_SMALL, x, y + 214.0f, w, 20.0f,
+        cv_text_center(u->cv, VT_FONT_SMALL, x, py + 214.0f, w, 20.0f,
                        "Some keys share a finger: try a different hand position, or a "
                        "different chord.",
                        u->th.warn);
-      ui_keyboard_guide(u, cx - kbw * 0.5f, y + 236.0f, unit, e->keys.w, a->held, fingers);
+      ui_keyboard_guide(u, cx - kbw * 0.5f, py + 236.0f, unit, e->keys.w, a->held, fingers);
       {
         /* Colour legend, where the page is tall enough for it. */
-        float ly = y + 236.0f + unit * 5.0f + 42.0f, lw = 0.0f, lx;
+        float ly = py + 236.0f + unit * 5.0f + 42.0f, lw = 0.0f, lx;
         int f;
         if (ly + 16.0f <= y + h - 130.0f) {
           for (f = VT_FINGER_L_PINKY; f <= VT_FINGER_L_THUMB; f++)
@@ -839,11 +844,11 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
         }
       }
     } else {
-      ui_keyboard(u, cx - kbw * 0.5f, y + 236.0f, unit, e->keys.w, a->held);
+      ui_keyboard(u, cx - kbw * 0.5f, py + 236.0f, unit, e->keys.w, a->held);
     }
 
     if (a->result[0] && a->now - a->result_time < 3.0)
-      cv_text_center(u->cv, VT_FONT_HEAD, x, y + 246.0f + unit * 5.0f, w, 30.0f, a->result,
+      cv_text_center(u->cv, VT_FONT_HEAD, x, py + 246.0f + unit * 5.0f, w, 30.0f, a->result,
                      a->result_ok ? u->th.good : u->th.bad);
   }
   for (i = 0; i < a->n_items; i++)
@@ -1169,10 +1174,11 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   if (ui_toggle(u, ui_id("s_space", 0), x + 20.0f, cy + 156.0f, &a->set_auto_space,
                 "Add a space after words"))
     a->settings_dirty = 1;
-  if (ui_toggle(u, ui_id("s_cap", 0), x + 300.0f, cy + 156.0f, &a->set_auto_cap,
+  if (ui_toggle(u, ui_id("s_cap", 0), x + 20.0f + (w - 40.0f) / 3.0f, cy + 156.0f, &a->set_auto_cap,
                 "Shift capitalises"))
     a->settings_dirty = 1;
-  if (ui_toggle(u, ui_id("s_undo", 0), x + 540.0f, cy + 156.0f, &a->set_undo,
+  if (ui_toggle(u, ui_id("s_undo", 0), x + 20.0f + 2.0f * (w - 40.0f) / 3.0f, cy + 156.0f,
+                &a->set_undo,
                 "Backspace undoes a chord"))
     a->settings_dirty = 1;
   if (ui_toggle(u, ui_id("s_popup", 0), x + 20.0f, cy + 190.0f, &a->set_popup,
@@ -1180,7 +1186,8 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     a->settings_dirty = 1;
 #if defined(__linux__)
   /* Linux types through the keyboard layout, so it must be the right one. */
-  ui_text_field(u, ui_id("s_layout", 0), x + 300.0f, cy + 186.0f, 300.0f, 30.0f, a->set_layout,
+  ui_text_field(u, ui_id("s_layout", 0), x + 20.0f + (w - 40.0f) / 3.0f, cy + 186.0f, 300.0f,
+                30.0f, a->set_layout,
                 sizeof(a->set_layout), "Keyboard layout: auto (or de, fr, us(intl))", 0);
   if (strcmp(a->set_layout, a->saved_layout) != 0) a->settings_dirty = 1;
 #endif
@@ -1324,10 +1331,6 @@ static void backdrop(vt_app *a, float w, float h) {
   cv_glow(cv, w * 0.86f, h * 0.30f, m * 0.36f, VT_RGBA(214, 222, 255, 24));
   cv_glow(cv, w * 0.58f, h * 0.98f, m * 0.46f, VT_RGBA(255, 255, 255, 22));
   cv_glow(cv, w * 0.04f, h * 0.86f, m * 0.22f, VT_RGBA(255, 255, 255, 18));
-  /* Fine light lines give the lens edges something crisp to bend. */
-  cv_rect(cv, w * 0.30f, h * 0.06f, w * 0.48f, 1.5f, 0.75f, VT_RGBA(255, 255, 255, 30));
-  cv_rect(cv, w * 0.12f, h * 0.70f, w * 0.30f, 1.5f, 0.75f, VT_RGBA(255, 255, 255, 22));
-  cv_rect(cv, w * 0.93f, h * 0.18f, 1.5f, h * 0.50f, 0.75f, VT_RGBA(255, 255, 255, 22));
 }
 
 /* Pages taller than the window scroll; this keeps every page usable at

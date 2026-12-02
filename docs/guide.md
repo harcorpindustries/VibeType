@@ -168,7 +168,7 @@ turn them on** (button on the page, or `stats = true` in the chord file).
 - **Chords per day** — the last two weeks.
 - **Most used** — your top chords.
 - **Key heatmap** — which keys you press most (brighter = more often).
-- **Speed tests** — every finished speed test; purple dots are tests where you used
+- **Speed tests** — every finished speed test; white dots are tests where you used
   chords.
 
 Only counts are stored — how often each key and each chord was pressed, and daily
