@@ -146,14 +146,16 @@ int main(void) {
     VT_CHECK_EQ_INT(s.settings.popup, 0);
     VT_CHECK_EQ_INT(s.settings.finger_guide, 1);
     VT_CHECK_EQ_INT(s.settings.see_through, 1);
+    VT_CHECK_EQ_INT(s.settings.animate, 1);
     VT_CHECK_EQ_STR(s.settings.keyboard_layout, "");
     VT_CHECK_EQ_INT(load(&s,
-                         "[settings]\npopup = true\nsee_through = false\nstats = true\n"
+                         "[settings]\npopup = true\nsee_through = false\nstats = true\nanimate = false\n"
                          "keyboard_layout = \"fr(bepo)\"\n",
                          err),
                     0);
     VT_CHECK_EQ_INT(s.settings.popup, 1);
     VT_CHECK_EQ_INT(s.settings.see_through, 0);
+    VT_CHECK_EQ_INT(s.settings.animate, 0);
     VT_CHECK_EQ_INT(s.settings.stats_enabled, 1);
     VT_CHECK_EQ_STR(s.settings.keyboard_layout, "fr(bepo)");
     vt_dict_free(&s);

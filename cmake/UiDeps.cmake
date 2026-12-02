@@ -94,6 +94,8 @@ vt_download(https://raw.githubusercontent.com/nothings/stb/${_stb_commit}/stb_tr
   ${VT_UI_GEN}/stb_truetype.h 428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f)
 vt_download(${_noto_base}/NotoSans/hinted/ttf/NotoSans-Regular.ttf
   ${VT_UI_GEN}/NotoSans-Regular.ttf 478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823)
+vt_download(${_noto_base}/NotoSans/hinted/ttf/NotoSans-SemiBold.ttf
+  ${VT_UI_GEN}/NotoSans-SemiBold.ttf a4e91fd530ac2b4ef5367240144ff37d7d65d66cf76f2e9a2187b93c676f92d0)
 vt_download(${_noto_base}/NotoSansMono/hinted/ttf/NotoSansMono-Regular.ttf
   ${VT_UI_GEN}/NotoSansMono-Regular.ttf 65b5e2b2c4a1fba9ae8be1f026cb35b03dcb8886d9b2a4147054fde12f7e767d)
 
@@ -110,4 +112,5 @@ function(vt_embed_file input name output)
   endif()
 endfunction()
 vt_embed_file(${VT_UI_GEN}/NotoSans-Regular.ttf vt_font_sans ${VT_UI_GEN}/font_sans.c)
+vt_embed_file(${VT_UI_GEN}/NotoSans-SemiBold.ttf vt_font_sans_semi ${VT_UI_GEN}/font_sans_semi.c)
 vt_embed_file(${VT_UI_GEN}/NotoSansMono-Regular.ttf vt_font_mono ${VT_UI_GEN}/font_mono.c)

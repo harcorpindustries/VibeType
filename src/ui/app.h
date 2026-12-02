@@ -60,6 +60,7 @@ typedef struct vt_app {
   double anim_time;
   int animating;
   int see_through; /* the window shows the desktop behind it */
+  int animate_bg;  /* the backdrop lights drift (settings.animate) */
 
   /* practice / speed: a private engine fed by the window's key events */
   vt_engine *eng;
