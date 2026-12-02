@@ -16,8 +16,8 @@
 #include "vibetype/platform.h"
 #include "vt_png.h"
 
-#define LW 1120.0f
-#define LH 740.0f
+#define LW 1180.0f
+#define LH 780.0f
 #define SCALE 2.0f
 
 static vt_gpu g_gpu;
@@ -40,7 +40,7 @@ static void shot(vt_app *a, const char *dir, const char *name, float mx, float m
   in.time = a->now > 0.0 ? a->now : 100.0;
   cv_begin(&g_cv, LW, LH, SCALE);
   vt_app_frame(a, &g_cv, &in, LW, LH);
-  if (vt_gpu_render_offscreen(&g_gpu, w, h, g_cv.v, g_cv.nv, g_cv.cmds, g_cv.ncmd, a->ui.th.bg,
+  if (vt_gpu_render_offscreen(&g_gpu, w, h, g_cv.v, g_cv.nv, g_cv.cmds, g_cv.ncmd, g_cv.backdrop_cmds, a->ui.th.bg,
                               g_img) != 0) {
     fprintf(stderr, "render failed: %s\n", name);
     exit(1);

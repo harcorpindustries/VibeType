@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(VibeType VERSION 0.5.0 LANGUAGES C)
+project(VibeType VERSION 0.6.0 LANGUAGES C)
 if(APPLE)
   enable_language(OBJC)
 endif()
@@ -14,6 +14,7 @@ option(VT_SANITIZE "Build with address/undefined sanitizers" OFF)
 option(VT_WERROR "Treat warnings as errors" OFF)
 
 include(cmake/Warnings.cmake)
+include(cmake/Optimize.cmake)
 include(cmake/Packs.cmake)
 vt_generate_packs(${CMAKE_CURRENT_BINARY_DIR}/generated/packs_gen.c)
 
@@ -47,6 +48,7 @@ target_include_directories(vt_core PUBLIC
   ${CMAKE_CURRENT_BINARY_DIR}/generated
 )
 vt_set_warnings(vt_core)
+vt_optimize_for_speed(vt_core)
 
 # ---- OS input layer ------------------------------------------------------
 add_library(vt_platform STATIC src/platform/ascii_map.c)
@@ -91,6 +93,7 @@ else()
   set(VT_PLATFORM_BACKEND stub)
 endif()
 vt_set_warnings(vt_platform)
+vt_optimize_for_speed(vt_platform)
 message(STATUS "VibeType input backend: ${VT_PLATFORM_BACKEND}")
 
 # ---- Service, control channel and CLI --------------------------------------

@@ -24,13 +24,23 @@ typedef struct vt_canvas {
   uint32_t ncmd, capcmd;
   vt_clip clips[16];
   int nclip;
+  /* Commands [0, backdrop_cmds) are the backdrop: drawn first, blurred,
+   * and seen through glass (cv_backdrop_end). 0 = no backdrop. */
+  uint32_t backdrop_cmds;
 } vt_canvas;
 
 void cv_begin(vt_canvas *c, float width, float height, float scale);
 void cv_rect(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t color);
-/* Border drawn as a ring of the given thickness. */
+/* Rounded border of thickness t. */
 void cv_frame(vt_canvas *c, float x, float y, float w, float h, float radius, float t,
               uint32_t color);
+/* Liquid glass: shows the blurred backdrop, bent at the rounded edges like
+ * a lens, with a light rim. tint: colour mixed in by its alpha. */
+void cv_glass(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint);
+/* Soft round light, fading out from the centre (backdrop decoration). */
+void cv_glow(vt_canvas *c, float cx, float cy, float radius, uint32_t color);
+/* Ends the backdrop: everything drawn so far is what glass shows. */
+void cv_backdrop_end(vt_canvas *c);
 /* Draws text with its top-left at (x, y); returns the width. */
 float cv_text(vt_canvas *c, int font, float x, float y, const char *s, uint32_t color);
 float cv_text_n(vt_canvas *c, int font, float x, float y, const char *s, size_t n,

@@ -201,13 +201,14 @@ int main(int argc, char **argv) {
   }
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
   glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
-  win = glfwCreateWindow(1120, 740, "VibeType", NULL, NULL);
+  win = glfwCreateWindow(1180, 780, "VibeType", NULL, NULL);
   if (!win) {
     fprintf(stderr, "cannot create a window\n");
     glfwTerminate();
     return 1;
   }
-  glfwSetWindowSizeLimits(win, 900, 600, GLFW_DONT_CARE, GLFW_DONT_CARE);
+  /* The smallest size every page is laid out for (taller pages scroll). */
+  glfwSetWindowSizeLimits(win, VT_UI_MIN_WIDTH, VT_UI_MIN_HEIGHT, GLFW_DONT_CARE, GLFW_DONT_CARE);
   if (make_surface(win, &gpu, err, sizeof(err)) != 0) {
     fprintf(stderr, "graphics: %s\n", err);
     glfwDestroyWindow(win);
@@ -262,7 +263,7 @@ int main(int argc, char **argv) {
     g_in.time = glfwGetTime();
     cv_begin(&cv, (float)ww, (float)wh, scale);
     vt_app_frame(&g_app, &cv, &g_in, (float)ww, (float)wh);
-    vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, g_app.ui.th.bg);
+    vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, cv.backdrop_cmds, g_app.ui.th.bg);
     g_redraw = 0;
     /* one-shot inputs are consumed by this frame */
     g_in.mouse_pressed = g_in.mouse_released = 0;

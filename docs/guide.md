@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.5.0, input backend linux-evdev, simd avx2
+VibeType 0.6.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -123,7 +123,7 @@ The **Practice** page teaches you chords a few at a time.
   keyboard. Keys you are currently holding are shown in light blue.
 - **Finger guide.** Each key of the chord is coloured by the finger that presses
   it, with the finger's name on the key: pink for the pinky, amber for the ring
-  finger, green for the middle finger, blue for the index finger and violet for
+  finger, green for the middle finger, blue for the index finger and teal for
   the thumb. Every other key has a thin strip in the colour of its usual finger.
   In normal typing one finger covers several keys (E, D and C are all the middle
   finger), but a chord holds its keys at the same time, so the guide gives keys
@@ -168,7 +168,7 @@ turn them on** (button on the page, or `stats = true` in the chord file).
 - **Chords per day** — the last two weeks.
 - **Most used** — your top chords.
 - **Key heatmap** — which keys you press most (brighter = more often).
-- **Speed tests** — every finished speed test; purple dots are tests where you used
+- **Speed tests** — every finished speed test; white dots are tests where you used
   chords.
 
 Only counts are stored — how often each key and each chord was pressed, and daily
