@@ -17,6 +17,10 @@ vt_add_test(test_packs test_packs.c)
 vt_add_test(test_stats test_stats.c)
 vt_add_test(test_keysound test_keysound.c)
 vt_add_test(test_typing test_typing.c)
+# Renders the key sounds to WAV files to listen to (not a test).
+add_executable(keysound_demo ${PROJECT_SOURCE_DIR}/tools/keysound_demo.c)
+target_link_libraries(keysound_demo PRIVATE vt_core)
+vt_set_warnings(keysound_demo)
 vt_add_test(test_simd test_simd.c)
 
 add_executable(test_ascii test_ascii.c)

@@ -8,34 +8,71 @@
 
 #define VT_PI 3.14159265358979323846
 
-/* A key sound is four parts, each a few numbers:
- *   click   - a burst of band-passed noise as the switch actuates
- *   bottom  - the keycap hitting the board: a low tone with a falling pitch
- *   body    - the case ringing: three short tones (modes)
- *   clack   - low-passed noise of plastic meeting plastic
- * The release is the same recipe, quieter and higher. */
+static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* A key press, as it happens in a real keyboard, over about 5 ms:
+ *   scrape  - the stem sliding down its housing (friction noise)
+ *   click   - blue switches: the click jacket snapping partway down
+ *   bump    - brown switches: a faint tick at the tactile bump
+ *   hit     - the stem bottoming out: a very short broadband tap that
+ *             rings the keycap and stem (bright, short resonances) and
+ *             the plate and case (lower, longer ones), plus a desk thump
+ *   ping    - the spring ringing on (it is faint, and lubed switches have
+ *             none)
+ * The release is the stem springing back and hitting the top of its
+ * housing: brighter, lighter, less case. Long keys add a stabiliser
+ * rattle and a lower case. Each resonance is a two-pole resonator, so the
+ * tap gives the inharmonic ring of real plastic and metal. */
+typedef struct mode {
+  float hz, ms, amp;
+} mode;
+
 typedef struct prof {
-  float click_amp, click_ms, click_hz;
-  float bottom_delay_ms, bottom_hz, bottom_ms, bottom_amp;
-  float body_hz[3], body_ms[3], body_amp[3];
-  float clack_amp, clack_hz, clack_ms;
-  float rel_amp, rel_pitch, rel_click;
+  float travel_ms;           /* contact to bottom-out */
+  float scrape, scrape_hz;   /* friction noise level and band */
+  float click, click_at;     /* click level (0: none) and when (fraction of travel) */
+  float bump;                /* tactile bump tick */
+  float bright;              /* tap low-pass (Hz): harder plastic, brighter */
+  mode cap[6];               /* keycap and stem */
+  mode body[6];              /* plate and case */
+  float thump;               /* desk thump (about 90 Hz) */
+  float ping, ping_hz;       /* spring ping */
+  float up, up_bright;       /* release level and brightness */
 } prof;
 
 static const prof k_prof[VT_SOUND_PROFILE_COUNT] = {
-    /* clicky */
-    {1.00f, 0.50f, 5200.0f, 7.0f, 320.0f, 18.0f, 0.45f, {2600.0f, 3900.0f, 5800.0f},
-     {10.0f, 7.0f, 5.0f}, {0.35f, 0.25f, 0.15f}, 0.50f, 6000.0f, 4.0f, 0.45f, 1.25f, 0.60f},
-    /* tactile */
-    {0.35f, 0.40f, 3600.0f, 4.0f, 260.0f, 22.0f, 0.60f, {1900.0f, 3100.0f, 4600.0f},
-     {12.0f, 8.0f, 5.0f}, {0.30f, 0.20f, 0.10f}, 0.55f, 4000.0f, 5.0f, 0.35f, 1.30f, 0.0f},
-    /* linear */
-    {0.10f, 0.35f, 3000.0f, 1.5f, 230.0f, 20.0f, 0.70f, {1700.0f, 2700.0f, 4200.0f},
-     {10.0f, 7.0f, 4.0f}, {0.25f, 0.15f, 0.08f}, 0.60f, 3500.0f, 5.0f, 0.30f, 1.30f, 0.0f},
-    /* thocky */
-    {0.00f, 0.30f, 2500.0f, 1.0f, 150.0f, 38.0f, 1.00f, {700.0f, 1250.0f, 2100.0f},
-     {22.0f, 14.0f, 8.0f}, {0.35f, 0.20f, 0.10f}, 0.45f, 1600.0f, 7.0f, 0.25f, 1.20f, 0.0f},
+    /* clicky: blue switches, ABS caps, steel plate */
+    {3.6f, 0.05f, 3000.0f, 1.0f, 0.55f, 0.0f, 9000.0f,
+     {{2100, 6, .50f}, {2900, 5, .45f}, {3700, 4, .40f}, {4600, 3.5f, .35f}, {5800, 3, .30f},
+      {7300, 2.5f, .25f}},
+     {{420, 18, .35f}, {690, 14, .30f}, {1050, 12, .30f}, {1480, 10, .25f}, {2050, 8, .20f},
+      {2700, 7, .15f}},
+     0.10f, 0.05f, 6200.0f, 0.55f, 1.20f},
+    /* tactile: brown switches, PBT caps */
+    {3.8f, 0.07f, 2600.0f, 0.0f, 0.0f, 0.25f, 6500.0f,
+     {{1500, 7, .50f}, {2150, 6, .45f}, {2900, 5, .40f}, {3600, 4, .30f}, {4500, 3.5f, .25f},
+      {5600, 3, .20f}},
+     {{360, 22, .40f}, {600, 17, .35f}, {900, 14, .30f}, {1300, 11, .25f}, {1800, 9, .20f},
+      {2400, 7, .15f}},
+     0.15f, 0.04f, 5600.0f, 0.45f, 1.15f},
+    /* linear: red switches, ABS caps, plate mount */
+    {3.4f, 0.03f, 3200.0f, 0.0f, 0.0f, 0.0f, 7500.0f,
+     {{1800, 6, .55f}, {2500, 5, .50f}, {3300, 4.5f, .40f}, {4100, 4, .35f}, {5200, 3, .30f},
+      {6500, 2.5f, .20f}},
+     {{450, 16, .35f}, {720, 13, .35f}, {1100, 11, .30f}, {1550, 9, .25f}, {2150, 7, .20f},
+      {2850, 6, .15f}},
+     0.10f, 0.06f, 6600.0f, 0.50f, 1.20f},
+    /* thocky: lubed linears, thick PBT caps, gasket mount with foam */
+    {3.4f, 0.01f, 2000.0f, 0.0f, 0.0f, 0.0f, 3500.0f,
+     {{900, 8, .40f}, {1350, 7, .35f}, {1800, 6, .30f}, {2400, 5, .20f}, {3000, 4, .12f},
+      {3700, 3, .08f}},
+     {{170, 40, .50f}, {290, 32, .45f}, {430, 26, .35f}, {620, 20, .25f}, {860, 15, .18f},
+      {1150, 12, .12f}},
+     0.30f, 0.0f, 0.0f, 0.35f, 1.10f},
 };
+
+static const mode k_click[3] = {{4200, 1.2f, 1.0f}, {6100, 1.0f, .8f}, {8300, .8f, .6f}};
+static const mode k_wire[3] = {{2300, 4, 1.0f}, {3400, 3, .8f}, {4700, 2.5f, .6f}};
 
 static const char *const k_names[VT_SOUND_PROFILE_COUNT] = {"clicky", "tactile", "linear",
                                                             "thocky"};
@@ -64,6 +101,54 @@ int vt_keysound_is_big(uint8_t key) {
   }
 }
 
+/* Where a key sits across a US keyboard, 0 (left) .. 1 (right). */
+float vt_keysound_key_x(uint8_t key) {
+  static const char top[] = "qwertyuiop", mid[] = "asdfghjkl", low[] = "zxcvbnm";
+  float x = 7.5f;
+  if (key >= VT_KEY_A && key < VT_KEY_A + 26) {
+    char c = (char)('a' + (key - VT_KEY_A));
+    const char *p;
+    if ((p = strchr(top, c)) != NULL) x = 2.0f + (float)(p - top);
+    else if ((p = strchr(mid, c)) != NULL) x = 2.25f + (float)(p - mid);
+    else if ((p = strchr(low, c)) != NULL) x = 2.75f + (float)(p - low);
+  } else if (key >= VT_KEY_1 && key <= VT_KEY_1 + 9) {
+    x = 1.5f + (float)(key - VT_KEY_1);
+  } else {
+    switch (key) {
+      case VT_KEY_GRAVE: x = 0.5f; break;
+      case VT_KEY_ESCAPE: x = 0.5f; break;
+      case VT_KEY_MINUS: x = 11.5f; break;
+      case VT_KEY_EQUAL: x = 12.5f; break;
+      case VT_KEY_BACKSPACE: x = 14.0f; break;
+      case VT_KEY_TAB: x = 0.75f; break;
+      case VT_KEY_LBRACKET: x = 12.0f; break;
+      case VT_KEY_RBRACKET: x = 13.0f; break;
+      case VT_KEY_BACKSLASH: x = 14.25f; break;
+      case VT_KEY_CAPSLOCK: x = 0.9f; break;
+      case VT_KEY_SEMICOLON: x = 11.25f; break;
+      case VT_KEY_QUOTE: x = 12.25f; break;
+      case VT_KEY_ENTER: x = 14.0f; break;
+      case VT_KEY_LSHIFT: x = 1.1f; break;
+      case VT_KEY_COMMA: x = 9.75f; break;
+      case VT_KEY_PERIOD: x = 10.75f; break;
+      case VT_KEY_SLASH: x = 11.75f; break;
+      case VT_KEY_RSHIFT: x = 13.6f; break;
+      case VT_KEY_LCTRL: x = 0.6f; break;
+      case VT_KEY_LMETA: x = 1.9f; break;
+      case VT_KEY_LALT: x = 3.1f; break;
+      case VT_KEY_SPACE: x = 7.0f; break;
+      case VT_KEY_RALT: x = 11.3f; break;
+      case VT_KEY_RMETA: x = 12.6f; break;
+      case VT_KEY_MENU: x = 13.4f; break;
+      case VT_KEY_RCTRL: x = 14.4f; break;
+      default:
+        if (key >= VT_KEY_INSERT && key <= VT_KEY_UP) x = 15.0f; /* navigation */
+        break;
+    }
+  }
+  return clampf(x / 15.0f, 0.0f, 1.0f);
+}
+
 /* ---- small DSP helpers ------------------------------------------------- */
 
 static uint32_t xs(uint32_t *s) {
@@ -79,23 +164,37 @@ static float noise(uint32_t *s) { return unit(s) * 2.0f - 1.0f; }
 /* 1 +- amount, uniformly */
 static float vary(uint32_t *s, float amount) { return 1.0f + amount * noise(s); }
 
+/* Two-pole resonator: rings at hz, falling 1/e every ms milliseconds. */
+typedef struct reso {
+  float a1, a2, g, y1, y2;
+} reso;
+
+static void reso_set(reso *o, float hz, float ms, float amp, float rate) {
+  float w = 2.0f * (float)VT_PI * clampf(hz, 20.0f, rate * 0.45f) / rate;
+  float r = expf(-1000.0f / (clampf(ms, 0.2f, 500.0f) * rate));
+  o->a1 = -2.0f * r * cosf(w);
+  o->a2 = r * r;
+  o->g = amp * (1.0f - r) * 4.0f;
+  o->y1 = o->y2 = 0.0f;
+}
+static float reso_run(reso *o, float x) {
+  float y = o->g * x - o->a1 * o->y1 - o->a2 * o->y2;
+  o->y2 = o->y1;
+  o->y1 = y;
+  return y;
+}
+
 typedef struct biquad {
   float b0, b1, b2, a1, a2, z1, z2;
 } biquad;
 
-/* RBJ cookbook filters. */
-static void bq_set(biquad *f, int band, float hz, float q, float rate) {
-  double w = 2.0 * VT_PI * (double)hz / (double)rate, c = cos(w), al = sin(w) / (2.0 * q);
-  double a0 = 1.0 + al;
-  if (band) {
-    f->b0 = (float)(al / a0);
-    f->b1 = 0.0f;
-    f->b2 = (float)(-al / a0);
-  } else {
-    f->b0 = (float)((1.0 - c) / 2.0 / a0);
-    f->b1 = (float)((1.0 - c) / a0);
-    f->b2 = f->b0;
-  }
+/* RBJ band-pass. */
+static void bq_band(biquad *f, float hz, float q, float rate) {
+  double w = 2.0 * VT_PI * (double)clampf(hz, 50.0f, rate * 0.45f) / (double)rate;
+  double c = cos(w), al = sin(w) / (2.0 * q), a0 = 1.0 + al;
+  f->b0 = (float)(al / a0);
+  f->b1 = 0.0f;
+  f->b2 = (float)(-al / a0);
   f->a1 = (float)(-2.0 * c / a0);
   f->a2 = (float)((1.0 - al) / a0);
   f->z1 = f->z2 = 0.0f;
@@ -107,17 +206,17 @@ static float bq(biquad *f, float x) {
   return y;
 }
 
-static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-
 /* ---- one key sound ------------------------------------------------------- */
 
 size_t vt_keysound_render(int profile, int release, int big, uint32_t seed, uint32_t rate,
                           float *out, size_t cap) {
   prof p;
   uint32_t rng = seed * 2654435761u + 0x51EDu;
-  biquad click_f, clack_f, rattle_f;
-  float r = (float)rate, ph_bottom = 0.0f, ph_body[3] = {0.0f, 0.0f, 0.0f};
-  float pitch, amp, td, longest, peak = 0.0f, rattle_t[3];
+  reso cap_r[6], body_r[6], click_r[3], wire_r[3];
+  biquad scrape_f;
+  float r = (float)rate, travel, hit_lp = 0.0f, hit_a, detune, level, longest = 0.0f, peak = 0.0f;
+  float click_t, bump_t, rattle_t[2], ping_amp, ping_hz, thump, body_gain, cap_gain, scrape;
+  float hp_x = 0.0f, hp_y = 0.0f, hp_a;
   size_t n, i;
   int k;
   if (!out || cap == 0 || rate < 8000) return 0;
@@ -125,97 +224,116 @@ size_t vt_keysound_render(int profile, int release, int big, uint32_t seed, uint
   p = k_prof[profile];
   (void)xs(&rng);
 
+  /* this press: a little different every time */
+  detune = vary(&rng, 0.025f);
+  level = vary(&rng, 0.10f);
+  travel = p.travel_ms * vary(&rng, 0.12f) / 1000.0f;
+  scrape = p.scrape;
+  thump = p.thump;
+  body_gain = 1.0f;
+  cap_gain = 1.0f;
+  hit_a = expf(-2.0f * (float)VT_PI * p.bright / r); /* one-pole low-pass on the tap */
+  click_t = p.click_at * travel;
+  bump_t = 0.35f * travel;
+  ping_amp = p.ping;
+  ping_hz = p.ping_hz * vary(&rng, 0.04f);
   if (release) {
-    /* the keycap springing back up: lighter, higher, sooner */
-    p.click_amp = p.rel_click;
-    p.bottom_delay_ms = 0.5f;
-    p.bottom_hz *= p.rel_pitch;
-    p.bottom_amp *= p.rel_amp;
-    p.bottom_ms *= 0.7f;
-    p.clack_amp *= p.rel_amp;
-    for (k = 0; k < 3; k++) {
-      p.body_hz[k] *= p.rel_pitch;
-      p.body_amp[k] *= p.rel_amp * 0.6f;
-      p.body_ms[k] *= 0.7f;
+    /* springing back: the top of the housing, brighter and lighter */
+    travel *= 0.8f;
+    hit_a = expf(-2.0f * (float)VT_PI * p.bright * p.up_bright / r);
+    body_gain = 0.5f;
+    thump = 0.0f;
+    scrape *= 0.6f;
+    p.bump = 0.0f;
+    ping_amp *= 0.6f;
+    if (p.click > 0.0f) { /* blue switches click on the way up too, softer */
+      p.click *= 0.6f;
+      click_t = 0.3f * travel;
     }
   }
   if (big) {
-    /* long keys: deeper and longer, plus a stabiliser rattle */
-    p.bottom_hz *= 0.65f;
-    p.bottom_ms *= 1.5f;
-    p.bottom_amp *= 1.2f;
-    p.clack_hz *= 0.7f;
-    for (k = 0; k < 3; k++) {
-      p.body_hz[k] *= 0.8f;
-      p.body_ms[k] *= 1.4f;
+    /* long keys: a lower, longer case and the stabiliser wire */
+    for (k = 0; k < 6; k++) {
+      p.body[k].hz *= 0.72f;
+      p.body[k].ms *= 1.4f;
     }
+    scrape *= 1.5f;
+    thump *= 1.5f;
   }
-  /* every press a little different */
-  pitch = vary(&rng, 0.05f);
-  amp = vary(&rng, 0.12f);
-  td = clampf(p.bottom_delay_ms * vary(&rng, 0.25f), 0.0f, 20.0f) / 1000.0f;
-  p.click_hz *= vary(&rng, 0.08f);
-  p.bottom_hz *= pitch;
+  for (k = 0; k < 6; k++) {
+    reso_set(&cap_r[k], p.cap[k].hz * detune * vary(&rng, 0.03f), p.cap[k].ms,
+             p.cap[k].amp * vary(&rng, 0.2f), r);
+    reso_set(&body_r[k], p.body[k].hz * detune * vary(&rng, 0.03f), p.body[k].ms,
+             p.body[k].amp * vary(&rng, 0.2f), r);
+    if (p.body[k].ms > longest) longest = p.body[k].ms;
+    if (p.cap[k].ms > longest) longest = p.cap[k].ms;
+  }
   for (k = 0; k < 3; k++) {
-    p.body_hz[k] *= pitch * vary(&rng, 0.03f);
-    p.body_amp[k] *= vary(&rng, 0.2f);
+    reso_set(&click_r[k], k_click[k].hz * vary(&rng, 0.05f), k_click[k].ms, k_click[k].amp, r);
+    reso_set(&wire_r[k], k_wire[k].hz * vary(&rng, 0.06f), k_wire[k].ms, k_wire[k].amp, r);
   }
-  for (k = 0; k < 3; k++) rattle_t[k] = 0.008f + 0.022f * unit(&rng);
+  rattle_t[0] = travel + (3.0f + 3.0f * unit(&rng)) / 1000.0f;
+  rattle_t[1] = travel + (8.0f + 6.0f * unit(&rng)) / 1000.0f;
+  bq_band(&scrape_f, p.scrape_hz * vary(&rng, 0.1f), 1.2f, r);
+  hp_a = expf(-2.0f * (float)VT_PI * 30.0f / r);
 
-  bq_set(&click_f, 1, clampf(p.click_hz, 200.0f, r * 0.45f), 1.8f, r);
-  bq_set(&clack_f, 0, clampf(p.clack_hz, 200.0f, r * 0.45f), 0.7f, r);
-  bq_set(&rattle_f, 1, clampf(3200.0f, 200.0f, r * 0.45f), 2.5f, r);
-  longest = p.bottom_ms;
-  for (k = 0; k < 3; k++)
-    if (p.body_ms[k] > longest) longest = p.body_ms[k];
-  if (p.clack_ms > longest) longest = p.clack_ms;
-  /* about 40 dB down by the end (then the last 2 ms fade out) */
-  n = (size_t)((td + 4.5f * longest / 1000.0f + (big ? 0.03f : 0.0f)) * r);
+  /* about 40 dB down by the end (the last 2 ms fade out) */
+  n = (size_t)((travel + 4.5f * longest / 1000.0f + (big ? 0.02f : 0.0f)) * r);
   if (n > cap) n = cap;
-
-  {
-    /* one-pole high-pass at 40 Hz: removes any offset */
-    float hp_prev_x = 0.0f, hp_prev_y = 0.0f, hp_a = expf(-2.0f * (float)VT_PI * 40.0f / r);
-    for (i = 0; i < n; i++) {
-      float t = (float)i / r, s = 0.0f, nz = noise(&rng);
-      /* click: from the start */
-      if (p.click_amp > 0.0f)
-        s += p.click_amp * 3.0f * bq(&click_f, nz) * expf(-t / (p.click_ms / 1000.0f));
-      if (t >= td) {
-        float u = t - td, attack = 1.0f - expf(-u / 0.0003f);
-        /* bottom-out: the pitch falls a little as the cap settles */
-        float f = p.bottom_hz * (1.0f + 0.25f * expf(-u / 0.002f));
-        ph_bottom += 2.0f * (float)VT_PI * f / r;
-        s += p.bottom_amp * sinf(ph_bottom) * attack * expf(-u / (p.bottom_ms / 1000.0f));
-        for (k = 0; k < 3; k++) {
-          ph_body[k] += 2.0f * (float)VT_PI * p.body_hz[k] / r;
-          s += p.body_amp[k] * sinf(ph_body[k]) * attack * expf(-u / (p.body_ms[k] / 1000.0f));
-        }
-        s += p.clack_amp * 2.0f * bq(&clack_f, nz) * expf(-u / (p.clack_ms / 1000.0f));
-        if (big) {
-          float rt = 0.0f;
-          for (k = 0; k < 3; k++)
-            if (u >= rattle_t[k]) rt += 0.18f * expf(-(u - rattle_t[k]) / 0.0005f);
-          s += rt * 3.0f * bq(&rattle_f, nz);
-        }
-      }
-      {
-        float y = hp_a * (hp_prev_y + s - hp_prev_x);
-        hp_prev_x = s;
-        hp_prev_y = y;
-        s = y;
-      }
-      /* fade the last 2 ms so the end is silent */
-      {
-        float left = (float)(n - i) / r;
-        if (left < 0.002f) s *= left / 0.002f;
-      }
-      out[i] = s;
-      if (fabsf(s) > peak) peak = fabsf(s);
+  for (i = 0; i < n; i++) {
+    float t = (float)i / r, s = 0.0f, nz = noise(&rng), tap = 0.0f, ex;
+    /* scrape: grows as the stem travels, stops at the bottom */
+    if (t < travel) s += scrape * (t / travel) * bq(&scrape_f, nz) * 4.0f;
+    else (void)bq(&scrape_f, 0.0f);
+    /* click and bump: short taps partway down */
+    ex = 0.0f;
+    if (p.click > 0.0f && t >= click_t && t < click_t + 0.0003f) ex += p.click * nz;
+    {
+      float c = 0.0f;
+      for (k = 0; k < 3; k++) c += reso_run(&click_r[k], ex);
+      s += c;
     }
+    /* the hit: 0.25 ms of noise, low-passed to the plastic's brightness */
+    if (t >= travel) tap = nz * expf(-(t - travel) / 0.00025f);
+    if (p.bump > 0.0f && t >= bump_t && t < bump_t + 0.0002f) tap += p.bump * nz;
+    hit_lp = (1.0f - hit_a) * tap + hit_a * hit_lp;
+    for (k = 0; k < 6; k++) {
+      s += cap_gain * reso_run(&cap_r[k], hit_lp);
+      s += body_gain * reso_run(&body_r[k], hit_lp);
+    }
+    if (t >= travel) {
+      float u = t - travel;
+      if (thump > 0.0f)
+        s += thump * sinf(2.0f * (float)VT_PI * 90.0f * u) * (1.0f - expf(-u / 0.0005f)) *
+             expf(-u / 0.006f);
+      if (ping_amp > 0.0f)
+        s += ping_amp * (sinf(2.0f * (float)VT_PI * ping_hz * u) +
+                         0.6f * sinf(2.0f * (float)VT_PI * ping_hz * 1.47f * u)) *
+             expf(-u / 0.09f);
+    }
+    if (big) { /* the stabiliser wire rattles twice */
+      float w = 0.0f, e = 0.0f;
+      if ((t >= rattle_t[0] && t < rattle_t[0] + 0.0002f) ||
+          (t >= rattle_t[1] && t < rattle_t[1] + 0.0002f))
+        e = 0.25f * nz;
+      for (k = 0; k < 3; k++) w += reso_run(&wire_r[k], e);
+      s += w;
+    }
+    {
+      float y = hp_a * (hp_y + s - hp_x); /* 30 Hz high-pass: no offset */
+      hp_x = s;
+      hp_y = y;
+      s = y;
+    }
+    {
+      float left = (float)(n - i) / r;
+      if (left < 0.002f) s *= left / 0.002f;
+    }
+    out[i] = s;
+    if (fabsf(s) > peak) peak = fabsf(s);
   }
   if (peak > 0.0f) {
-    float g = 0.5f * amp / peak * (release ? 0.7f : 1.0f);
+    float g = 0.5f * level / peak * (release ? p.up : 1.0f);
     for (i = 0; i < n; i++) out[i] *= g;
   }
   return n;
@@ -224,12 +342,20 @@ size_t vt_keysound_render(int profile, int release, int big, uint32_t seed, uint
 /* ---- mixer -------------------------------------------------------------- */
 
 int vt_mixer_init(vt_mixer *m, uint32_t rate, int profile) {
+  /* reflections: a few milliseconds apart, different on each side */
+  static const float ms_l[3] = {5.1f, 11.3f, 19.7f}, ms_r[3] = {6.7f, 13.9f, 23.3f};
   size_t per = (size_t)rate / 4u, used = 0; /* up to 0.25 s each */
   int rel, big, v;
   memset(m, 0, sizeof(*m));
   m->rate = rate;
   m->profile = profile;
   m->rng = 0x1234567u;
+  for (v = 0; v < 3; v++) {
+    m->tl[v] = (uint32_t)(ms_l[v] * (float)rate / 1000.0f);
+    m->tr[v] = (uint32_t)(ms_r[v] * (float)rate / 1000.0f);
+    if (m->tl[v] >= 4096u) m->tl[v] = 4095u;
+    if (m->tr[v] >= 4096u) m->tr[v] = 4095u;
+  }
   m->pool = (float *)malloc(per * 2u * 2u * VT_MIXER_VARIANTS * sizeof(float));
   if (!m->pool) return -1;
   for (rel = 0; rel < 2; rel++)
@@ -249,10 +375,19 @@ void vt_mixer_free(vt_mixer *m) {
   memset(m, 0, sizeof(*m));
 }
 
+static uint32_t key_hash(uint8_t key) {
+  uint32_t h = (uint32_t)key * 2654435761u;
+  h ^= h >> 15;
+  h *= 2246822519u;
+  h ^= h >> 13;
+  return h;
+}
+
 void vt_mixer_trigger(vt_mixer *m, uint8_t key, int release, float volume, uint32_t delay) {
   vt_mixer_voice *best = NULL;
   int i;
-  float v = clampf(volume, 0.0f, 1.0f);
+  uint32_t kh = key_hash(key);
+  float v = clampf(volume, 0.0f, 1.0f), g, pan, th;
   if (!m->pool || v <= 0.0f) return;
   for (i = 0; i < VT_MIXER_VOICES; i++) {
     vt_mixer_voice *x = &m->voices[i];
@@ -262,11 +397,19 @@ void vt_mixer_trigger(vt_mixer *m, uint8_t key, int release, float volume, uint3
     }
     if (!best || x->age > best->age) best = x; /* steal the oldest */
   }
+  /* A key's own voice: it mostly uses two of the takes, at its own pitch;
+   * every press still varies a little. */
   best->clip = &m->clips[release ? 1 : 0][vt_keysound_is_big(key)]
-                        [xs(&m->rng) % VT_MIXER_VARIANTS];
+                        [(kh + (xs(&m->rng) & 1u)) % VT_MIXER_VARIANTS];
   best->pos = 0.0f;
-  best->step = vary(&m->rng, 0.03f); /* a touch of pitch on top of the variant */
-  best->gain = v * v * vary(&m->rng, 0.08f); /* loudness feels quadratic */
+  best->step = (1.0f + 0.035f * ((float)(kh >> 8 & 0xFFFFu) / 32767.5f - 1.0f)) *
+               vary(&m->rng, 0.01f);
+  g = v * v * vary(&m->rng, 0.08f); /* loudness feels quadratic */
+  /* equal-power pan: keys spread gently from left to right */
+  pan = (vt_keysound_key_x(key) - 0.5f) * 0.6f;
+  th = (pan + 1.0f) * (float)VT_PI * 0.25f;
+  best->gl = g * cosf(th) * 1.41421356f;
+  best->gr = g * sinf(th) * 1.41421356f;
   best->delay = delay;
   best->age = 0;
 }
@@ -280,14 +423,15 @@ static float limit(float x) {
 }
 
 int vt_mixer_render(vt_mixer *m, float *out, uint32_t frames, uint32_t channels) {
+  static const float gain[3] = {0.16f, 0.10f, 0.06f};
   uint32_t f, c;
   int i, playing = 0;
   for (f = 0; f < frames; f++) {
-    float s = 0.0f;
+    float l = 0.0f, r = 0.0f, wl = 0.0f, wr = 0.0f;
     for (i = 0; i < VT_MIXER_VOICES; i++) {
       vt_mixer_voice *x = &m->voices[i];
       uint32_t k;
-      float fr;
+      float fr, s;
       if (!x->clip) continue;
       if (x->delay) {
         x->delay--;
@@ -299,11 +443,29 @@ int vt_mixer_render(vt_mixer *m, float *out, uint32_t frames, uint32_t channels)
         continue;
       }
       fr = x->pos - (float)k;
-      s += x->gain * (x->clip->s[k] + (x->clip->s[k + 1] - x->clip->s[k]) * fr);
+      s = x->clip->s[k] + (x->clip->s[k + 1] - x->clip->s[k]) * fr;
+      l += x->gl * s;
+      r += x->gr * s;
       x->pos += x->step;
     }
-    s = limit(s);
-    for (c = 0; c < channels; c++) out[f * channels + c] = s;
+    /* the room: reflections of what was played, duller than the source */
+    m->room[m->ridx & 4095u] = 0.5f * (l + r);
+    for (i = 0; i < 3; i++) {
+      wl += gain[i] * m->room[(m->ridx - m->tl[i]) & 4095u];
+      wr += gain[i] * m->room[(m->ridx - m->tr[i]) & 4095u];
+    }
+    m->ridx++;
+    m->lpl += 0.45f * (wl - m->lpl);
+    m->lpr += 0.45f * (wr - m->lpr);
+    l = limit(l + m->lpl);
+    r = limit(r + m->lpr);
+    if (channels >= 2) {
+      out[f * channels] = l;
+      out[f * channels + 1] = r;
+      for (c = 2; c < channels; c++) out[f * channels + c] = 0.0f;
+    } else if (channels == 1) {
+      out[f] = 0.5f * (l + r);
+    }
   }
   for (i = 0; i < VT_MIXER_VOICES; i++)
     if (m->voices[i].clip) {
