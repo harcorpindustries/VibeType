@@ -15,8 +15,11 @@
 
 #include "ipc.h"
 #include "sys.h"
+#include "config_edit.h"
 #include "osd.h"
+#include "sound.h"
 #include "tray.h"
+#include "vibetype/keysound.h"
 #include "vibetype/dict.h"
 #include "vibetype/engine.h"
 #include "vibetype/expand.h"
@@ -72,6 +75,8 @@ typedef struct svc {
   uint64_t next_stats_save_us;
   char layout_desc[160]; /* keyboard layout used to type (Linux) */
   char layout_setting[64];
+  vt_sound *snd;           /* mechanical key sounds */
+  char sound_error[200];   /* why sounds cannot play (if so) */
 } svc;
 
 static void vt_log(const char *fmt, ...) {
@@ -159,6 +164,35 @@ static void check_lease(svc *d, uint64_t now);
 
 /* Loads the config into a fresh dictionary and swaps it in. On error the
  * running configuration stays as it was. */
+static void tray_sound_tick(svc *d);
+
+/* Opens or closes the sound device to match the settings. */
+static void apply_sound(svc *d) {
+  const vt_settings *st = &d->dict.settings;
+  char err[200];
+  if (!d->snd) return;
+  if (vt_sound_configure(d->snd, st->sound && !d->no_input, st->sound_volume, st->sound_profile,
+                         st->sound_release, err, sizeof(err)) != 0) {
+    if (strcmp(err, d->sound_error) != 0) vt_log("key sounds: %s", err);
+    snprintf(d->sound_error, sizeof(d->sound_error), "%s", err);
+  } else {
+    d->sound_error[0] = '\0';
+  }
+  tray_sound_tick(d);
+}
+
+/* Turns key sounds on or off and saves it in the chord file. */
+static void set_sound(svc *d, int on) {
+  char err[512];
+  if (vt_cfg_set_setting(d->config_path, "sound", on ? "true" : "false", err, sizeof(err)) == 0)
+    d->config_mtime = vt_file_mtime(d->config_path); /* nothing else changed: no reload */
+  else
+    vt_log("cannot save the sound setting: %s", err);
+  d->dict.settings.sound = on;
+  apply_sound(d);
+  vt_log("key sounds %s", on ? "on" : "off");
+}
+
 static int load_config(svc *d, char *err, size_t errlen) {
   vt_dict nd;
   unsigned long *nc;
@@ -206,6 +240,7 @@ static int load_config(svc *d, char *err, size_t errlen) {
     }
   }
   vt_engine_set_app(d->eng, d->app[0] ? d->app : NULL, on_output, d);
+  apply_sound(d);
   return 0;
 }
 
@@ -520,6 +555,11 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     if (d->last_error[0]) append(resp, cap, "error %s\n", d->last_error);
     if (d->input_error[0]) append(resp, cap, "input %s\n", d->input_error);
     if (d->layout_desc[0]) append(resp, cap, "layout %s\n", d->layout_desc);
+    if (d->sound_error[0]) append(resp, cap, "sound error %s\n", d->sound_error);
+    else if (d->dict.settings.sound)
+      append(resp, cap, "sound on %s %u%%\n", vt_sound_profile_name(d->dict.settings.sound_profile),
+             (unsigned)d->dict.settings.sound_volume);
+    else append(resp, cap, "sound off\n");
     if (vt_engine_paused(d->eng))
       append(resp, cap, "chords-off %s\n", d->lease_until_us ? "practice" : "app");
   } else if (strncmp(cmd, "pause-for ", 10) == 0) {
@@ -555,6 +595,18 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     snprintf(resp, cap,
              "error: VibeType is always on. To turn chords off in an app, add it to "
              "'Turn chords off in these apps' in Settings (disabled_apps).\n");
+  } else if (strncmp(cmd, "sound ", 6) == 0) {
+    const char *a = cmd + 6;
+    if (!strcmp(a, "on") || !strcmp(a, "off") || !strcmp(a, "toggle")) {
+      set_sound(d, !strcmp(a, "toggle") ? !d->dict.settings.sound : !strcmp(a, "on"));
+    } else if (!strcmp(a, "test")) {
+      vt_sound_test(d->snd);
+    } else {
+      snprintf(resp, cap, "error: expected sound on|off|toggle|test\n");
+      return;
+    }
+    if (d->sound_error[0]) snprintf(resp, cap, "error: %s\n", d->sound_error);
+    else snprintf(resp, cap, "ok sound %s\n", d->dict.settings.sound ? "on" : "off");
   } else if (strcmp(cmd, "reload") == 0) {
     reload(d, resp, cap);
     append(resp, cap, "\n");
@@ -653,6 +705,22 @@ static void tray_quit(void *ud) {
 }
 #endif
 
+#if defined(_WIN32) || defined(__APPLE__)
+static void tray_toggle_sound(void *ud) {
+  svc *d = (svc *)ud;
+  set_sound(d, !d->dict.settings.sound);
+}
+#else
+static void tray_toggle_sound(void *ud) {
+  svc *d = (svc *)ud;
+  free(vt_ipc_request(d->socket_path, "sound toggle", 2000));
+}
+#endif
+
+static void tray_sound_tick(svc *d) {
+  if (d->tray) vt_tray_set_sound(d->dict.settings.sound && !d->sound_error[0]);
+}
+
 static void tray_refresh(svc *d) {
   if (d->tray)
     vt_tray_update(d->input_error[0] ? 2 : (vt_engine_paused(d->eng) ? 1 : 0));
@@ -662,6 +730,9 @@ static void tray_refresh(svc *d) {
 
 static vt_verdict cb_key(void *ud, const vt_key_event *ev) {
   svc *d = (svc *)ud;
+  /* every physical press clicks, chord keys included; text that chords
+   * type is injected and never comes through here */
+  vt_sound_key(d->snd, ev->key, ev->dir == VT_DOWN);
   if (d->dict.settings.stats_enabled) {
     if (ev->dir == VT_DOWN) {
       if (!vt_keyset_has(&d->stats_held, ev->key)) {
@@ -778,6 +849,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
     goto out;
   }
 
+  d->snd = vt_sound_create();
   if (vt_ensure_config(d->config_path) != 0)
     vt_log("cannot create %s", d->config_path);
   if (load_config(d, err, sizeof(err))) {
@@ -821,8 +893,10 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
     vt_tray_callbacks tc;
     tc.open_ui = tray_open_ui;
     tc.quit = tray_quit;
+    tc.toggle_sound = tray_toggle_sound;
     tc.ud = d;
     d->tray = vt_tray_create(&tc) == 0;
+    tray_sound_tick(d);
   }
 
   d->next_config_us = now_us();
@@ -897,6 +971,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
 out:
   if (srv) vt_ipc_server_stop(srv);
   if (d->plat) vt_platform_destroy(d->plat);
+  vt_sound_destroy(d->snd);
   if (d->eng) vt_engine_destroy(d->eng);
   vt_dict_free(&d->dict);
   vt_stats_free(&d->stats);

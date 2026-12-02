@@ -129,6 +129,20 @@ int main(void) {
 
   VT_CHECK(resp_has("bogus", "error: unknown command"));
 
+  /* Key sounds: off by default; on/off is saved in the chord file. */
+  VT_CHECK(resp_has("status", "sound off"));
+  VT_CHECK(resp_has("sound on", "ok sound on"));
+  VT_CHECK(resp_has("status", "sound on tactile 50%"));
+  {
+    char *text = vt_read_file(g_config, NULL);
+    VT_CHECK(text && strstr(text, "sound = true") != NULL);
+    free(text);
+  }
+  VT_CHECK(resp_has("sound toggle", "ok sound off"));
+  VT_CHECK(resp_has("sound test", "ok sound off"));
+  VT_CHECK(resp_has("sound loud", "error: expected sound on|off|toggle|test"));
+  VT_CHECK(resp_has("list", "chord\tj+k\ttext\tjk")); /* chords untouched */
+
   VT_CHECK(resp_has("quit", "ok bye"));
   vt_thread_join(th);
   VT_CHECK(req("ping") == NULL);

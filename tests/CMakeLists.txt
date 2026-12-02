@@ -15,6 +15,7 @@ vt_add_test(test_expand test_expand.c)
 vt_add_test(test_conflict test_conflict.c)
 vt_add_test(test_packs test_packs.c)
 vt_add_test(test_stats test_stats.c)
+vt_add_test(test_keysound test_keysound.c)
 vt_add_test(test_simd test_simd.c)
 
 add_executable(test_ascii test_ascii.c)

@@ -1,4 +1,5 @@
 #include "vibetype/dict.h"
+#include "vibetype/keysound.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,10 @@ void vt_settings_default(vt_settings *s) {
   s->finger_guide = 1;
   s->see_through = 1;
   s->transparency = 25;
+  s->sound = 0;
+  s->sound_volume = 50;
+  s->sound_profile = VT_SOUND_TACTILE;
+  s->sound_release = 1;
   s->animate = 1;
 }
 
@@ -248,6 +253,22 @@ static int on_settings_value(load_ctx *c, const char *key,
   else if (strcmp(key, "transparency") == 0) {
     if (want_uint(v, 100, &s->transparency) != 0)
       return fail(err, errlen, line, "expected a percentage from 0 to 100 for", key);
+    return 0;
+  } else if (strcmp(key, "sound_volume") == 0) {
+    if (want_uint(v, 100, &s->sound_volume) != 0)
+      return fail(err, errlen, line, "expected a volume from 0 to 100 for", key);
+    return 0;
+  } else if (strcmp(key, "sound_profile") == 0) {
+    int pr = v->type == VT_TOML_STRING ? vt_sound_profile_from_name(v->str) : -1;
+    if (pr < 0)
+      return fail(err, errlen, line,
+                  "expected \"clicky\", \"tactile\", \"linear\" or \"thocky\" for", key);
+    s->sound_profile = pr;
+    return 0;
+  } else if (strcmp(key, "sound") == 0 || strcmp(key, "sound_release") == 0) {
+    if (v->type != VT_TOML_BOOL) return fail(err, errlen, line, "expected true/false for", key);
+    if (key[5] == '\0') s->sound = v->b;
+    else s->sound_release = v->b;
     return 0;
   } else if (strcmp(key, "packs") == 0) {
     size_t i;

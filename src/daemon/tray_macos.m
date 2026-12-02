@@ -8,10 +8,13 @@ static vt_tray_callbacks g_cb;
 static NSStatusItem *g_item;
 static CFRunLoopObserverRef g_observer;
 static int g_state = -1;
+static NSMenuItem *g_sound_item;
+static int g_sound = 0;
 
 @interface VTTrayTarget : NSObject
 - (void)openUI:(id)sender;
 - (void)quit:(id)sender;
+- (void)toggleSound:(id)sender;
 @end
 
 @implementation VTTrayTarget
@@ -22,6 +25,10 @@ static int g_state = -1;
 - (void)quit:(id)sender {
   (void)sender;
   if (g_cb.quit) g_cb.quit(g_cb.ud);
+}
+- (void)toggleSound:(id)sender {
+  (void)sender;
+  if (g_cb.toggle_sound) g_cb.toggle_sound(g_cb.ud);
 }
 @end
 
@@ -58,6 +65,11 @@ int vt_tray_create(const vt_tray_callbacks *cb) {
     menu = [NSMenu new];
     [[menu addItemWithTitle:@"Open VibeType" action:@selector(openUI:) keyEquivalent:@""]
         setTarget:g_target];
+    g_sound_item = [menu addItemWithTitle:@"Key sounds"
+                                   action:@selector(toggleSound:)
+                            keyEquivalent:@""];
+    [g_sound_item setTarget:g_target];
+    g_sound_item.state = g_sound ? NSControlStateValueOn : NSControlStateValueOff;
     [menu addItem:[NSMenuItem separatorItem]];
     [[menu addItemWithTitle:@"Harcorp Industries" action:nil keyEquivalent:@""] setEnabled:NO];
     [[menu addItemWithTitle:@"Quit VibeType" action:@selector(quit:) keyEquivalent:@""]
@@ -82,6 +94,11 @@ void vt_tray_update(int state) {
   }
 }
 
+void vt_tray_set_sound(int on) {
+  g_sound = on != 0;
+  if (g_sound_item) g_sound_item.state = g_sound ? NSControlStateValueOn : NSControlStateValueOff;
+}
+
 void vt_tray_destroy(void) {
   if (g_observer) {
     CFRunLoopRemoveObserver(CFRunLoopGetMain(), g_observer, kCFRunLoopCommonModes);
@@ -92,6 +109,7 @@ void vt_tray_destroy(void) {
     [[NSStatusBar systemStatusBar] removeStatusItem:g_item];
     g_item = nil;
   }
+  g_sound_item = nil;
 }
 
 void vt_tray_pump(unsigned ms) {

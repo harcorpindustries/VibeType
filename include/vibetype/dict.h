@@ -58,6 +58,10 @@ typedef struct vt_settings {
   int see_through;             /* window: show the blurred desktop behind it */
   uint32_t transparency;       /* window: how much shows through, 0..100 (%) */
   int animate;                 /* window: let the background lights drift */
+  int sound;                   /* mechanical key sounds (off by default) */
+  uint32_t sound_volume;       /* 0..100 */
+  int sound_profile;           /* VT_SOUND_* (keysound.h) */
+  int sound_release;           /* also a sound when a key comes up */
   char keyboard_layout[64];    /* Linux: "" = follow the desktop, or "de" */
   char packs[8][32];           /* enabled built-in chord packs */
   char disabled_apps[16][64];  /* chords are off while these apps have focus */

@@ -13,6 +13,7 @@
 #include "vibetype/expand.h"
 #include "vibetype/fingers.h"
 #include "vibetype/keys.h"
+#include "vibetype/keysound.h"
 #include "vibetype/packs.h"
 #include "vibetype/platform.h"
 #include "vibetype/version.h"
@@ -61,6 +62,7 @@ static void flash(vt_app *a, int ok, const char *msg) {
 static void parse_status(vt_app *a, const char *r) {
   const char *p = r;
   a->input_error[0] = '\0';
+  a->sound_error[0] = '\0';
   while (p && *p) {
     const char *nl = strchr(p, '\n');
     size_t n = nl ? (size_t)(nl - p) : strlen(p);
@@ -76,6 +78,8 @@ static void parse_status(vt_app *a, const char *r) {
       snprintf(a->layout, sizeof(a->layout), "%.159s", line + 7);
     else if (!strncmp(line, "input ", 6))
       snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 6);
+    else if (!strncmp(line, "sound error ", 12))
+      snprintf(a->sound_error, sizeof(a->sound_error), "%.199s", line + 12);
     p = nl ? nl + 1 : NULL;
   }
 }
@@ -302,6 +306,10 @@ static void load_dict(vt_app *a) {
   a->finger_guide = a->dict.settings.finger_guide;
   a->transparency = a->dict.settings.see_through ? (float)a->dict.settings.transparency : 0.0f;
   a->transparency_dirty = 0;
+  a->set_sound = a->dict.settings.sound;
+  a->set_sound_release = a->dict.settings.sound_release;
+  a->set_sound_profile = a->dict.settings.sound_profile;
+  if (!a->sound_volume_dirty) a->set_sound_volume = (float)a->dict.settings.sound_volume;
   a->animate_bg = a->dict.settings.animate;
   snprintf(a->set_layout, sizeof(a->set_layout), "%s", a->dict.settings.keyboard_layout);
   memcpy(a->saved_layout, a->set_layout, sizeof(a->saved_layout));
@@ -1363,6 +1371,70 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   }
 
   cy += 132.0f;
+  {
+    /* Key sounds: each change is saved at once and the service reloads. */
+    static const char *const names[VT_SOUND_PROFILE_COUNT] = {"Clicky", "Tactile", "Linear",
+                                                              "Thocky"};
+    char err[512], v[32];
+    int k;
+    float bx = x + 20.0f, bw = 96.0f;
+    card(a, x, cy, w, 196.0f);
+    label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Sound", u->th.text);
+    label(a, VT_FONT_SMALL, x + 110.0f, cy + 22.0f,
+          "Mechanical keyboard sounds for every key you press, made on the fly. Also in the "
+          "tray menu.",
+          u->th.text_dim);
+    if (ui_toggle(u, ui_id("s_sound", 0), x + 20.0f, cy + 54.0f, &a->set_sound, "Key sounds")) {
+      vt_cfg_set_setting(a->config_path, "sound", a->set_sound ? "true" : "false", err,
+                         sizeof(err));
+      service_cmd(a, "reload");
+      if (a->set_sound) service_cmd(a, "sound test");
+    }
+    if (ui_toggle(u, ui_id("s_sound_rel", 0), x + 20.0f + (w - 40.0f) / 3.0f, cy + 54.0f,
+                  &a->set_sound_release, "Sound when a key comes up")) {
+      vt_cfg_set_setting(a->config_path, "sound_release", a->set_sound_release ? "true" : "false",
+                         err, sizeof(err));
+      service_cmd(a, "reload");
+    }
+    if (a->sound_error[0]) {
+      cv_clip_push(u->cv, x + 20.0f + 2.0f * (w - 40.0f) / 3.0f, cy + 50.0f, (w - 40.0f) / 3.0f, 30.0f);
+      label(a, VT_FONT_SMALL, x + 20.0f + 2.0f * (w - 40.0f) / 3.0f, cy + 58.0f, a->sound_error,
+            u->th.warn);
+      cv_clip_pop(u->cv);
+    }
+    snprintf(tmp, sizeof(tmp), "Volume: %.0f %%", (double)a->set_sound_volume);
+    label(a, VT_FONT_BODY, x + 20.0f, cy + 92.0f, tmp, u->th.text);
+    if (ui_slider(u, ui_id("s_sound_vol", 0), x + 20.0f, cy + 116.0f, w - 40.0f,
+                  &a->set_sound_volume, 0.0f, 100.0f)) {
+      a->set_sound_volume = floorf(a->set_sound_volume + 0.5f);
+      a->sound_volume_dirty = 1;
+    }
+    if (a->sound_volume_dirty && !u->in.mouse_down) {
+      snprintf(v, sizeof(v), "%.0f", (double)a->set_sound_volume);
+      vt_cfg_set_setting(a->config_path, "sound_volume", v, err, sizeof(err));
+      a->sound_volume_dirty = 0;
+      service_cmd(a, "reload");
+      if (a->set_sound) service_cmd(a, "sound test");
+    }
+    /* the switch type, and a button to hear it */
+    for (k = 0; k < VT_SOUND_PROFILE_COUNT; k++) {
+      if (ui_button(u, ui_id("s_sound_prof", k), bx, cy + 146.0f, bw, 34.0f, names[k],
+                    k == a->set_sound_profile)) {
+        a->set_sound_profile = k;
+        snprintf(v, sizeof(v), "\"%s\"", vt_sound_profile_name(k));
+        vt_cfg_set_setting(a->config_path, "sound_profile", v, err, sizeof(err));
+        service_cmd(a, "reload");
+        if (a->set_sound) service_cmd(a, "sound test");
+      }
+      bx += bw + 8.0f;
+    }
+    if (a->set_sound &&
+        ui_button(u, ui_id("s_sound_test", 0), x + w - 140.0f, cy + 146.0f, 120.0f, 34.0f,
+                  "Test", 0))
+      service_cmd(a, "sound test");
+  }
+
+  cy += 216.0f;
   {
     const vt_pack *p;
     int n = 0;
