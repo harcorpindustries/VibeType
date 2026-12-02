@@ -39,6 +39,19 @@ static void type(vt_app *a, const char *s) {
   frame(a);
 }
 
+/* What has been typed so far, words joined by spaces. */
+static const char *typed(const vt_app *a) {
+  static char buf[1024];
+  size_t n = 0;
+  int i;
+  buf[0] = '\0';
+  for (i = 0; i <= a->tt.cur && i < a->tt.n; i++) {
+    n += (size_t)snprintf(buf + n, sizeof(buf) - n, "%s%s", a->tt.w[i].typed,
+                          i < a->tt.cur ? " " : "");
+  }
+  return buf;
+}
+
 static void chord(vt_app *a, const char *keys) {
   vt_keyset ks;
   int k;
@@ -73,40 +86,44 @@ int main(void) {
   frame(a);
 
   /* Known target text. */
-  snprintf(a->speed_target, sizeof(a->speed_target), "the cat sat");
-  a->speed_typed[0] = '\0';
+  VT_CHECK_EQ_INT(vt_app_speed_custom(a, "the cat sat"), 0);
 
   /* 't' and 'h' belong to a chord and are held back briefly; 'c', 'a' and
    * space belong to none and must still be typed. */
   type(a, "the ca");
-  VT_CHECK_EQ_STR(a->speed_typed, "the ca");
-  VT_CHECK(a->speed_start > 0.0);
+  VT_CHECK_EQ_STR(typed(a), "the ca");
+  VT_CHECK(a->tt.started);
 
   type(a, "x");
-  VT_CHECK_EQ_STR(a->speed_typed, "the cax");
+  VT_CHECK_EQ_STR(typed(a), "the cax");
   vt_app_key(a, VT_KEY_BACKSPACE, 1, g_t);
   vt_app_key(a, VT_KEY_BACKSPACE, 0, g_t + 0.03);
   g_t += 0.1;
   frame(a);
-  VT_CHECK_EQ_STR(a->speed_typed, "the ca");
+  VT_CHECK_EQ_STR(typed(a), "the ca");
 
   type(a, "t sat");
-  VT_CHECK_EQ_STR(a->speed_typed, "the cat sat");
-  VT_CHECK(a->speed_end > 0.0); /* finished */
+  VT_CHECK_EQ_STR(typed(a), "the cat sat");
+  VT_CHECK(a->tt.done); /* finished */
+  frame(a); /* the results screen draws */
 
   /* A chord types its word (with a space) in one go. */
-  snprintf(a->speed_target, sizeof(a->speed_target), "the end");
-  a->speed_typed[0] = '\0';
-  a->speed_start = a->speed_end = 0.0;
-  a->speed_chords = 0;
+  VT_CHECK_EQ_INT(vt_app_speed_custom(a, "the end"), 0);
   chord(a, "t+h+;");
-  VT_CHECK_EQ_STR(a->speed_typed, "the ");
-  VT_CHECK_EQ_INT(a->speed_chords, 1);
+  VT_CHECK_EQ_STR(typed(a), "the ");
+  VT_CHECK_EQ_INT(vt_tt_result_of(&a->tt, g_t).chord_words, 1);
   type(a, " "); /* habit: space after the word; the chord already added it */
-  VT_CHECK_EQ_STR(a->speed_typed, "the ");
+  VT_CHECK_EQ_STR(typed(a), "the ");
   type(a, "end");
-  VT_CHECK_EQ_STR(a->speed_typed, "the end");
-  VT_CHECK(a->speed_end > 0.0);
+  VT_CHECK_EQ_STR(typed(a), "the end");
+  VT_CHECK(a->tt.done);
+
+  /* Tab starts a new test, of the saved kind (time 30 by default). */
+  vt_app_key(a, VT_KEY_TAB, 1, g_t);
+  vt_app_key(a, VT_KEY_TAB, 0, g_t + 0.03);
+  g_t += 0.1;
+  frame(a);
+  VT_CHECK(!a->tt.started && a->tt.opt.mode == VT_TT_TIME && a->tt.n > 50);
 
   /* Practice timing: from the word appearing (when the page is shown, not
    * when the app started) to the last key of the chord going down. */

@@ -1,5 +1,6 @@
 #include "vibetype/dict.h"
 #include "vibetype/keysound.h"
+#include "vibetype/typing.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +34,15 @@ void vt_settings_default(vt_settings *s) {
   s->sound_volume = 50;
   s->sound_profile = VT_SOUND_TACTILE;
   s->sound_release = 1;
+  s->speed_mode = VT_TT_TIME;
+  s->speed_time = 30;
+  s->speed_count = 25;
+  s->speed_quote = 1;
+  s->speed_list = VT_TT_ENGLISH_200;
+  s->speed_punctuation = 0;
+  s->speed_numbers = 0;
+  s->speed_caret = 0;
+  s->speed_live = 1;
   s->animate = 1;
 }
 
@@ -253,6 +263,36 @@ static int on_settings_value(load_ctx *c, const char *key,
   else if (strcmp(key, "transparency") == 0) {
     if (want_uint(v, 100, &s->transparency) != 0)
       return fail(err, errlen, line, "expected a percentage from 0 to 100 for", key);
+    return 0;
+  } else if (strcmp(key, "speed_time") == 0 || strcmp(key, "speed_count") == 0) {
+    uint32_t *out = key[6] == 't' ? &s->speed_time : &s->speed_count;
+    if (want_uint(v, key[6] == 't' ? 600 : 500, out) != 0 || *out == 0)
+      return fail(err, errlen, line, "expected a number from 1 for", key);
+    return 0;
+  } else if (strcmp(key, "speed_mode") == 0 || strcmp(key, "speed_list") == 0 ||
+             strcmp(key, "speed_quote") == 0 || strcmp(key, "speed_caret") == 0) {
+    static const char *const quotes[] = {"short", "medium", "long"};
+    static const char *const carets[] = {"line", "block", "underline"};
+    int val = -1, k;
+    if (v->type == VT_TOML_STRING) {
+      if (key[6] == 'm') val = vt_tt_mode_from_name(v->str);
+      else if (key[6] == 'l') val = vt_tt_list_from_name(v->str);
+      else
+        for (k = 0; k < 3; k++)
+          if (!strcmp(v->str, key[6] == 'q' ? quotes[k] : carets[k])) val = k;
+    }
+    if (val < 0) return fail(err, errlen, line, "unknown value for", key);
+    if (key[6] == 'm') s->speed_mode = val;
+    else if (key[6] == 'l') s->speed_list = val;
+    else if (key[6] == 'q') s->speed_quote = val;
+    else s->speed_caret = val;
+    return 0;
+  } else if (strcmp(key, "speed_punctuation") == 0 || strcmp(key, "speed_numbers") == 0 ||
+             strcmp(key, "speed_live") == 0) {
+    if (v->type != VT_TOML_BOOL) return fail(err, errlen, line, "expected true/false for", key);
+    if (key[6] == 'p') s->speed_punctuation = v->b;
+    else if (key[6] == 'n') s->speed_numbers = v->b;
+    else s->speed_live = v->b;
     return 0;
   } else if (strcmp(key, "sound_volume") == 0) {
     if (want_uint(v, 100, &s->sound_volume) != 0)

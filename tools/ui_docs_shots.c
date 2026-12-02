@@ -164,18 +164,43 @@ int main(int argc, char **argv) {
   }
   shot(a, out, "practice", -100.0f, -100.0f);
 
-  /* 4. speed test in progress */
+  /* 4. speed test in progress, and its result */
   a->screen = VT_SCREEN_SPEED;
   memset(a->held, 0, sizeof(a->held));
   {
-    size_t n = strlen(a->speed_target) * 2 / 5;
-    memcpy(a->speed_typed, a->speed_target, n);
-    a->speed_typed[n] = '\0';
-    if (n > 12) a->speed_typed[n - 9] = 'x'; /* one typo */
-    a->speed_start = a->now - 7.5;
-    a->speed_chords = 6;
+    double t = a->now - 7.5;
+    int wi, k;
+    a->tt_mode = VT_TT_TIME;
+    a->tt_time = 30;
+    vt_app_speed_custom(a, "the quick brown fox jumps over the lazy dog and then it runs far away "
+                           "from the farm into the woods where nobody can find it again today");
+    a->tt.opt.mode = VT_TT_WORDS; /* shown as a words test */
+    for (wi = 0; wi < 9; wi++) {
+      const char *w = a->tt.w[wi].target;
+      for (k = 0; w[k]; k++) {
+        vt_tt_char(&a->tt, (wi == 4 && k == 2) ? 'x' : w[k], t, 0); /* one typo */
+        t += 0.16;
+      }
+      vt_tt_char(&a->tt, ' ', t, 0);
+      t += 0.16;
+    }
+    a->last_down = a->now;
+    a->mouse_at = a->now; /* the pointer just moved: controls shown */
   }
   shot(a, out, "speed-test", -100.0f, -100.0f);
+  {
+    double t = a->now + 1.0;
+    while (!a->tt.done && a->tt.cur < a->tt.n) {
+      const vt_tt_word *wd = &a->tt.w[a->tt.cur];
+      size_t k = strlen(wd->typed);
+      vt_tt_char(&a->tt, wd->target[k] ? wd->target[k] : ' ', t, 0);
+      t += 0.11 + 0.05 * (double)((a->tt.cur * 7 + (int)k) % 5) / 5.0;
+    }
+    a->now = t + 2.0;
+    a->tt_done_at = a->now - 5.0;
+    a->mouse_at = a->now;
+  }
+  shot(a, out, "speed-results", -100.0f, -100.0f);
 
   /* 5. statistics */
   {

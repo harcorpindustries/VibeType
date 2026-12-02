@@ -10,6 +10,7 @@
 #include "vibetype/dict.h"
 #include "vibetype/engine.h"
 #include "vibetype/stats.h"
+#include "vibetype/typing.h"
 
 enum { VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED, VT_SCREEN_STATS,
        VT_SCREEN_SETTINGS, VT_SCREEN_COUNT };
@@ -90,13 +91,19 @@ typedef struct vt_app {
   double total_ms;
   int total_correct, total_attempts;
 
-  char speed_target[600];
-  char speed_typed[1200];
+  /* speed test (the engine is in typing.h) */
+  vt_typing tt;
+  int tt_mode, tt_time, tt_count, tt_quote, tt_list, tt_punct, tt_numbers, tt_caret, tt_live;
+  char tt_custom[2048];
+  const char **chord_words; /* single words your chords type (chords mode) */
+  size_t n_chord_words;
+  char *chord_word_store;
   size_t chord_len[64]; /* lengths of recent chord outputs, for undo */
   int n_chord_len;
-  double speed_start, speed_end;
-  int speed_chords;
-  int after_chord_space; /* last text came from a chord ending in a space */
+  double tt_done_at;    /* when the result appeared (the chart draws in) */
+  double mouse_at;      /* last time the pointer moved (focus mode) */
+  float last_mx, last_my;
+  float chrome;         /* 1 = sidebar and controls shown, 0 = focus mode */
 
   /* statistics */
   vt_stats stats;
@@ -151,6 +158,8 @@ double vt_app_next_wakeup(const vt_app *a);
 float vt_app_transparency(const vt_app *a);
 /* The least opacity glass adds over what shows through (for the GPU). */
 float vt_app_glass_floor(const vt_app *a);
+/* Starts a speed test of your own text (tests use it to know the words). */
+int vt_app_speed_custom(vt_app *a, const char *text);
 /* Compute conflict risk with fn (e.g. the GPU); NULL = CPU reference. */
 void vt_app_set_conflict_engine(vt_app *a,
                                 int (*fn)(void *ctx, const vt_corpus *c, const uint64_t *masks,

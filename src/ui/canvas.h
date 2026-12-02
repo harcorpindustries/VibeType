@@ -39,12 +39,17 @@ typedef struct vt_canvas {
   uint32_t backdrop_cmds, overlay_cmds;
   int layer;     /* 0 = page, 1 = floating (see cv_layer) */
   float alpha;   /* scales the opacity of what is drawn (fades); 1 by default */
+  float tx, ty;  /* offset added to what is drawn next (sliding panels) */
   vt_stream ov;  /* the other layer's stream while it is not being drawn */
 } vt_canvas;
 
 void cv_begin(vt_canvas *c, float width, float height, float scale);
 /* Opacity for what is drawn next (0..1), e.g. a page fading in. */
 void cv_set_alpha(vt_canvas *c, float alpha);
+/* Moves what is drawn next by (dx, dy) logical pixels (0, 0 to stop). */
+void cv_translate(vt_canvas *c, float dx, float dy);
+/* A straight line with round ends. */
+void cv_line(vt_canvas *c, float x0, float y0, float x1, float y1, float width, uint32_t color);
 void cv_rect(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t color);
 /* Rounded border of thickness t. */
 void cv_frame(vt_canvas *c, float x, float y, float w, float h, float radius, float t,

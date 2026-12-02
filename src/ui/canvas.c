@@ -1,5 +1,6 @@
 #include "canvas.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -56,7 +57,13 @@ void cv_begin(vt_canvas *c, float width, float height, float scale) {
   c->backdrop_cmds = 0;
   c->overlay_cmds = 0;
   c->alpha = 1.0f;
+  c->tx = c->ty = 0.0f;
   new_cmd(c);
+}
+
+void cv_translate(vt_canvas *c, float dx, float dy) {
+  c->tx = dx;
+  c->ty = dy;
 }
 
 void cv_set_alpha(vt_canvas *c, float alpha) {
@@ -131,8 +138,8 @@ static void emit(vt_canvas *c, float x0, float y0, float x1, float y1, float cx,
   for (i = 0; i < 4; i++) {
     int right = (i == 1 || i == 2), bottom = (i >= 2);
     float px = right ? x1 : x0, py = bottom ? y1 : y0;
-    q[i].x = px * s;
-    q[i].y = py * s;
+    q[i].x = (px + c->tx) * s;
+    q[i].y = (py + c->ty) * s;
     q[i].u = right ? u1 : u0;
     q[i].v = bottom ? v1 : v0;
     q[i].lx = (px - cx) * s;
@@ -236,6 +243,42 @@ void cv_shadow_merge(vt_canvas *c, float ax, float ay, float aw, float ah, float
   if (blur < 1.0f) blur = 1.0f;
   melted(c, ax, ay, aw, ah, bx, by, bw, bh, radius, VT_KIND_SHADOW, blur * c->scale, k,
          blur + 1.0f, color);
+}
+
+void cv_line(vt_canvas *c, float x0, float y0, float x1, float y1, float width, uint32_t color) {
+  /* a rounded box along the line: corners rotated, local coordinates in
+   * the line's own frame */
+  vt_vertex q[4];
+  static const int order[6] = {0, 1, 2, 0, 2, 3};
+  float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy), hw = width * 0.5f, hl, s = c->scale;
+  float ux, uy, cx, cy;
+  int i;
+  if (len < 0.01f || width <= 0.0f || grow_v(c, 6) != 0) return;
+  if (c->alpha < 1.0f) {
+    uint32_t a = (uint32_t)((float)(color >> 24) * c->alpha + 0.5f);
+    color = (color & 0x00FFFFFFu) | (a << 24);
+  }
+  ux = dx / len;
+  uy = dy / len;
+  hl = len * 0.5f + hw;
+  cx = (x0 + x1) * 0.5f + c->tx;
+  cy = (y0 + y1) * 0.5f + c->ty;
+  for (i = 0; i < 4; i++) {
+    float la = (i == 1 || i == 2) ? hl : -hl, lb = (i >= 2) ? hw : -hw;
+    q[i].x = (cx + ux * la - uy * lb) * s;
+    q[i].y = (cy + uy * la + ux * lb) * s;
+    q[i].u = q[i].v = 0.0f;
+    q[i].lx = la * s;
+    q[i].ly = lb * s;
+    q[i].hw = hl * s;
+    q[i].hh = hw * s;
+    q[i].radius = hw * s;
+    q[i].kind = VT_KIND_SHAPE;
+    q[i].mx = q[i].my = q[i].mw = q[i].mh = 0.0f;
+    q[i].color = color;
+  }
+  for (i = 0; i < 6; i++) c->v[c->nv++] = q[order[i]];
+  c->cmds[c->ncmd - 1].count += 6;
 }
 
 void cv_glow(vt_canvas *c, float cx, float cy, float radius, uint32_t color) {

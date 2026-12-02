@@ -34,17 +34,6 @@ static const vt_action_kind k_actions[] = {VT_ACTION_TEXT, VT_ACTION_LAUNCH, VT_
                                            VT_ACTION_SHELL, VT_ACTION_MEDIA, VT_ACTION_KEYS};
 #define N_ACTIONS ((int)(sizeof(k_actions) / sizeof(k_actions[0])))
 
-static const char *const k_words[] = {
-    "the", "be", "to", "of", "and", "a", "in", "that", "have", "it", "for", "not", "on",
-    "with", "he", "as", "you", "do", "at", "this", "but", "his", "by", "from", "they", "we",
-    "say", "her", "she", "or", "an", "will", "my", "one", "all", "would", "there", "their",
-    "what", "so", "up", "out", "if", "about", "who", "get", "which", "go", "me", "when",
-    "make", "can", "like", "time", "no", "just", "him", "know", "take", "people", "into",
-    "year", "your", "good", "some", "could", "them", "see", "other", "than", "then", "now",
-    "look", "only", "come", "its", "over", "think", "also", "back", "after", "use", "two",
-    "how", "our", "work", "first", "well", "way", "even", "new", "want", "because", "any",
-    "these", "give", "day", "most", "us", "is", "are", "was", "code", "type", "fast"};
-#define N_WORDS ((int)(sizeof(k_words) / sizeof(k_words[0])))
 
 static unsigned rnd(vt_app *a, unsigned n) {
   a->rng = a->rng * 1103515245u + 12345u;
@@ -267,6 +256,8 @@ static void pick_target(vt_app *a) {
   if (best >= 0) a->items[best].last_seen = a->now;
 }
 
+static void build_chord_words(vt_app *a);
+
 static void load_dict(vt_app *a) {
   vt_dict nd;
   size_t i;
@@ -311,6 +302,19 @@ static void load_dict(vt_app *a) {
   a->set_sound_profile = a->dict.settings.sound_profile;
   if (!a->sound_volume_dirty) a->set_sound_volume = (float)a->dict.settings.sound_volume;
   a->animate_bg = a->dict.settings.animate;
+  {
+    const vt_settings *st = &a->dict.settings;
+    a->tt_mode = st->speed_mode;
+    a->tt_time = (int)st->speed_time;
+    a->tt_count = (int)st->speed_count;
+    a->tt_quote = st->speed_quote;
+    a->tt_list = st->speed_list;
+    a->tt_punct = st->speed_punctuation;
+    a->tt_numbers = st->speed_numbers;
+    a->tt_caret = st->speed_caret;
+    a->tt_live = st->speed_live;
+  }
+  build_chord_words(a);
   snprintf(a->set_layout, sizeof(a->set_layout), "%s", a->dict.settings.keyboard_layout);
   memcpy(a->saved_layout, a->set_layout, sizeof(a->saved_layout));
   a->settings_dirty = 0;
@@ -325,25 +329,106 @@ static void load_dict(vt_app *a) {
   }
 }
 
-static void new_speed_test(vt_app *a) {
-  size_t n = 0;
-  int i;
-  a->speed_target[0] = '\0';
-  for (i = 0; i < 24; i++) {
-    const char *w = k_words[rnd(a, (unsigned)N_WORDS)];
-    size_t wl = strlen(w);
-    if (n + wl + 2 >= sizeof(a->speed_target)) break;
-    if (n) a->speed_target[n++] = ' ';
-    memcpy(a->speed_target + n, w, wl);
-    n += wl;
-    a->speed_target[n] = '\0';
+/* Single words your text chords type: the chords mode practises these. */
+static void build_chord_words(vt_app *a) {
+  size_t i, need = 0, n = 0;
+  char *p;
+  free(a->chord_word_store);
+  free((void *)a->chord_words);
+  a->chord_word_store = NULL;
+  a->chord_words = NULL;
+  a->n_chord_words = 0;
+  for (i = 0; i < a->dict.n_entries; i++) need += strlen(a->dict.entries[i].payload) + 1;
+  a->chord_word_store = (char *)malloc(need + 1);
+  a->chord_words = (const char **)malloc(sizeof(char *) * (a->dict.n_entries + 1));
+  if (!a->chord_word_store || !a->chord_words) return;
+  p = a->chord_word_store;
+  for (i = 0; i < a->dict.n_entries; i++) {
+    const vt_entry *e = &a->dict.entries[i];
+    const char *w = e->payload;
+    size_t k, l = strlen(w);
+    int ok = e->kind == VT_ENTRY_CHORD && e->action == VT_ACTION_TEXT && l > 0 && l < 30;
+    for (k = 0; ok && k < l; k++)
+      if (!((w[k] >= 'a' && w[k] <= 'z') || (w[k] >= 'A' && w[k] <= 'Z') || w[k] == '\'')) ok = 0;
+    if (!ok) continue;
+    memcpy(p, w, l + 1);
+    a->chord_words[n++] = p;
+    p += l + 1;
   }
-  a->speed_typed[0] = '\0';
-  a->speed_start = a->speed_end = 0.0;
-  a->speed_chords = 0;
+  a->n_chord_words = n;
+  a->tt.opt.chord_words = a->chord_words;
+  a->tt.opt.n_chord_words = n;
+}
+
+static int has_chord_word(const vt_app *a, const char *w) {
+  size_t i;
+  for (i = 0; i < a->n_chord_words; i++)
+    if (!strcmp(a->chord_words[i], w)) return 1;
+  return 0;
+}
+
+/* Starts the next speed test with the chosen options; same: the same text
+ * again. */
+static void tt_new(vt_app *a, int same) {
+  vt_tt_options o;
   a->n_chord_len = 0;
   a->speed_saved = 0;
-  a->after_chord_space = 0;
+  a->tt_done_at = 0.0;
+  if (same && a->tt.w && a->tt.n > 0) {
+    vt_tt_restart(&a->tt);
+    return;
+  }
+  memset(&o, 0, sizeof(o));
+  o.mode = a->tt_mode;
+  o.length = a->tt_mode == VT_TT_TIME ? a->tt_time : a->tt_mode == VT_TT_QUOTE ? a->tt_quote
+                                                                                : a->tt_count;
+  o.punctuation = a->tt_punct;
+  o.numbers = a->tt_numbers;
+  o.list = a->tt_list;
+  o.seed = rnd(a, 0x7FFFFFFFu) + 1u;
+  o.custom = a->tt_custom;
+  o.chord_words = a->chord_words;
+  o.n_chord_words = a->n_chord_words;
+  if (vt_tt_start(&a->tt, &o) != 0) {
+    flash(a, 0,
+          a->tt_mode == VT_TT_CHORDS ? "No single-word chords yet: add some on the Chords page"
+                                     : "Type or paste your text above first");
+    o.mode = VT_TT_WORDS;
+    o.length = 25;
+    vt_tt_start(&a->tt, &o);
+  }
+}
+
+int vt_app_speed_custom(vt_app *a, const char *text) {
+  vt_tt_options o;
+  memset(&o, 0, sizeof(o));
+  o.mode = VT_TT_CUSTOM;
+  o.custom = text;
+  o.seed = 1;
+  a->n_chord_len = 0;
+  a->speed_saved = 0;
+  a->tt_done_at = 0.0;
+  return vt_tt_start(&a->tt, &o);
+}
+
+/* The words you got wrong, a few times over, as a test of their own. */
+static void practise_mistakes(vt_app *a) {
+  char m[1024], text[2048];
+  size_t n = 0, ml = vt_tt_mistakes(&a->tt, m, sizeof(m));
+  if (ml == 0) return;
+  text[0] = '\0';
+  while (n + ml + 2 < sizeof(text) && n < 300) {
+    if (n) text[n++] = ' ';
+    memcpy(text + n, m, ml + 1);
+    n += ml;
+  }
+  vt_app_speed_custom(a, text);
+}
+
+/* Saves one speed test setting in the chord file. */
+static void tt_setting(vt_app *a, const char *key, const char *value) {
+  char err[512];
+  vt_cfg_set_setting(a->config_path, key, value, err, sizeof(err));
 }
 
 void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
@@ -380,7 +465,7 @@ void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
   snprintf(a->conflict_engine, sizeof(a->conflict_engine), "CPU");
   vt_ensure_config(a->config_path);
   load_dict(a);
-  new_speed_test(a);
+  tt_new(a, 0);
   a->focused = 1;
   a->last_frame_screen = -1;
   snprintf(a->state, sizeof(a->state), "offline");
@@ -394,10 +479,14 @@ void vt_app_shutdown(vt_app *a) {
   vt_corpus_free(&a->corpus);
   vt_stats_free(&a->stats);
   free(a->conflicts);
+  vt_tt_free(&a->tt);
+  free(a->chord_word_store);
+  free((void *)a->chord_words);
 }
 
 int vt_app_captures_keys(const vt_app *a) {
-  return a->screen == VT_SCREEN_PRACTICE || a->screen == VT_SCREEN_SPEED;
+  /* the speed test's own text field (custom text) takes keys when focused */
+  return a->screen == VT_SCREEN_PRACTICE || (a->screen == VT_SCREEN_SPEED && !a->ui.focus);
 }
 
 void vt_app_focus(vt_app *a, int focused) {
@@ -408,34 +497,62 @@ void vt_app_focus(vt_app *a, int focused) {
 
 /* ---- practice / speed engine output --------------------------------- */
 
-static void speed_append(vt_app *a, const char *s) {
-  size_t n = strlen(a->speed_typed), m = strlen(s);
-  if (a->speed_end > 0.0) return;
-  if (a->speed_start == 0.0) a->speed_start = a->now;
-  if (n + m + 1 > sizeof(a->speed_typed)) m = sizeof(a->speed_typed) - n - 1;
-  memcpy(a->speed_typed + n, s, m);
-  a->speed_typed[n + m] = '\0';
-  if (strlen(a->speed_typed) >= strlen(a->speed_target)) a->speed_end = a->now;
-  if (a->speed_end > 0.0 && !a->speed_saved && a->dict.settings.stats_enabled) {
-    size_t i, tl = strlen(a->speed_target), yl = strlen(a->speed_typed), ok = 0;
-    double secs = a->speed_end - a->speed_start;
-    vt_speed_result r;
-    for (i = 0; i < tl && i < yl; i++)
-      if (a->speed_typed[i] == a->speed_target[i]) ok++;
-    r.when = time(NULL);
-    r.wpm = secs > 0.0 ? ((double)ok / 5.0) / (secs / 60.0) : 0.0;
-    r.accuracy = yl ? 100.0 * (double)ok / (double)(yl < tl ? yl : tl) : 0.0;
-    r.chords = a->speed_chords;
-    vt_speed_append(a->speed_path, &r);
+/* When a test ends: remember when (the chart draws in) and save it. */
+static void tt_check_done(vt_app *a) {
+  if (!a->tt.done || a->tt_done_at > 0.0) return;
+  a->tt_done_at = a->now;
+  if (!a->speed_saved && a->dict.settings.stats_enabled) {
+    vt_tt_result r = vt_tt_result_of(&a->tt, a->now);
+    vt_speed_result sr;
+    sr.when = time(NULL);
+    sr.wpm = r.wpm;
+    sr.accuracy = r.accuracy;
+    sr.chords = r.chord_words;
+    vt_speed_append(a->speed_path, &sr);
     a->speed_saved = 1;
   }
 }
 
-static void speed_erase(vt_app *a, size_t bytes) {
-  size_t n = strlen(a->speed_typed);
-  if (a->speed_end > 0.0) return;
-  if (bytes > n) bytes = n;
-  a->speed_typed[n - bytes] = '\0';
+static int held_key(const vt_app *a, uint8_t k) {
+  return vt_keyset_has((const vt_keyset *)(const void *)a->held, k);
+}
+
+/* A key in the speed test (after the chord engine let it through). */
+static void speed_key(vt_app *a, uint8_t key) {
+  int ctrl = held_key(a, VT_KEY_LCTRL) || held_key(a, VT_KEY_RCTRL);
+  int alt = held_key(a, VT_KEY_LALT) || held_key(a, VT_KEY_RALT);
+  uint8_t ch;
+  if (key == VT_KEY_TAB) { /* a new test, any time */
+    tt_new(a, 0);
+    return;
+  }
+  if (key == VT_KEY_ESCAPE) { /* the same text again */
+    tt_new(a, 1);
+    return;
+  }
+  if (a->tt.done) {
+    if (key == VT_KEY_ENTER) tt_new(a, 0);
+    else if (key == (uint8_t)(VT_KEY_A + ('p' - 'a')) && ctrl && a->shift) practise_mistakes(a);
+    return;
+  }
+  if (key == VT_KEY_ENTER) {
+    if (a->tt.opt.mode == VT_TT_ZEN && a->shift) {
+      vt_tt_finish(&a->tt, a->now);
+      tt_check_done(a);
+    }
+    return;
+  }
+  if (key == VT_KEY_BACKSPACE) {
+    vt_tt_backspace(&a->tt, ctrl || alt, a->now);
+    a->n_chord_len = 0;
+    return;
+  }
+  ch = a->char_of[key][a->shift ? 1 : 0];
+  if (ch && !ctrl) {
+    vt_tt_char(&a->tt, (char)ch, a->now, 0);
+    a->n_chord_len = 0;
+    tt_check_done(a);
+  }
 }
 
 static void practice_result(vt_app *a, uint32_t entry) {
@@ -475,26 +592,7 @@ static void on_engine_output(void *ud, const vt_output *o) {
   if (o->kind == VT_OUT_REPLAY) {
     if (o->ev.dir != VT_DOWN) return;
     if (a->screen == VT_SCREEN_SPEED) {
-      if (o->ev.key == VT_KEY_BACKSPACE) {
-        size_t n = strlen(a->speed_typed), cut = 1;
-        while (n > cut && ((unsigned char)a->speed_typed[n - cut] & 0xC0) == 0x80) cut++;
-        speed_erase(a, cut);
-        a->n_chord_len = 0;
-        a->after_chord_space = 0;
-      } else {
-        uint8_t ch = a->char_of[o->ev.key][a->shift ? 1 : 0];
-        if (ch == ' ' && a->after_chord_space) {
-          /* The chord already typed its space; pressing space after it out
-           * of habit should not count as an extra character. */
-          a->after_chord_space = 0;
-        } else if (ch) {
-          char s[2];
-          s[0] = (char)ch;
-          s[1] = '\0';
-          speed_append(a, s);
-          a->after_chord_space = 0;
-        }
-      }
+      speed_key(a, o->ev.key);
     } else if (a->screen == VT_SCREEN_PRACTICE && a->target >= 0 && !a->miss_reported) {
       const vt_entry *t = &a->dict.entries[a->items[a->target].entry];
       if (vt_keyset_has(&t->keys, o->ev.key)) {
@@ -508,23 +606,21 @@ static void on_engine_output(void *ud, const vt_output *o) {
     const vt_entry *e = &a->dict.entries[o->entry];
     if (a->screen == VT_SCREEN_PRACTICE) {
       practice_result(a, o->entry);
-    } else if (a->screen == VT_SCREEN_SPEED && e->action == VT_ACTION_TEXT) {
+    } else if (a->screen == VT_SCREEN_SPEED && e->action == VT_ACTION_TEXT && !a->tt.done) {
       vt_expand_ctx ctx;
       vt_expansion ex;
       memset(&ctx, 0, sizeof(ctx));
       ctx.capitalize = a->dict.settings.auto_capitalize && (o->flags & VT_FIRE_SHIFT);
       ctx.auto_space = 1;
       if (vt_expand(e->payload, &ctx, &ex) == 0) {
-        size_t before = strlen(a->speed_typed);
-        speed_append(a, ex.text);
-        if (a->n_chord_len < 64) a->chord_len[a->n_chord_len++] = strlen(a->speed_typed) - before;
-        a->speed_chords++;
-        a->after_chord_space = ex.len > 0 && ex.text[ex.len - 1] == ' ';
+        vt_tt_chord(&a->tt, ex.text, a->now);
+        if (a->n_chord_len < 64) a->chord_len[a->n_chord_len++] = ex.len;
+        tt_check_done(a);
         vt_expansion_free(&ex);
       }
     }
   } else if (o->kind == VT_OUT_UNDO && a->screen == VT_SCREEN_SPEED) {
-    if (a->n_chord_len > 0) speed_erase(a, a->chord_len[--a->n_chord_len]);
+    if (a->n_chord_len > 0) vt_tt_unchord(&a->tt, a->chord_len[--a->n_chord_len]);
   }
 }
 
@@ -586,9 +682,8 @@ double vt_app_next_wakeup(const vt_app *a) {
   if (a->ui.focus && a->now + 0.5 < w) w = a->now + 0.5; /* caret blink */
   if (a->animating) w = a->now + 1.0 / 120.0;
   if (a->animate_bg && a->focused && a->now + 1.0 / 30.0 < w) w = a->now + 1.0 / 30.0;
-  if (a->screen == VT_SCREEN_SPEED && a->speed_start > 0.0 && a->speed_end == 0.0 &&
-      a->now + 0.25 < w)
-    w = a->now + 0.25; /* live WPM */
+  if (a->screen == VT_SCREEN_SPEED && a->tt.started && !a->tt.done && a->now + 1.0 / 30.0 < w)
+    w = a->now + 1.0 / 30.0; /* the clock, live WPM, focus mode */
   return w;
 }
 
@@ -957,67 +1052,426 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   }
 }
 
+/* ---- speed test ----------------------------------------------------------- */
+
+/* A small text option in the options bar: white when chosen, brightens on
+ * hover. Returns 1 when clicked; *x moves past it. */
+static int tt_opt(vt_app *a, uint32_t id, float *x, float y, const char *text, int on) {
+  vt_ui *u = &a->ui;
+  float tw = vt_text_width(u->cv->fonts, VT_FONT_BODY, text), hv;
+  int hover = ui_hover(u, *x - 6.0f, y - 4.0f, tw + 12.0f, 26.0f), clicked = 0;
+  if (hover) u->cursor = UI_CURSOR_HAND;
+  if (hover && u->in.mouse_pressed) u->active = id;
+  if (u->active == id && u->in.mouse_released && hover) clicked = 1;
+  hv = ui_hover_anim(u, id, hover);
+  label(a, VT_FONT_BODY, *x, y, text,
+        on ? u->th.text : ui_mix(VT_RGBA(113, 113, 122, 255), u->th.text_dim, hv));
+  if (on) cv_rect(u->cv, *x, y + 21.0f, tw, 2.0f, VT_R_NONE, u->th.accent);
+  *x += tw + 18.0f;
+  return clicked;
+}
+
+static float tt_opt_width(vt_app *a, const char *const *labels, int n) {
+  float wsum = 0.0f;
+  int k;
+  for (k = 0; k < n; k++) wsum += vt_text_width(a->ui.cv->fonts, VT_FONT_BODY, labels[k]) + 18.0f;
+  return wsum;
+}
+
+/* The options: what kind of test, how long, which words. */
+static void speed_options(vt_app *a, float x, float y, float w) {
+  static const char *const modes[] = {"time", "words", "quote", "zen", "custom", "chords"};
+  static const char *const times[] = {"15", "30", "60", "120"};
+  static const int time_v[] = {15, 30, 60, 120};
+  static const char *const counts[] = {"10", "25", "50", "100"};
+  static const int count_v[] = {10, 25, 50, 100};
+  static const char *const quotes[] = {"short", "medium", "long"};
+  static const char *const lists[] = {"english 200", "english", "code"};
+  static const char *const carets[] = {"line", "block", "underline"};
+  static const char *const quote_names[] = {"short", "medium", "long"};
+  static const char *const caret_names[] = {"line", "block", "underline"};
+  vt_ui *u = &a->ui;
+  float row1, row2, bx, ww;
+  int k, m = a->tt_mode, changed = 0;
+  char v[32];
+  const char *const *len_labels = NULL;
+  int n_len = 0;
+  if (m == VT_TT_TIME) len_labels = times, n_len = 4;
+  else if (m == VT_TT_WORDS || m == VT_TT_CHORDS) len_labels = counts, n_len = 4;
+  else if (m == VT_TT_QUOTE) len_labels = quotes, n_len = 3;
+  row1 = tt_opt_width(a, modes, 6) + (n_len ? 24.0f + tt_opt_width(a, len_labels, n_len) : 0.0f);
+  row2 = tt_opt_width(a, carets, 3) + 24.0f + vt_text_width(u->cv->fonts, VT_FONT_BODY, "live wpm") + 18.0f;
+  if (m == VT_TT_TIME || m == VT_TT_WORDS)
+    row2 += tt_opt_width(a, lists, 3) + 24.0f +
+            vt_text_width(u->cv->fonts, VT_FONT_BODY, "punctuation") +
+            vt_text_width(u->cv->fonts, VT_FONT_BODY, "numbers") + 36.0f + 24.0f;
+  ww = (row1 > row2 ? row1 : row2) + 32.0f;
+  if (ww > w) ww = w;
+  cv_layer(u->cv, 1);
+  cv_shadow(u->cv, x + (w - ww) * 0.5f, y + 3.0f, ww, 76.0f, VT_R, 10.0f, VT_RGBA(0, 0, 0, 100));
+  cv_glass(u->cv, x + (w - ww) * 0.5f, y, ww, 76.0f, VT_R, u->th.glass);
+  /* row 1: mode and length */
+  bx = x + (w - row1) * 0.5f + 9.0f;
+  for (k = 0; k < 6; k++)
+    if (tt_opt(a, ui_id("tt_mode", k), &bx, y + 12.0f, modes[k], m == k) && m != k) {
+      a->tt_mode = k;
+      snprintf(v, sizeof(v), "\"%s\"", vt_tt_mode_name(k));
+      tt_setting(a, "speed_mode", v);
+      changed = 1;
+    }
+  if (n_len) {
+    cv_rect(u->cv, bx - 4.0f, y + 14.0f, 1.0f, 18.0f, VT_R_NONE, u->th.border);
+    bx += 14.0f;
+    for (k = 0; k < n_len; k++) {
+      int on = m == VT_TT_TIME    ? a->tt_time == time_v[k]
+               : m == VT_TT_QUOTE ? a->tt_quote == k
+                                  : a->tt_count == count_v[k];
+      if (tt_opt(a, ui_id("tt_len", k), &bx, y + 12.0f, len_labels[k], on) && !on) {
+        if (m == VT_TT_TIME) {
+          a->tt_time = time_v[k];
+          snprintf(v, sizeof(v), "%d", time_v[k]);
+          tt_setting(a, "speed_time", v);
+        } else if (m == VT_TT_QUOTE) {
+          a->tt_quote = k;
+          snprintf(v, sizeof(v), "\"%s\"", quote_names[k]);
+          tt_setting(a, "speed_quote", v);
+        } else {
+          a->tt_count = count_v[k];
+          snprintf(v, sizeof(v), "%d", count_v[k]);
+          tt_setting(a, "speed_count", v);
+        }
+        changed = 1;
+      }
+    }
+  }
+  /* row 2: words, extras, cursor */
+  bx = x + (w - row2) * 0.5f + 9.0f;
+  if (m == VT_TT_TIME || m == VT_TT_WORDS) {
+    if (tt_opt(a, ui_id("tt_punct", 0), &bx, y + 44.0f, "punctuation", a->tt_punct)) {
+      a->tt_punct = !a->tt_punct;
+      tt_setting(a, "speed_punctuation", a->tt_punct ? "true" : "false");
+      changed = 1;
+    }
+    if (tt_opt(a, ui_id("tt_num", 0), &bx, y + 44.0f, "numbers", a->tt_numbers)) {
+      a->tt_numbers = !a->tt_numbers;
+      tt_setting(a, "speed_numbers", a->tt_numbers ? "true" : "false");
+      changed = 1;
+    }
+    cv_rect(u->cv, bx - 4.0f, y + 46.0f, 1.0f, 18.0f, VT_R_NONE, u->th.border);
+    bx += 14.0f;
+    for (k = 0; k < 3; k++)
+      if (tt_opt(a, ui_id("tt_list", k), &bx, y + 44.0f, lists[k], a->tt_list == k) &&
+          a->tt_list != k) {
+        a->tt_list = k;
+        snprintf(v, sizeof(v), "\"%s\"", vt_tt_list_name(k));
+        tt_setting(a, "speed_list", v);
+        changed = 1;
+      }
+    cv_rect(u->cv, bx - 4.0f, y + 46.0f, 1.0f, 18.0f, VT_R_NONE, u->th.border);
+    bx += 14.0f;
+  }
+  for (k = 0; k < 3; k++)
+    if (tt_opt(a, ui_id("tt_caret", k), &bx, y + 44.0f, carets[k], a->tt_caret == k) &&
+        a->tt_caret != k) {
+      a->tt_caret = k;
+      snprintf(v, sizeof(v), "\"%s\"", caret_names[k]);
+      tt_setting(a, "speed_caret", v);
+    }
+  cv_rect(u->cv, bx - 4.0f, y + 46.0f, 1.0f, 18.0f, VT_R_NONE, u->th.border);
+  bx += 14.0f;
+  if (tt_opt(a, ui_id("tt_live", 0), &bx, y + 44.0f, "live wpm", a->tt_live)) {
+    a->tt_live = !a->tt_live;
+    tt_setting(a, "speed_live", a->tt_live ? "true" : "false");
+  }
+  cv_layer(u->cv, 0);
+  if (changed) tt_new(a, 0);
+}
+
+/* The words: three lines at a time, scrolling as you go, with a cursor that
+ * glides. */
+static void speed_words(vt_app *a, float x, float y, float w) {
+  static int line_of[VT_TT_MAX_WORDS];
+  static float col_of[VT_TT_MAX_WORDS];
+  vt_ui *u = &a->ui;
+  vt_typing *t = &a->tt;
+  const vt_font *f = &u->cv->fonts->f[VT_FONT_MONO_LG];
+  float adv = vt_font_glyph(f, 'm')->advance, lh = (f->ascent + f->descent) * 1.55f;
+  float th = f->ascent + f->descent, scroll, cx = x, cy = y;
+  int cols = (int)(w / adv), col = 0, line = 0, i, cur_line, first;
+  uint32_t untyped = VT_RGBA(113, 113, 122, 255); /* zinc-500 */
+  if (cols < 10) cols = 10;
+  for (i = 0; i < t->n; i++) {
+    int len = (int)strlen(t->w[i].target), yl = (int)strlen(t->w[i].typed);
+    if (yl > len) len = yl;
+    if (col > 0 && col + len > cols) {
+      col = 0;
+      line++;
+    }
+    line_of[i] = line;
+    col_of[i] = (float)col;
+    col += len + 1;
+  }
+  cur_line = t->cur < t->n ? line_of[t->cur] : line;
+  first = cur_line > 0 ? cur_line - 1 : 0;
+  scroll = ui_anim(u, ui_id("tt_scroll", 0), 0, (float)first, 14.0f);
+  cv_clip_push(u->cv, x - 8.0f, y - 6.0f, w + 16.0f, lh * 3.0f + 4.0f);
+  for (i = 0; i < t->n; i++) {
+    const vt_tt_word *wd = &t->w[i];
+    int tl = (int)strlen(wd->target), yl = (int)strlen(wd->typed), m = tl > yl ? tl : yl, j;
+    float wx = x + col_of[i] * adv, wy = y + ((float)line_of[i] - scroll) * lh;
+    int passed = i < t->cur || (t->done && i == t->cur);
+    if (wy < y - lh || wy > y + lh * 3.0f) continue;
+    if (!passed && yl == 0 && i != t->cur && has_chord_word(a, wd->target))
+      cv_rect(u->cv, wx, wy + th + 3.0f, (float)tl * adv, 2.0f, VT_R_NONE,
+              VT_RGBA(255, 255, 255, 36)); /* you have a chord for this */
+    for (j = 0; j < m; j++) {
+      char ch[2];
+      uint32_t c;
+      if (j < yl && j < tl) {
+        ch[0] = wd->target[j];
+        c = wd->typed[j] == wd->target[j] ? u->th.text : u->th.bad;
+      } else if (j < yl) {
+        ch[0] = wd->typed[j];
+        c = VT_RGBA(153, 27, 27, 255); /* red-800: extra */
+      } else {
+        ch[0] = wd->target[j];
+        c = untyped;
+      }
+      ch[1] = '\0';
+      cv_text(u->cv, VT_FONT_MONO_LG, wx + (float)j * adv, wy, ch, c);
+    }
+    if (passed && strcmp(wd->typed, wd->target) != 0 && a->tt.opt.mode != VT_TT_ZEN)
+      cv_rect(u->cv, wx, wy + th + 2.0f, (float)m * adv, 2.0f, VT_R_NONE, u->th.bad);
+    else if (wd->chorded && yl > 0)
+      cv_rect(u->cv, wx, wy + th + 2.0f, (float)m * adv, 2.0f, VT_R_NONE, u->th.good);
+    if (i == t->cur && !t->done) {
+      cx = wx + (float)yl * adv;
+      cy = wy;
+    }
+  }
+  if (!t->done) {
+    /* the cursor glides; it blinks only while you are not typing */
+    float px = ui_anim(u, ui_id("tt_caret_x", 0), 0, cx, 32.0f);
+    float py = ui_anim(u, ui_id("tt_caret_y", 0), 0, cy, 24.0f);
+    int blink = !t->started || a->now - a->last_down > 1.0;
+    if (!blink || (int)(a->now * 2.0) % 2 == 0) {
+      if (a->tt_caret == 1)
+        cv_rect(u->cv, px, py, adv, th, VT_R_SM, VT_RGBA(255, 255, 255, 70));
+      else if (a->tt_caret == 2)
+        cv_rect(u->cv, px, py + th, adv, 2.5f, VT_R_NONE, u->th.accent);
+      else
+        cv_rect(u->cv, px - 1.0f, py, 2.5f, th, VT_R_NONE, u->th.accent);
+    }
+  }
+  cv_clip_pop(u->cv);
+}
+
+/* WPM over the test: WPM (white), raw (grey), errors (red), with the
+ * numbers of the second under the pointer. */
+static void speed_chart(vt_app *a, float x, float y, float w, float h) {
+  vt_ui *u = &a->ui;
+  const vt_typing *t = &a->tt;
+  float gx = x + 48.0f, gy = y + 20.0f, gw = w - 68.0f, gh = h - 48.0f, top = 20.0f, rv;
+  int n = t->n_s, k, g;
+  char tmp[96];
+  card(a, x, y, w, h);
+  if (n < 1) return;
+  for (k = 0; k < n; k++) {
+    if (t->s[k].wpm > top) top = t->s[k].wpm;
+    if (t->s[k].raw > top) top = t->s[k].raw;
+  }
+  top = ceilf(top * 1.1f / 20.0f) * 20.0f;
+  for (g = 0; g <= 4; g++) { /* grid and scale */
+    float ly = gy + gh - gh * (float)g / 4.0f;
+    cv_rect(u->cv, gx, ly, gw, 1.0f, VT_R_NONE, VT_RGBA(255, 255, 255, g ? 14 : 30));
+    snprintf(tmp, sizeof(tmp), "%.0f", (double)(top * (float)g / 4.0f));
+    label(a, VT_FONT_SMALL, gx - 10.0f - vt_text_width(u->cv->fonts, VT_FONT_SMALL, tmp),
+          ly - 7.0f, tmp, u->th.text_dim);
+  }
+  snprintf(tmp, sizeof(tmp), "%ds", n);
+  label(a, VT_FONT_SMALL, gx + gw - vt_text_width(u->cv->fonts, VT_FONT_SMALL, tmp), gy + gh + 8.0f,
+        tmp, u->th.text_dim);
+  label(a, VT_FONT_SMALL, gx, gy + gh + 8.0f, "1s", u->th.text_dim);
+  /* it draws in from the left */
+  rv = (float)((a->now - a->tt_done_at) / 0.7);
+  if (rv < 0.0f || rv > 1.0f || u->reduce_motion || u->snap) rv = 1.0f;
+  if (rv < 1.0f) a->animating = 1;
+  rv = 1.0f - (1.0f - rv) * (1.0f - rv);
+#define PX(k) (gx + (n > 1 ? gw * (float)(k) / (float)(n - 1) : gw * 0.5f))
+#define PY(v) (gy + gh - gh * ((v) / top))
+  {
+    float upto = rv * (float)(n - 1);
+    int pass;
+    for (pass = 0; pass < 2; pass++) {
+      uint32_t c = pass ? u->th.accent : VT_RGBA(113, 113, 122, 255);
+      for (k = 0; k + 1 < n && (float)k < upto; k++) {
+        float v0 = pass ? t->s[k].wpm : t->s[k].raw, v1 = pass ? t->s[k + 1].wpm : t->s[k + 1].raw;
+        float fr = upto - (float)k > 1.0f ? 1.0f : upto - (float)k;
+        cv_line(u->cv, PX(k), PY(v0), PX(k) + (PX(k + 1) - PX(k)) * fr,
+                PY(v0) + (PY(v1) - PY(v0)) * fr, pass ? 3.0f : 2.0f, c);
+      }
+      if (n == 1) cv_rect(u->cv, PX(0) - 3.0f, PY(pass ? t->s[0].wpm : t->s[0].raw) - 3.0f,
+                          6.0f, 6.0f, 3.0f, c);
+    }
+    for (k = 0; k < n && (float)k <= upto + 0.5f; k++)
+      if (t->s[k].errors > 0) {
+        float r = 2.5f + (float)(t->s[k].errors > 4 ? 4 : t->s[k].errors) * 0.8f;
+        cv_rect(u->cv, PX(k) - r, gy + 6.0f - r, 2.0f * r, 2.0f * r, r, u->th.bad);
+      }
+  }
+  if (ui_hover(u, gx - 10.0f, gy, gw + 20.0f, gh)) {
+    int kk = n > 1 ? (int)((u->in.mx - gx) / gw * (float)(n - 1) + 0.5f) : 0;
+    float tx;
+    if (kk < 0) kk = 0;
+    if (kk >= n) kk = n - 1;
+    cv_rect(u->cv, PX(kk), gy, 1.0f, gh, VT_R_NONE, VT_RGBA(255, 255, 255, 60));
+    snprintf(tmp, sizeof(tmp), "%ds   %.0f wpm   raw %.0f   %d error%s", kk + 1,
+             (double)t->s[kk].wpm, (double)t->s[kk].raw, t->s[kk].errors,
+             t->s[kk].errors == 1 ? "" : "s");
+    tx = PX(kk) + 12.0f;
+    if (tx + 260.0f > x + w) tx = PX(kk) - 272.0f;
+    cv_layer(u->cv, 1);
+    cv_shadow(u->cv, tx, gy + 6.0f, 260.0f, 30.0f, VT_R_SM, 8.0f, VT_RGBA(0, 0, 0, 120));
+    cv_glass(u->cv, tx, gy + 4.0f, 260.0f, 30.0f, VT_R_SM, u->th.glass_hi);
+    label(a, VT_FONT_SMALL, tx + 10.0f, gy + 12.0f, tmp, u->th.text);
+    cv_layer(u->cv, 0);
+  }
+#undef PX
+#undef PY
+}
+
+static void stat_tile(vt_app *a, float x, float y, float w, const char *value, const char *what) {
+  card(a, x, y, w, 64.0f);
+  cv_clip_push(a->ui.cv, x, y, w, 64.0f);
+  label(a, VT_FONT_HEAD, x + 14.0f, y + 10.0f, value, a->ui.th.text);
+  label(a, VT_FONT_SMALL, x + 14.0f, y + 40.0f, what, a->ui.th.text_dim);
+  cv_clip_pop(a->ui.cv);
+}
+
+static void speed_results(vt_app *a, float x, float y, float w, float h) {
+  vt_ui *u = &a->ui;
+  vt_tt_result r = vt_tt_result_of(&a->tt, a->now);
+  char tmp[160], what[160], mist[256];
+  float ch = h - 64.0f * 2.0f - 12.0f - 70.0f, tw;
+  int per_row = w >= 980.0f ? 6 : 3, k;
+  if (ch > 260.0f) ch = 260.0f;
+  if (ch < 140.0f) ch = 140.0f;
+  label(a, VT_FONT_BODY, x, y, "wpm", u->th.text_dim);
+  snprintf(tmp, sizeof(tmp), "%.0f", r.wpm);
+  label(a, VT_FONT_HUGE, x, y + 18.0f, tmp, u->th.text);
+  label(a, VT_FONT_BODY, x, y + 82.0f, "acc", u->th.text_dim);
+  snprintf(tmp, sizeof(tmp), "%.0f%%", r.accuracy);
+  label(a, VT_FONT_HUGE, x, y + 100.0f, tmp, u->th.text);
+  speed_chart(a, x + 160.0f, y, w - 160.0f, ch);
+  y += ch + 12.0f;
+  tw = (w - 12.0f * (float)(per_row - 1)) / (float)per_row;
+  for (k = 0; k < 6; k++) {
+    float tx = x + (float)(k % per_row) * (tw + 12.0f), ty = y + (float)(k / per_row) * 76.0f;
+    switch (k) {
+      case 0: snprintf(tmp, sizeof(tmp), "%.0f", r.raw); snprintf(what, sizeof(what), "raw wpm"); break;
+      case 1: snprintf(tmp, sizeof(tmp), "%.0f%%", r.consistency); snprintf(what, sizeof(what), "consistency"); break;
+      case 2:
+        snprintf(tmp, sizeof(tmp), "%d/%d/%d/%d", r.correct, r.incorrect, r.extra, r.missed);
+        snprintf(what, sizeof(what), "correct / wrong / extra / missed");
+        break;
+      case 3: snprintf(tmp, sizeof(tmp), "%.1fs", r.seconds); snprintf(what, sizeof(what), "time"); break;
+      case 4: {
+        int m = a->tt.opt.mode;
+        if (m == VT_TT_TIME) snprintf(tmp, sizeof(tmp), "time %d", a->tt.opt.length);
+        else if (m == VT_TT_QUOTE)
+          snprintf(tmp, sizeof(tmp), "quote %s", a->tt.opt.length == 0 ? "short" : a->tt.opt.length == 1 ? "medium" : "long");
+        else if (m == VT_TT_WORDS || m == VT_TT_CHORDS)
+          snprintf(tmp, sizeof(tmp), "%s %d", vt_tt_mode_name(m), a->tt.n);
+        else snprintf(tmp, sizeof(tmp), "%s", vt_tt_mode_name(m));
+        snprintf(what, sizeof(what), "%s%s%s",
+                 m == VT_TT_TIME || m == VT_TT_WORDS ? (a->tt.opt.list == VT_TT_CODE ? "code" : a->tt.opt.list == VT_TT_ENGLISH ? "english" : "english 200") : "test",
+                 a->tt.opt.punctuation && (m == VT_TT_TIME || m == VT_TT_WORDS) ? " \xc2\xb7 punctuation" : "",
+                 a->tt.opt.numbers && (m == VT_TT_TIME || m == VT_TT_WORDS) ? " \xc2\xb7 numbers" : "");
+        break;
+      }
+      default:
+        snprintf(tmp, sizeof(tmp), "%d", r.chord_words);
+        snprintf(what, sizeof(what), "chorded words \xc2\xb7 %d characters", r.chord_chars);
+        break;
+    }
+    stat_tile(a, tx, ty, tw, tmp, what);
+  }
+  y += (per_row == 6 ? 76.0f : 152.0f);
+  {
+    float bx = x;
+    int has_mistakes = vt_tt_mistakes(&a->tt, mist, sizeof(mist)) > 0;
+    if (ui_button(u, ui_id("tt_next", 0), bx, y, 140.0f, 36.0f, "Next test", 1)) tt_new(a, 0);
+    bx += 152.0f;
+    if (ui_button(u, ui_id("tt_again", 0), bx, y, 120.0f, 36.0f, "Repeat", 0)) tt_new(a, 1);
+    bx += 132.0f;
+    if (has_mistakes &&
+        ui_button(u, ui_id("tt_mist", 0), bx, y, 170.0f, 36.0f, "Practise mistakes", 0))
+      practise_mistakes(a);
+    label(a, VT_FONT_SMALL, x + w - vt_text_width(u->cv->fonts, VT_FONT_SMALL,
+                                                  "enter  next     esc  repeat     ctrl+shift+p  mistakes"),
+          y + 11.0f, "enter  next     esc  repeat     ctrl+shift+p  mistakes", u->th.text_dim);
+  }
+}
+
 static void screen_speed(vt_app *a, float x, float y, float w, float h) {
   vt_ui *u = &a->ui;
-  const vt_font *mf = &u->cv->fonts->f[VT_FONT_MONO];
-  float adv = vt_font_glyph(mf, 'm')->advance, line_h = mf->ascent + mf->descent + 12.0f;
-  float tx = x + 28.0f, ty = y + 120.0f, maxw = w - 56.0f;
-  size_t tl = strlen(a->speed_target), yl = strlen(a->speed_typed), i, correct = 0;
-  int cols = (int)(maxw / adv), col = 0, line = 0;
-  double elapsed;
-  char tmp[256];
-
-  label(a, VT_FONT_TITLE, x, y, "Speed test", u->th.text);
-  label(a, VT_FONT_SMALL, x, y + 40.0f,
-        "Type the text below. Chords count too: see how much faster chording gets you.",
-        u->th.text_dim);
-  card(a, x, y + 84.0f, w, h - 84.0f);
-  for (i = 0; i < tl; i++) {
-    /* wrap at word boundaries */
-    if (a->speed_target[i] == ' ' || i == 0) {
-      size_t j = i + (a->speed_target[i] == ' ' ? 1 : 0), wl = 0;
-      while (j + wl < tl && a->speed_target[j + wl] != ' ') wl++;
-      if (col + (int)wl + 1 > cols && col > 0) {
-        col = 0;
-        line++;
-        if (a->speed_target[i] == ' ') continue;
-      }
+  vt_typing *t = &a->tt;
+  float ww = w - 40.0f > 1100.0f ? 1100.0f : w - 40.0f, wx = x + (w - ww) * 0.5f;
+  float hide = 1.0f - a->chrome; /* focus mode: the controls slide away */
+  char tmp[200];
+  cv_translate(u->cv, 0.0f, -150.0f * hide);
+  page_header(a, x, w, "Speed test",
+              "Tab: new test  \xc2\xb7  Esc: same text again  \xc2\xb7  chords count too: words "
+              "you have a chord for are marked");
+  speed_options(a, x, y + 96.0f, w);
+  cv_translate(u->cv, 0.0f, 0.0f);
+  if (t->opt.mode == VT_TT_CUSTOM && !t->started) {
+    /* your own text: type or paste it, then Enter */
+    if (ui_text_field(u, ui_id("tt_custom", 0), wx, y + 188.0f, ww - 132.0f, 34.0f, a->tt_custom,
+                      sizeof(a->tt_custom), "Type or paste your own text, then press Enter", 0)) {
+      tt_new(a, 0);
+      u->focus = 0;
     }
-    {
-      float cx = tx + (float)col * adv, cy = ty + (float)line * line_h;
-      char ch[2];
-      uint32_t color = u->th.text_dim;
-      ch[0] = a->speed_target[i];
-      ch[1] = '\0';
-      if (i < yl) {
-        if (a->speed_typed[i] == a->speed_target[i]) {
-          color = u->th.text;
-          correct++;
-        } else {
-          color = u->th.bad;
-          cv_rect(u->cv, cx, cy, adv, mf->ascent + mf->descent, VT_R_SM, VT_RGBA(127, 29, 29, 255) /* red-900 */);
-        }
-      }
-      if (i == yl && ((int)(a->now * 2.0) % 2 == 0 || a->speed_start == 0.0))
-        cv_rect(u->cv, cx - 1.0f, cy, 2.0f, mf->ascent + mf->descent, 0.0f, u->th.accent);
-      cv_text(u->cv, VT_FONT_MONO, cx, cy, ch, color);
-      col++;
+    if (ui_button(u, ui_id("tt_custom_go", 0), wx + ww - 120.0f, y + 188.0f, 120.0f, 34.0f, "Use text", 1)) {
+      tt_new(a, 0);
+      u->focus = 0;
     }
   }
-  elapsed = a->speed_start > 0.0 ? ((a->speed_end > 0.0 ? a->speed_end : a->now) - a->speed_start)
-                                 : 0.0;
-  if (elapsed > 0.5) {
-    double wpm = ((double)correct / 5.0) / (elapsed / 60.0);
-    snprintf(tmp, sizeof(tmp), "%.0f WPM   \xc2\xb7   accuracy %d%%   \xc2\xb7   %d chords   \xc2\xb7   %.1f s",
-             wpm, yl ? (int)(correct * 100 / (yl < tl ? yl : tl)) : 100, a->speed_chords, elapsed);
-  } else {
-    snprintf(tmp, sizeof(tmp), "Start typing to begin");
+  if (t->done) {
+    speed_results(a, x, y + 196.0f, w, h - 196.0f);
+    return;
   }
-  cv_text_center(u->cv, a->speed_end > 0.0 ? VT_FONT_TITLE : VT_FONT_HEAD, x, y + h - 110.0f, w,
-                 40.0f, tmp, a->speed_end > 0.0 ? u->th.good : u->th.text);
-  if (ui_button(u, ui_id("speed_new", 0), x + w * 0.5f - 70.0f, y + h - 60.0f, 140.0f, 36.0f,
-                "New text", a->speed_end > 0.0))
-    new_speed_test(a);
+  /* the live line: time left or words done, and live WPM */
+  {
+    double el = vt_tt_elapsed(t, a->now);
+    vt_tt_result r = vt_tt_result_of(t, a->now);
+    if (!t->started) {
+      snprintf(tmp, sizeof(tmp), "%s", t->opt.mode == VT_TT_ZEN ? "type anything  \xc2\xb7  shift+enter to finish" : "start typing");
+    } else if (t->opt.mode == VT_TT_TIME) {
+      double left = (double)t->opt.length - el;
+      snprintf(tmp, sizeof(tmp), "%.0f", left > 0.0 ? ceil(left) : 0.0);
+    } else if (t->opt.mode == VT_TT_ZEN) {
+      snprintf(tmp, sizeof(tmp), "%.0fs", el);
+    } else {
+      snprintf(tmp, sizeof(tmp), "%d/%d", t->cur, t->n);
+    }
+    label(a, VT_FONT_TITLE, wx, y + 244.0f, tmp, u->th.accent);
+    if (t->started && a->tt_live && el > 1.0) {
+      snprintf(tmp, sizeof(tmp), "%.0f wpm   %.0f%%", r.wpm, r.accuracy);
+      label(a, VT_FONT_HEAD, wx + ww - vt_text_width(u->cv->fonts, VT_FONT_HEAD, tmp), y + 250.0f,
+            tmp, u->th.text_dim);
+    }
+  }
+  speed_words(a, wx, y + 296.0f, ww);
+  if (a->flash[0] && a->now < a->flash_until)
+    label(a, VT_FONT_BODY, wx, y + 296.0f + 160.0f, a->flash, a->flash_ok ? u->th.good : u->th.warn);
+  {
+    float pa = u->cv->alpha;
+    cv_set_alpha(u->cv, pa * a->chrome);
+    cv_text_center(u->cv, VT_FONT_SMALL, x, y + h - 26.0f, w, 20.0f,
+                   "tab  new test     esc  restart     ctrl+backspace  delete word", u->th.text_dim);
+    cv_set_alpha(u->cv, pa);
+  }
 }
 
 static void set_bool_setting(vt_app *a, const char *key, int on) {
@@ -1552,6 +2006,22 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   ui_begin(u, cv, in);
   backdrop(a, w, h);
   cv_backdrop_end(cv);
+  if (a->screen == VT_SCREEN_SPEED) {
+    vt_tt_tick(&a->tt, a->now);
+    tt_check_done(a);
+  }
+  {
+    /* Focus mode: while a speed test runs and the pointer rests, the
+     * sidebar and controls slide away; moving the pointer brings them back. */
+    int focus;
+    if (in->mx != a->last_mx || in->my != a->last_my) a->mouse_at = a->now;
+    a->last_mx = in->mx;
+    a->last_my = in->my;
+    focus = a->screen == VT_SCREEN_SPEED && a->tt.started && !a->tt.done &&
+            a->now - a->mouse_at > 0.6;
+    a->chrome = ui_anim(u, ui_id("chrome", 0), 0, focus ? 0.0f : 1.0f, focus ? 5.0f : 12.0f);
+  }
+  cv_translate(cv, -(side + 20.0f) * (1.0f - a->chrome), 0.0f);
 
   /* sidebar: a pane of glass floating over the backdrop */
   cv_shadow(cv, 10.0f, 14.0f, side - 10.0f, h - 20.0f, VT_R, 14.0f, VT_RGBA(0, 0, 0, 90));
@@ -1637,6 +2107,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
       fix_service(a, waiting);
   }
 
+  cv_translate(cv, 0.0f, 0.0f);
   cx = side + pad;
   cw = w - side - 2.0f * pad;
   ch = h - 2.0f * pad;

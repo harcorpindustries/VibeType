@@ -62,6 +62,15 @@ typedef struct vt_settings {
   uint32_t sound_volume;       /* 0..100 */
   int sound_profile;           /* VT_SOUND_* (keysound.h) */
   int sound_release;           /* also a sound when a key comes up */
+  /* speed test: what the last test was, to start the next one the same */
+  int speed_mode;              /* VT_TT_* (typing.h) */
+  uint32_t speed_time;         /* seconds, time mode */
+  uint32_t speed_count;        /* words, words and chords modes */
+  int speed_quote;             /* 0 short, 1 medium, 2 long */
+  int speed_list;              /* VT_TT_ENGLISH_200, ... */
+  int speed_punctuation, speed_numbers;
+  int speed_caret;             /* 0 line, 1 block, 2 underline */
+  int speed_live;              /* live WPM while typing */
   char keyboard_layout[64];    /* Linux: "" = follow the desktop, or "de" */
   char packs[8][32];           /* enabled built-in chord packs */
   char disabled_apps[16][64];  /* chords are off while these apps have focus */

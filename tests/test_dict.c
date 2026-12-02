@@ -1,5 +1,6 @@
 #include "vibetype/dict.h"
 #include "vibetype/keysound.h"
+#include "vibetype/typing.h"
 #include "vibetype/keys.h"
 #include "vt_test.h"
 
@@ -127,6 +128,8 @@ int main(void) {
   expect_err("[settings]\nsound_volume = 101\n",
              "line 2: expected a volume from 0 to 100 for sound_volume");
   expect_err("[settings]\nsound = 1\n", "line 2: expected true/false for sound");
+  expect_err("[settings]\nspeed_mode = \"marathon\"\n", "line 2: unknown value for speed_mode");
+  expect_err("[settings]\nspeed_time = 0\n", "line 2: expected a number from 1 for speed_time");
   expect_err("[settings]\ntransparency = 101\n",
              "line 2: expected a percentage from 0 to 100 for transparency");
   expect_err("[settings]\nfinger_guide = \"yes\"\n",
@@ -159,6 +162,9 @@ int main(void) {
     VT_CHECK_EQ_INT((int)s.settings.sound_volume, 50);
     VT_CHECK_EQ_INT(s.settings.sound_profile, VT_SOUND_TACTILE);
     VT_CHECK_EQ_INT(s.settings.sound_release, 1);
+    VT_CHECK_EQ_INT(s.settings.speed_mode, VT_TT_TIME);
+    VT_CHECK_EQ_INT((int)s.settings.speed_time, 30);
+    VT_CHECK_EQ_INT(s.settings.speed_live, 1);
     VT_CHECK_EQ_INT(s.settings.animate, 1);
     VT_CHECK_EQ_STR(s.settings.keyboard_layout, "");
     VT_CHECK_EQ_INT(load(&s,
@@ -166,6 +172,8 @@ int main(void) {
                          "transparency = 60\n"
                          "sound = true\nsound_volume = 80\nsound_profile = \"thocky\"\n"
                          "sound_release = false\n"
+                         "speed_mode = \"quote\"\nspeed_quote = \"long\"\nspeed_list = \"code\"\n"
+                         "speed_count = 50\nspeed_caret = \"block\"\nspeed_numbers = true\n"
                          "keyboard_layout = \"fr(bepo)\"\n",
                          err),
                     0);
@@ -176,6 +184,12 @@ int main(void) {
     VT_CHECK_EQ_INT((int)s.settings.sound_volume, 80);
     VT_CHECK_EQ_INT(s.settings.sound_profile, VT_SOUND_THOCKY);
     VT_CHECK_EQ_INT(s.settings.sound_release, 0);
+    VT_CHECK_EQ_INT(s.settings.speed_mode, VT_TT_QUOTE);
+    VT_CHECK_EQ_INT(s.settings.speed_quote, 2);
+    VT_CHECK_EQ_INT(s.settings.speed_list, VT_TT_CODE);
+    VT_CHECK_EQ_INT((int)s.settings.speed_count, 50);
+    VT_CHECK_EQ_INT(s.settings.speed_caret, 1);
+    VT_CHECK_EQ_INT(s.settings.speed_numbers, 1);
     VT_CHECK_EQ_INT(s.settings.animate, 0);
     VT_CHECK_EQ_INT(s.settings.stats_enabled, 1);
     VT_CHECK_EQ_STR(s.settings.keyboard_layout, "fr(bepo)");
