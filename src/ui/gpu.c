@@ -11,7 +11,7 @@
  * levels of glass: page glass sees snapshot A (the backdrop), floating
  * glass sees snapshot B (backdrop and page). Each snapshot comes sharp and
  * blurred. */
-static const char k_shader[] =
+static const char k_shader_head[] =
     "struct U { size: vec2<f32>, mouse: vec2<f32>, flags: vec4<f32> };\n"
     "@group(0) @binding(0) var<uniform> u: U;\n"
     "@group(0) @binding(1) var atlas: texture_2d<f32>;\n"
@@ -45,6 +45,8 @@ static const char k_shader[] =
      * picks what lies beneath. Then tint (stronger over bright content),
      * Fresnel reflection at grazing angles and a specular highlight from
      * the pointer and from a soft light at the top left. */
+    "";
+static const char k_shader_glass[] =
     "fn glass(snap: texture_2d<f32>, blur: texture_2d<f32>, pos: vec2<f32>, local: vec2<f32>,\n"
     "         b: vec2<f32>, r: f32, tint: vec4<f32>, frost: f32, d: f32) -> vec4<f32> {\n"
     "  let inside = max(-d, 0.0);\n"
@@ -93,6 +95,8 @@ static const char k_shader[] =
     "  let a = select(1.0, clamp(c.a + 0.55 + fres, 0.0, 1.0), u.flags.x > 0.5);\n"
     "  return vec4<f32>(min(rgb, vec3<f32>(1.0, 1.0, 1.0)), a);\n"
     "}\n"
+    "";
+static const char k_shader_fs[] =
     "@fragment fn fs(i: VOut) -> @location(0) vec4<f32> {\n"
     "  let glyph = textureSample(atlas, samp, i.uv).r;\n"
     "  let k = i.params.y;\n"
@@ -278,7 +282,13 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   if (g->pipeline) wgpuRenderPipelineRelease(g->pipeline);
   g->pipeline = NULL;
 
-  wgsl.code = sv(k_shader);
+  /* The shader is kept in parts: C compilers need not accept string
+   * literals longer than 4095 characters. */
+  {
+    static char src[sizeof(k_shader_head) + sizeof(k_shader_glass) + sizeof(k_shader_fs)];
+    snprintf(src, sizeof(src), "%s%s%s", k_shader_head, k_shader_glass, k_shader_fs);
+    wgsl.code = sv(src);
+  }
   smd.nextInChain = &wgsl.chain;
   smd.label = sv("vibetype-2d");
   sm = wgpuDeviceCreateShaderModule(g->device, &smd);
