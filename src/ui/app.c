@@ -34,17 +34,6 @@ static const vt_action_kind k_actions[] = {VT_ACTION_TEXT, VT_ACTION_LAUNCH, VT_
                                            VT_ACTION_SHELL, VT_ACTION_MEDIA, VT_ACTION_KEYS};
 #define N_ACTIONS ((int)(sizeof(k_actions) / sizeof(k_actions[0])))
 
-static const char *const k_words[] = {
-    "the", "be", "to", "of", "and", "a", "in", "that", "have", "it", "for", "not", "on",
-    "with", "he", "as", "you", "do", "at", "this", "but", "his", "by", "from", "they", "we",
-    "say", "her", "she", "or", "an", "will", "my", "one", "all", "would", "there", "their",
-    "what", "so", "up", "out", "if", "about", "who", "get", "which", "go", "me", "when",
-    "make", "can", "like", "time", "no", "just", "him", "know", "take", "people", "into",
-    "year", "your", "good", "some", "could", "them", "see", "other", "than", "then", "now",
-    "look", "only", "come", "its", "over", "think", "also", "back", "after", "use", "two",
-    "how", "our", "work", "first", "well", "way", "even", "new", "want", "because", "any",
-    "these", "give", "day", "most", "us", "is", "are", "was", "code", "type", "fast"};
-#define N_WORDS ((int)(sizeof(k_words) / sizeof(k_words[0])))
 
 static unsigned rnd(vt_app *a, unsigned n) {
   a->rng = a->rng * 1103515245u + 12345u;
@@ -266,6 +255,8 @@ static void pick_target(vt_app *a) {
   a->miss_reported = 0;
   if (best >= 0) a->items[best].last_seen = a->now;
 }
+
+static void build_chord_words(vt_app *a);
 
 static void load_dict(vt_app *a) {
   vt_dict nd;
@@ -1065,15 +1056,15 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
 
 /* A small text option in the options bar: white when chosen, brightens on
  * hover. Returns 1 when clicked; *x moves past it. */
-static int tt_opt(vt_app *a, uint32_t id, float *x, float y, const char *label, int on) {
+static int tt_opt(vt_app *a, uint32_t id, float *x, float y, const char *text, int on) {
   vt_ui *u = &a->ui;
-  float tw = vt_text_width(u->cv->fonts, VT_FONT_BODY, label), hv;
+  float tw = vt_text_width(u->cv->fonts, VT_FONT_BODY, text), hv;
   int hover = ui_hover(u, *x - 6.0f, y - 4.0f, tw + 12.0f, 26.0f), clicked = 0;
   if (hover) u->cursor = UI_CURSOR_HAND;
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
   hv = ui_hover_anim(u, id, hover);
-  label(a, VT_FONT_BODY, *x, y, label,
+  label(a, VT_FONT_BODY, *x, y, text,
         on ? u->th.text : ui_mix(VT_RGBA(113, 113, 122, 255), u->th.text_dim, hv));
   if (on) cv_rect(u->cv, *x, y + 21.0f, tw, 2.0f, VT_R_NONE, u->th.accent);
   *x += tw + 18.0f;
