@@ -14,8 +14,9 @@ typedef struct vt_daemon_opts {
 
 /* vt_daemon_run's answer when the service must start over in a fresh
  * process: on macOS, once input access is granted to a service that was
- * waiting for it (parts of the system it uses only pick up the new access
- * in a new process). The caller re-executes itself with the same arguments. */
+ * waiting for it (that process never fully gets the new access). The caller
+ * starts a new process (a new process id: replacing itself with exec is not
+ * enough) or, as a launchd service, exits so launchd starts one. */
 #define VT_DAEMON_RESTART 75
 
 /* Runs until "quit" (or a fatal error). Returns a process exit code, or
