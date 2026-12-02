@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.6.0, input backend linux-evdev, simd avx2
+VibeType 0.7.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -231,6 +231,13 @@ switch the pack off in Settings instead, or add your own chord with the same key
   in the bottom-right corner of the screen (on Linux, as a short desktop
   notification). Handy while you learn; off by default. In the chord file:
   `popup = true`.
+- **See-through window** — the window shows your desktop, blurred, behind its
+  glass. Works on macOS, on Windows 11 when the graphics driver allows it, and on
+  KDE Plasma (X11); elsewhere the window stays solid. Applies the next time the
+  window opens. In the chord file: `see_through = false` to turn it off.
+- **Moving background** — the soft lights behind the glass drift slowly. They
+  stand still while the window is in the background. In the chord file:
+  `animate = false` to turn it off.
 - **Keyboard layout** (Linux only) — the layout used to type chord text. Leave it
   empty to follow your desktop; set it (`de`, `fr`, `us(intl)`, …) if `vibetype
   status` shows the wrong one.
