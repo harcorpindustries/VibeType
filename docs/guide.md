@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.11.0, input backend linux-evdev, simd avx2
+VibeType 0.12.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running

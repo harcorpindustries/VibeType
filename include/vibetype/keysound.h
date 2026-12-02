@@ -35,7 +35,7 @@ float vt_keysound_key_x(uint8_t key);
 /* ---- mixer ------------------------------------------------------------- */
 
 #define VT_MIXER_VOICES 16
-#define VT_MIXER_VARIANTS 6
+#define VT_MIXER_VARIANTS 10
 
 typedef struct vt_sound_clip {
   const float *s;
