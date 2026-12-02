@@ -119,6 +119,7 @@ int main(int argc, char **argv) {
   vt_app_init(a, path, "/nonexistent/vibetype.sock");
   vt_app_set_conflict_engine(a, gpu_conflicts, &g_gpu, "GPU");
   fake_service(a);
+  a->see_through = 1; /* as on a desktop that blurs behind windows: shows the slider */
   a->now = 100.0;
   /* Show the path a real install uses (the file is not reloaded while the
    * demo status is pinned). */
