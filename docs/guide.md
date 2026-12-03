@@ -102,7 +102,7 @@ shows whether VibeType is running.
 **Home** is where the window opens. Until everything is set up it shows a short
 **Get started** checklist (keyboard access, some chords, a first practice), each step
 with a button that does it. Then it shows:
-- your next lesson, with **Practise now**;
+- your next lesson and its stars, with **Continue lesson N**;
 - your chords today and your streak (days in a row with chords);
 - your last and best speed test, with **Take a test**;
 - your most used chords.
@@ -155,13 +155,35 @@ The **Practice** page teaches you chords a few at a time.
   still needs one finger for two keys, the page says so. Turn the guide off with
   the **Fingers** switch at the top of the page (`finger_guide = false` in the
   chord file).
-- Chords are introduced **five at a time**. A chord you have never tried is marked
-  **New chord**. Once every chord in the current set is familiar (two correct in a
-  row), the next five unlock.
-- Chords you get wrong come back sooner (spaced repetition); chords you know well
-  come back less often.
-- **Lesson N of M** and the progress bar show how far you are. Your progress is
-  saved, so you can stop at any time.
+- Your chords are grouped into **lessons of five**, in the order of your chord
+  file. A chord you have never tried is marked **New chord**.
+- The switch at the top of the page picks how you practise:
+  - **Review** mixes every chord you have reached. Chords you get wrong come back
+    sooner (spaced repetition); chords you know well come back less often. Once
+    every chord in play is familiar (two correct in a row), the next five come in.
+  - **Lesson** practises one lesson: each of its five chords three times, shuffled
+    (15 prompts). Use the arrows beside the lesson's name to go back or forward a
+    lesson.
+- At the end of a lesson you get up to three stars:
+  - one for finishing;
+  - two for 90% right or better, which **passes** the lesson and opens the next one;
+  - three for 90% right and under 800 ms per chord on average.
+
+  The results also show your accuracy, average time and slowest chord. Press
+  **Tab** to repeat the lesson, **Enter** for the next one, or **Esc** to go back
+  to review. Only your best result is kept, so repeating never costs you anything.
+
+  ![Lesson results](images/lesson-results.png)
+- **All lessons** shows every lesson with its words, your stars and your best
+  result. Passed lessons have a tick, and the next one to do is underlined. Click
+  any lesson to start it, including ones you have not reached yet: going ahead
+  adds its chords to review too.
+
+  ![All lessons](images/practice-lessons.png)
+- The progress bar shows how far through the lesson (or through all your chords,
+  in review) you are. Your progress is saved, so you can stop at any time.
+- Search (**Cmd+K** / **Ctrl+K**) also has **Next lesson**, **Repeat lesson**,
+  **Review all**, and **Practice lesson N** (type its number or one of its words).
 - If you press the keys one after another instead of together, the page tells you:
   *Not a chord: press the keys together*.
 

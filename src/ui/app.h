@@ -28,6 +28,22 @@ typedef struct vt_practice_item {
   double last_seen;
 } vt_practice_item;
 
+/* Lessons: the practice chords in groups of VT_LESSON_SIZE, in file order. */
+#define VT_LESSON_SIZE 5
+#define VT_MAX_LESSONS ((VT_MAX_PRACTICE + VT_LESSON_SIZE - 1) / VT_LESSON_SIZE)
+#define VT_ROUND_REPS 3 /* a lesson round shows each of its chords this often */
+#define VT_ROUND_MAX (VT_LESSON_SIZE * VT_ROUND_REPS)
+
+/* Your best result in a lesson. */
+typedef struct vt_lesson_rec {
+  int stars;     /* 0 = never finished, 1..3 */
+  int best_acc;  /* % */
+  float best_ms; /* average per chord, 0 = none */
+  int done;      /* passed (two stars or more) */
+} vt_lesson_rec;
+
+enum { VT_PRACTICE_REVIEW, VT_PRACTICE_LESSON };
+
 typedef struct vt_app {
   vt_ui ui;
   int screen;
@@ -94,6 +110,18 @@ typedef struct vt_app {
   int n_items, target;
   int unlocked;      /* lesson progress: items[0..unlocked) are in play */
   char unlocked_msg[160];
+  /* lessons */
+  int pmode;  /* VT_PRACTICE_REVIEW or VT_PRACTICE_LESSON */
+  int lesson; /* the lesson being (or last) practised, from 0 */
+  vt_lesson_rec lessons[VT_MAX_LESSONS];
+  int round[VT_ROUND_MAX]; /* item indices, in the order they are asked */
+  int round_n, round_pos, round_att, round_ok;
+  double round_ms;
+  double round_item_ms[VT_LESSON_SIZE]; /* slowest correct time per chord */
+  int round_done;  /* the results card is shown */
+  int round_stars, round_new_best;
+  int lesson_picker; /* the All lessons panel is open */
+  float picker_scroll;
   double target_shown;
   double last_down;      /* time of the latest key press (chord timing) */
   int last_frame_screen;  /* to notice when Practice becomes visible */
@@ -160,9 +188,17 @@ int vt_app_captures_keys(const vt_app *a);
 /* Window focus changes: the service is only paused while we have focus. */
 void vt_app_focus(vt_app *a, int focused);
 
-#define VT_LESSON_SIZE 5
 /* How many practice items are unlocked (exposed for tests). */
 int vt_app_lesson_unlocked(const vt_app *a);
+/* Number of lessons, and starting one (a round of VT_ROUND_MAX prompts;
+ * lesson from 0). Starting a lesson you had not reached brings its chords
+ * into review. */
+int vt_app_lesson_count(const vt_app *a);
+void vt_app_lesson_start(vt_app *a, int lesson);
+/* Back to reviewing every chord reached so far. */
+void vt_app_review(vt_app *a);
+/* The first lesson not passed yet (the last one when all are). */
+int vt_app_next_lesson(const vt_app *a);
 /* Next time the app needs a frame without input (0 = only on input). */
 /* Ends running animations at their final state (for screenshots). */
 void vt_app_settle(vt_app *a);
