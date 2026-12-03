@@ -184,7 +184,7 @@ int main(int argc, char **argv) {
     memset(a->ui.mark_late, 0, sizeof(a->ui.mark_late));
     memset(a->ui.mark_bad, 0, sizeof(a->ui.mark_bad));
     if (last >= 0) a->ui.mark_late[last >> 6] |= 1ull << (last & 63);
-    a->ui.mark_t = a->now - 0.3;
+    a->ui.mark_t = a->now - 0.05;
     snprintf(a->result, sizeof(a->result), "Too far apart: %s came 140 ms after %s (needs under 50 ms)",
              nk > 1 ? names[1] : "?", names[0]);
     a->result_ok = 0;

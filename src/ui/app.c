@@ -1705,7 +1705,7 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
   vt_ui *u = &a->ui;
   char tmp[256], word[64];
   int work[VT_WORK_ON_MAX], n_work = vt_app_work_on(a, work);
-  float cw = 640.0f, chh = 300.0f + (n_work ? 40.0f + 30.0f * (float)n_work : 0.0f), cx0, cy0, bx;
+  float cw = 720.0f, chh = 300.0f + (n_work > 0 ? 40.0f + 30.0f * (float)n_work : 0.0f), cx0, cy0, bx;
   float bw_rep = 140.0f, bw_drill = n_work > 0 ? 160.0f : 0.0f, bw_next = 190.0f, bw_back = 120.0f, ry;
   int acc = a->round_att ? a->round_ok * 100 / a->round_att : 0, i, slow = -1;
   int drill = a->pmode == VT_PRACTICE_DRILL;

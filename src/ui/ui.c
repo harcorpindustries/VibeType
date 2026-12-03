@@ -616,7 +616,7 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
          * that was missing or came late (white shows on every finger colour) */
         float age = (float)(u->in.time - u->mark_t), fade = age < 1.5f ? 1.0f : (2.0f - age) * 2.0f;
         int bad = bit(u->mark_bad, k->key), pl = u->cv->layer;
-        float pulse = bad ? 1.0f : 0.6f + 0.4f * cosf(age * 9.0f);
+        float pulse = bad ? 1.0f : 0.75f + 0.25f * cosf(age * 8.0f);
         uint32_t c = bad ? u->th.bad : VT_RGBA(255, 255, 255, 255);
         cv_layer(u->cv, 1);
         cv_frame(u->cv, px + gap - 3.0f, py + gap - 3.0f, w - 2.0f * gap + 6.0f,
