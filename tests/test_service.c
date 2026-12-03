@@ -79,8 +79,8 @@ int main(void) {
   /* The service checks its own permissions: one line each, never broken
    * over several lines. */
   {
-    char *r = req("checks");
     const char *p;
+    r = req("checks");
     VT_CHECK(r != NULL && strncmp(r, "ok\n", 3) == 0);
     VT_CHECK(r != NULL && strstr(r, "\ncheck ") != NULL);
     for (p = r ? r + 3 : ""; *p; p = strchr(p, '\n') + 1) {
