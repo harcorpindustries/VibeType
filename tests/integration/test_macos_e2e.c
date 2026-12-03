@@ -214,6 +214,7 @@ int main(void) {
   char err[256], got[4096];
   int failures = 0, i;
 
+  setvbuf(stdout, NULL, _IOLBF, 0); /* results survive a crash */
   pthread_create(&rt, NULL, rec_thread, NULL);
   for (i = 0; i < 100 && g_rec_ok < 0; i++) sleep_ms(10);
   if (g_rec_ok != 1) {

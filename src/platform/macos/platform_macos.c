@@ -217,6 +217,7 @@ void vt_platform_destroy(vt_platform *p) {
   }
   if (p->source) CFRelease(p->source);
   if (p->esrc) CFRelease(p->esrc);
+  if (p->runloop) CFRelease(p->runloop);
   free(p);
 }
 
@@ -247,7 +248,13 @@ static void run_timers(vt_platform *p) {
 }
 
 int vt_platform_run(vt_platform *p) {
-  p->runloop = CFRunLoopGetCurrent();
+  /* Kept (retained) until destroy: stop and wake come from other threads
+   * and may arrive just as this thread finishes and its run loop goes away. */
+  CFRunLoopRef cur = CFRunLoopGetCurrent();
+  if (p->runloop != cur) {
+    if (p->runloop) CFRelease(p->runloop);
+    p->runloop = (CFRunLoopRef)CFRetain(cur);
+  }
   CFRunLoopAddSource(p->runloop, p->source, kCFRunLoopCommonModes);
   CGEventTapEnable(p->tap, true);
   while (!atomic_load(&p->stop)) {
@@ -263,7 +270,6 @@ int vt_platform_run(vt_platform *p) {
     run_timers(p);
   }
   CFRunLoopRemoveSource(p->runloop, p->source, kCFRunLoopCommonModes);
-  p->runloop = NULL;
   return 0;
 }
 
