@@ -37,14 +37,6 @@ static uint32_t px(const uint8_t *img, uint32_t x, uint32_t y) {
   const uint8_t *p = img + ((size_t)y * g_w + x) * 4;
   return VT_RGBA(p[0], p[1], p[2], 255);
 }
-static int near(uint32_t a, uint32_t b) {
-  int i;
-  for (i = 0; i < 3; i++) {
-    int ca = (int)((a >> (8 * i)) & 0xFF), cb = (int)((b >> (8 * i)) & 0xFF);
-    if (ca - cb > 6 || cb - ca > 6) return 0;
-  }
-  return 1;
-}
 /* pixels within tol of a colour in every channel */
 static size_t count_close(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t x1,
                           uint32_t y1, uint32_t color, int tol) {
@@ -60,15 +52,6 @@ static size_t count_close(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t
       }
       n += (size_t)ok;
     }
-  return n;
-}
-static size_t count_color(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t x1,
-                          uint32_t y1, uint32_t color) {
-  uint32_t x, y;
-  size_t n = 0;
-  for (y = y0; y < y1; y++)
-    for (x = x0; x < x1; x++)
-      if (near(px(img, x, y), color)) n++;
   return n;
 }
 static double mean_brightness(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t x1,
@@ -150,7 +133,7 @@ int main(void) {
       static const char *const names[] = {"chords", "practice", "speed", "stats", "settings"};
       static const char *const sizes[] = {"min", "default", "large"};
       uint32_t W = k_sizes[z][0], H = k_sizes[z][1];
-      uint32_t side = W >= 1360 ? 240u : 216u, cx = side + (W >= 1360 ? 36u : 28u);
+      uint32_t side = 72u, cx = side + (W >= 1360 ? 36u : 28u); /* icon sidebar */
       g_w = W;
       memset(&in, 0, sizeof(in));
       in.mx = in.my = -100.0f;
@@ -182,9 +165,14 @@ int main(void) {
       VT_CHECK((px(img, 3, H / 2) & 0xFF) < 60);
       VT_CHECK(mean_brightness(img, 30, 300, side - 20, H - 120) >
                mean_brightness(img, 0, 300, 6, H - 120));
-      /* The selected tab has its accent bar; the title is drawn. */
-      VT_CHECK(count_color(img, 24, 88u + (uint32_t)s * 46u + 8u, 32,
-                           88u + (uint32_t)s * 46u + 32u, app->ui.th.accent) > 10);
+      /* The selected tab's icon is lit (white on its glass); the others
+       * are dim. */
+      {
+        uint32_t ty = 88u + (uint32_t)s * 46u, oy = 88u + (uint32_t)((s + 1) % 5) * 46u;
+        size_t lit = count_close(img, 30, ty + 8u, 54, ty + 32u, VT_RGBA(244, 244, 245, 255), 24);
+        size_t dim = count_close(img, 30, oy + 8u, 54, oy + 32u, VT_RGBA(244, 244, 245, 255), 24);
+        VT_CHECK(lit > 10 && lit > dim + 8);
+      }
       /* the page's name is in the window title; its content starts at
        * the top (no page header) */
       VT_CHECK(strstr(app->title, k_names_title[s]) != NULL);
@@ -237,9 +225,9 @@ int main(void) {
     fr.overlay_cmds = cv.overlay_cmds;
     fr.clear = app->ui.th.bg;
     VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
-    off = mean_brightness(img, 30, 140, 190, 168);
+    off = mean_brightness(img, 24, 140, 60, 168);
     VT_CHECK_EQ_INT(app->ui.cursor, UI_CURSOR_ARROW);
-    in.mx = 100.0f;
+    in.mx = 40.0f;
     in.my = 154.0f;
     for (k = 1; k <= 60; k++) {
       in.time = t0 + (double)k / 60.0;
@@ -254,7 +242,7 @@ int main(void) {
     fr.backdrop_cmds = cv.backdrop_cmds;
     fr.overlay_cmds = cv.overlay_cmds;
     VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
-    on = mean_brightness(img, 30, 140, 190, 168);
+    on = mean_brightness(img, 24, 140, 60, 168);
     printf("tab hover: brightness %.1f -> %.1f, settled after %d frames\n", off, on, settled);
     VT_CHECK(on > off + 2.0);
   }
@@ -282,8 +270,8 @@ int main(void) {
       fr.clear = 0;
       VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
       a_edge[lv] = img[((size_t)390 * 1180 + 3) * 4 + 3];
-      a_glass[lv] = img[((size_t)600 * 1180 + 120) * 4 + 3];
-      VT_CHECK(count_bright(img, 244, 24, 644, 70) > 150);
+      a_glass[lv] = img[((size_t)600 * 1180 + 40) * 4 + 3];
+      VT_CHECK(count_bright(img, 100, 24, 700, 90) > 60);
       if (shots && *shots) {
         char file[1200];
         snprintf(file, sizeof(file), "%s/transparency-%d.png", shots, (int)levels[lv]);

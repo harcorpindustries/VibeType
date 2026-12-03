@@ -11,8 +11,8 @@
  * 16 px, Tailwind's "4") and corner radii: slightly rounded, never pills. */
 #define VT_SP(n) ((float)(n) * 4.0f)
 #define VT_R_NONE 0.0f /* rounded-none */
-#define VT_R_SM 4.0f   /* rounded: controls */
-#define VT_R 8.0f      /* rounded-lg: panels */
+#define VT_R_SM 8.0f   /* rounded-lg: controls */
+#define VT_R 12.0f     /* rounded-xl: panels */
 
 typedef struct vt_theme {
   uint32_t bg, panel, panel2, border, text, text_dim, accent, accent_text, good, bad,

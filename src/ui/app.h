@@ -55,8 +55,7 @@ typedef struct vt_app {
   double flash_until;
   float scroll;
   float page_scroll[8]; /* per page, for pages taller than the window */
-  int collapsed;        /* the sidebar shows icons only (settings.sidebar_collapsed) */
-  float side_col;       /* 0 open .. 1 collapsed, eased */
+  float side_col;       /* 1: the sidebar shows icons only (it always does) */
   char title[64];       /* for the window's title bar: "VibeType — Chords" */
   /* Animation: the sliding tab selection (position and speed). */
   float tab_y, tab_v;
