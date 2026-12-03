@@ -2098,7 +2098,6 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
                      target + (40.0f - dh) * 0.5f, dw, dh, VT_R_SM, VT_RGBA(63, 63, 70, 140),
                      0.35f, k_melt);
     }
-    cv_rect(cv, 24.0f, a->tab_y + 12.0f, 3.0f, 16.0f, VT_R_NONE, u->th.accent);
     draw_icon(cv, a->screen, 20.0f + 22.0f, target + 20.0f, u->th.text);
     if (a->side_col < 0.99f)
       cv_text(cv, VT_FONT_BODY, 64.0f, target + (40.0f - bf->ascent - bf->descent) * 0.5f,

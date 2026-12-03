@@ -182,9 +182,13 @@ int main(void) {
       VT_CHECK((px(img, 3, H / 2) & 0xFF) < 60);
       VT_CHECK(mean_brightness(img, 30, 300, side - 20, H - 120) >
                mean_brightness(img, 0, 300, 6, H - 120));
-      /* The selected tab has its accent bar; the title is drawn. */
-      VT_CHECK(count_color(img, 24, 88u + (uint32_t)s * 46u + 8u, 32,
-                           88u + (uint32_t)s * 46u + 32u, app->ui.th.accent) > 10);
+      /* The selected tab's icon is lit (white on its glass); the others
+       * are dim. */
+      {
+        uint32_t ty = 88u + (uint32_t)s * 46u, oy = 88u + (uint32_t)((s + 1) % 5) * 46u;
+        VT_CHECK(mean_brightness(img, 32, ty + 10u, 52, ty + 30u) >
+                 mean_brightness(img, 32, oy + 10u, 52, oy + 30u) + 8.0);
+      }
       /* the page's name is in the window title; its content starts at
        * the top (no page header) */
       VT_CHECK(strstr(app->title, k_names_title[s]) != NULL);
