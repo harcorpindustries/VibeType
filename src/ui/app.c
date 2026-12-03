@@ -1706,7 +1706,7 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
   char tmp[256], word[64];
   int work[VT_WORK_ON_MAX], n_work = vt_app_work_on(a, work);
   float cw = 640.0f, chh = 300.0f + (n_work ? 40.0f + 30.0f * (float)n_work : 0.0f), cx0, cy0, bx;
-  float bw_rep = 140.0f, bw_drill = n_work ? 160.0f : 0.0f, bw_next = 190.0f, bw_back = 120.0f, ry;
+  float bw_rep = 140.0f, bw_drill = n_work > 0 ? 160.0f : 0.0f, bw_next = 190.0f, bw_back = 120.0f, ry;
   int acc = a->round_att ? a->round_ok * 100 / a->round_att : 0, i, slow = -1;
   int drill = a->pmode == VT_PRACTICE_DRILL;
   int last = drill || a->lesson + 1 >= vt_app_lesson_count(a);
@@ -1775,7 +1775,7 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
             why, u->th.warn);
     }
   }
-  bx = cx0 + (cw - (bw_rep + 12.0f + (bw_drill ? bw_drill + 12.0f : 0.0f) + bw_next + 12.0f +
+  bx = cx0 + (cw - (bw_rep + 12.0f + (n_work > 0 ? bw_drill + 12.0f : 0.0f) + bw_next + 12.0f +
                     bw_back)) * 0.5f;
   if (ui_button(u, ui_id("round_repeat", 0), bx, cy0 + chh - 70.0f, bw_rep, 40.0f,
                 drill ? "Again (Tab)" : "Repeat (Tab)", 0)) {
@@ -1783,7 +1783,7 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
     return;
   }
   bx += bw_rep + 12.0f;
-  if (bw_drill > 0.0f) {
+  if (n_work > 0) {
     if (ui_button(u, ui_id("round_drill", 0), bx, cy0 + chh - 70.0f, bw_drill, 40.0f,
                   "Drill these (D)", drill)) {
       results_drill(a);
