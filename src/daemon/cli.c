@@ -260,10 +260,36 @@ static int cmd_doctor(const char *config, const char *sock) {
 #endif
     free(resp);
   }
+  /* Permissions belong to the program that holds them: ask the service for
+   * its own, and only check this terminal when the service is not running. */
+  resp = vt_ipc_request(sock, "checks", 5000);
+  if (resp && !strncmp(resp, "ok\n", 3) && strstr(resp, "\ncheck ")) {
+    const char *p = resp + 3;
+    printf("\nChecked by the service:\n");
+    while (*p) {
+      const char *end = strchr(p, '\n');
+      size_t n = end ? (size_t)(end - p) : strlen(p), k;
+      int level;
+      char line[2048];
+      if (n >= sizeof(line)) n = sizeof(line) - 1;
+      memcpy(line, p, n);
+      line[n] = '\0';
+      for (k = 0; k < n; k++)
+        if (line[k] == '\t') line[k] = '\n';
+      if (!strncmp(line, "check ", 6) && line[6] >= '0' && line[6] <= '2' && line[7] == ' ') {
+        level = line[6] - '0';
+        doctor_line(&t, level, line + 8);
+      }
+      if (!end) break;
+      p = end + 1;
+    }
+  } else {
 #if defined(__APPLE__)
-  printf("\nPermissions of this terminal (the service has its own, reported above):\n");
+    printf("\nPermissions of this terminal (the service has its own):\n");
 #endif
-  vt_platform_doctor(doctor_line, &t);
+    vt_platform_doctor(doctor_line, &t);
+  }
+  free(resp);
   printf("\n%d problem(s), %d warning(s)\n", t.fails, t.warns);
   return t.fails ? 1 : 0;
 }

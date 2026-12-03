@@ -74,6 +74,21 @@ int main(void) {
   VT_CHECK(resp_has("status", "state running"));
   VT_CHECK(resp_has("status", "chords 1"));
   VT_CHECK(resp_has("status", "backend none"));
+  VT_CHECK(resp_has("status", "\nkeys 0\n")); /* a count of presses, nothing more */
+
+  /* The service checks its own permissions: one line each, never broken
+   * over several lines. */
+  {
+    const char *p;
+    r = req("checks");
+    VT_CHECK(r != NULL && strncmp(r, "ok\n", 3) == 0);
+    VT_CHECK(r != NULL && strstr(r, "\ncheck ") != NULL);
+    for (p = r ? r + 3 : ""; *p; p = strchr(p, '\n') + 1) {
+      VT_CHECK(strncmp(p, "check ", 6) == 0 && p[6] >= '0' && p[6] <= '2' && p[7] == ' ');
+      if (!strchr(p, '\n')) break;
+    }
+    free(r);
+  }
 
   /* A second instance must refuse to start. */
   memset(&second, 0, sizeof(second));

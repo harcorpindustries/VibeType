@@ -62,6 +62,7 @@ static void fake_service(vt_app *a) {
   snprintf(a->simd, sizeof(a->simd), "avx2");
   a->fired = 1432;
   a->input_error[0] = '\0';
+  a->setup_verified = 1;
   a->next_poll = 1e12; /* no real service in CI: keep the demo status */
 }
 
@@ -289,6 +290,19 @@ int main(int argc, char **argv) {
   a->palette_sel = 0;
   shot(a, out, "palette", -100.0f, -100.0f);
   a->palette_open = 0;
+
+  /* 8. Check setup, partway: typing reached the service, a chord to try */
+  a->keys_known = 1;
+  a->keys = 500;
+  vt_app_setup(a, 1);
+  a->next_poll = 1e12;
+  a->next_checks = 1e12;
+  snprintf(a->setup_typed, sizeof(a->setup_typed), "hello there");
+  a->setup_local = 11;
+  a->setup_last_type = a->now;
+  a->keys = 512;
+  shot(a, out, "setup", -100.0f, -100.0f);
+  vt_app_setup(a, 0);
 
   vt_app_shutdown(a);
   free(a);

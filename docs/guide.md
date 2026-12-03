@@ -68,14 +68,37 @@ Until access is granted, VibeType keeps running and waits: `vibetype status`
 shows `state waiting` and the reason. It starts working by itself as soon as
 access is granted.
 
-`vibetype doctor` checks everything in one go and tells you exactly what to fix:
+### Check setup
+
+To see that everything works, open **Check setup**. You can open it by clicking the
+status light under the sidebar icons, from **Check setup** on Home or in Settings, or
+by searching the command palette (⌘K / Ctrl+K). It has one row for each thing chords
+need, and each row has a tick:
+
+| Row | What it checks |
+|-----|----------------|
+| VibeType is running | The service is running in the background |
+| Keyboard access | The service's own permissions (on macOS, Accessibility and Input Monitoring for the service, not for the window or your terminal) |
+| No app is hiding typing | No app has Secure Keyboard Entry on (macOS) |
+| Typing reaches VibeType | Type a few letters in the box; the service must see them too |
+| A chord fires | Press the chord it shows; the service must type it |
+
+A row that fails says why and, where possible, has a button that opens the right
+settings page. Once both live tests pass, the first step on Home is ticked.
+
+![Check setup](images/setup.png)
+
+`vibetype doctor` checks the same things from the command line. It asks the service
+for its own permissions and only checks your terminal when the service is not running:
 
 ```text
 $ vibetype doctor
-VibeType 0.15.0, input backend linux-evdev, simd avx2
+VibeType 0.17.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
-[  ok  ] service is running
+[  ok  ] service is running and reading the keyboard
+
+Checked by the service:
 [  ok  ] /dev/uinput is writable
 [  ok  ] keyboards under /dev/input are readable
 [  ok  ] user is in the 'input' group
@@ -498,12 +521,13 @@ update to 0.4.2 from an older version (or if you installed a build from elsewher
 3. Do the same under **Input Monitoring**.
 
 VibeType notices within a few seconds. The window's sidebar also shows a warning
-with a **Fix it** button whenever chords only work inside the window.
+with a **Fix it** button whenever chords only work inside the window. The button
+opens **Check setup**, which shows which permission is missing.
 
 **macOS: no chords fire anywhere, and key sounds only play for shortcuts such as
 ⌘C.** Typing is not reaching VibeType, for one of two reasons. `vibetype status`
 shows a `warning` line with which one, `vibetype doctor` explains it, and the status
-light turns amber.
+light turns amber. **Check setup** shows the same, and its typing test fails.
 
 - **Input Monitoring is off for the VibeType service.** The service started at login
   needs the permission itself. A terminal that has it does not count, so
