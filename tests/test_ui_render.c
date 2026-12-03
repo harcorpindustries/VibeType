@@ -150,7 +150,7 @@ int main(void) {
       static const char *const names[] = {"chords", "practice", "speed", "stats", "settings"};
       static const char *const sizes[] = {"min", "default", "large"};
       uint32_t W = k_sizes[z][0], H = k_sizes[z][1];
-      uint32_t side = W >= 1360 ? 240u : 216u, cx = side + (W >= 1360 ? 36u : 28u);
+      uint32_t side = 72u, cx = side + (W >= 1360 ? 36u : 28u); /* icon sidebar */
       g_w = W;
       memset(&in, 0, sizeof(in));
       in.mx = in.my = -100.0f;
@@ -237,9 +237,9 @@ int main(void) {
     fr.overlay_cmds = cv.overlay_cmds;
     fr.clear = app->ui.th.bg;
     VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
-    off = mean_brightness(img, 30, 140, 190, 168);
+    off = mean_brightness(img, 24, 140, 60, 168);
     VT_CHECK_EQ_INT(app->ui.cursor, UI_CURSOR_ARROW);
-    in.mx = 100.0f;
+    in.mx = 40.0f;
     in.my = 154.0f;
     for (k = 1; k <= 60; k++) {
       in.time = t0 + (double)k / 60.0;
@@ -254,7 +254,7 @@ int main(void) {
     fr.backdrop_cmds = cv.backdrop_cmds;
     fr.overlay_cmds = cv.overlay_cmds;
     VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
-    on = mean_brightness(img, 30, 140, 190, 168);
+    on = mean_brightness(img, 24, 140, 60, 168);
     printf("tab hover: brightness %.1f -> %.1f, settled after %d frames\n", off, on, settled);
     VT_CHECK(on > off + 2.0);
   }
@@ -282,7 +282,7 @@ int main(void) {
       fr.clear = 0;
       VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
       a_edge[lv] = img[((size_t)390 * 1180 + 3) * 4 + 3];
-      a_glass[lv] = img[((size_t)600 * 1180 + 120) * 4 + 3];
+      a_glass[lv] = img[((size_t)600 * 1180 + 40) * 4 + 3];
       VT_CHECK(count_bright(img, 244, 24, 644, 70) > 150);
       if (shots && *shots) {
         char file[1200];

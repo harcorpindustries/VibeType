@@ -314,7 +314,6 @@ static void load_dict(vt_app *a) {
     a->tt_live = st->speed_live;
   }
   build_chord_words(a);
-  a->collapsed = a->dict.settings.sidebar_collapsed;
   snprintf(a->set_layout, sizeof(a->set_layout), "%s", a->dict.settings.keyboard_layout);
   memcpy(a->saved_layout, a->set_layout, sizeof(a->saved_layout));
   a->settings_dirty = 0;
@@ -1904,7 +1903,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     }
     cy += 84.0f + 34.0f * (float)((n + 1) / 2);
   }
-  snprintf(tmp, sizeof(tmp), "VibeType %s  \xc2\xb7  " VT_VENDOR, vt_version_string());
+  snprintf(tmp, sizeof(tmp), "VibeType %s  \xc2\xb7  powered by " VT_VENDOR, vt_version_string());
   label(a, VT_FONT_SMALL, x, cy, tmp, u->th.text_dim);
   return cy + 20.0f;
 }
@@ -2037,8 +2036,9 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   }
   {
     /* The sidebar folds down to its icons (and back) smoothly. */
-    a->side_col = ui_anim(u, ui_id("sidebar", 0), 0, a->collapsed ? 1.0f : 0.0f, 16.0f);
-    side = side + (72.0f - side) * a->side_col;
+    /* The sidebar is a narrow column of icons; names show on hover. */
+    a->side_col = 1.0f;
+    side = 72.0f;
   }
   cv_translate(cv, -(side + 20.0f) * (1.0f - a->chrome), 0.0f);
 
@@ -2106,53 +2106,39 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     cv_layer(cv, 0);
   }
   {
-    /* Collapse / expand, above the footer; collapsed, a tab's name shows
-     * beside it on hover. */
-    float by = h - 136.0f;
-    uint32_t bid = ui_id("side_fold", 0);
-    int hover = ui_hover(u, 20.0f, by, side - 30.0f, 36.0f);
-    float hv = ui_hover_anim(u, bid, hover);
-    if (hover) u->cursor = UI_CURSOR_HAND;
-    if (hover && u->in.mouse_pressed) u->active = bid;
-    if (u->active == bid && u->in.mouse_released && hover) {
-      char err[512];
-      a->collapsed = !a->collapsed;
-      vt_cfg_set_setting(a->config_path, "sidebar_collapsed", a->collapsed ? "true" : "false", err,
-                         sizeof(err));
-    }
-    if (hv > 0.0f) cv_rect(cv, 20.0f, by, side - 30.0f, 36.0f, VT_R_SM, VT_RGBA(255, 255, 255, (int)(16.0f * hv)));
-    draw_icon(cv, a->collapsed ? 6 : 5, 20.0f + 22.0f, by + 18.0f,
-              ui_mix(u->th.text_dim, u->th.text, hv));
-    if (a->side_col < 0.99f)
-      cv_text(cv, VT_FONT_SMALL, 64.0f, by + 11.0f, "Collapse",
-              ui_fade(u->th.text_dim, 1.0f - a->side_col));
-    if (a->side_col > 0.9f) {
-      for (i = 0; i < VT_SCREEN_COUNT; i++) {
-        float ty = 88.0f + (float)i * 46.0f, tw;
-        if (!ui_hover(u, 20.0f, ty, side - 30.0f, 40.0f)) continue;
-        tw = vt_text_width(cv->fonts, VT_FONT_BODY, k_screen_names[i]) + 24.0f;
-        cv_layer(cv, 1);
-        cv_shadow(cv, side + 6.0f, ty + 8.0f, tw, 30.0f, VT_R_SM, 8.0f, VT_RGBA(0, 0, 0, 120));
-        cv_glass(cv, side + 6.0f, ty + 5.0f, tw, 30.0f, VT_R_SM, u->th.glass_hi);
-        cv_text(cv, VT_FONT_BODY, side + 18.0f, ty + 12.0f, k_screen_names[i], u->th.text);
-        cv_layer(cv, 0);
+    /* Names beside the icons on hover: the pages, the logo (who makes
+     * VibeType) and the status light. */
+    const char *tip = NULL;
+    float tip_y = 0.0f, tw;
+    for (i = 0; i < VT_SCREEN_COUNT; i++) {
+      float ty = 88.0f + (float)i * 46.0f;
+      if (ui_hover(u, 20.0f, ty, side - 30.0f, 40.0f)) {
+        tip = k_screen_names[i];
+        tip_y = ty + 5.0f;
       }
+    }
+    if (ui_hover(u, 20.0f, 24.0f, side - 30.0f, 40.0f)) {
+      tip = "VibeType \xc2\xb7 powered by " VT_VENDOR;
+      tip_y = 29.0f;
+    }
+    if (ui_hover(u, 20.0f, h - 40.0f, side - 30.0f, 28.0f)) {
+      tip = a->we_paused ? "chords off while practising" : a->state;
+      tip_y = h - 41.0f;
+    }
+    if (tip) {
+      tw = vt_text_width(cv->fonts, VT_FONT_BODY, tip) + 24.0f;
+      cv_layer(cv, 1);
+      cv_shadow(cv, side + 6.0f, tip_y + 3.0f, tw, 30.0f, VT_R_SM, 8.0f, VT_RGBA(0, 0, 0, 120));
+      cv_glass(cv, side + 6.0f, tip_y, tw, 30.0f, VT_R_SM, u->th.glass_hi);
+      cv_text(cv, VT_FONT_BODY, side + 18.0f, tip_y + 7.0f, tip, u->th.text);
+      cv_layer(cv, 0);
     }
   }
   {
     uint32_t c = !strcmp(a->state, "running") ? u->th.good
                  : (!strcmp(a->state, "offline") ? u->th.bad : u->th.warn);
-    float fa = 1.0f - a->side_col;
-    if (fa > 0.01f) {
-      cv_clip_push(cv, 10.0f, h - 100.0f, side - 10.0f, 90.0f);
-      cv_text(cv, VT_FONT_SMALL, 30.0f, h - 94.0f, "Powered by", ui_fade(u->th.text_dim, fa));
-      cv_text(cv, VT_FONT_BODY, 30.0f, h - 78.0f, VT_VENDOR, ui_fade(u->th.text, fa));
-      cv_text(cv, VT_FONT_SMALL, 48.0f, h - 33.0f,
-              a->we_paused ? "chords off while practising" : a->state, ui_fade(u->th.text_dim, fa));
-      cv_clip_pop(cv);
-    }
-    cv_rect(cv, 30.0f, h - 44.0f, side - 50.0f, 1.0f, 0.0f, u->th.border);
-    cv_rect(cv, 30.0f, h - 30.0f, 8.0f, 8.0f, 1.0f, c);
+    cv_rect(cv, 26.0f, h - 50.0f, side - 42.0f, 1.0f, 0.0f, u->th.border);
+    cv_rect(cv, side * 0.5f - 4.0f, h - 30.0f, 8.0f, 8.0f, 4.0f, c);
   }
 
   /* When chords cannot work outside this window, say so on every page. */
