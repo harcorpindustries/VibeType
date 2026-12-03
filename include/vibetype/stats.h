@@ -25,12 +25,22 @@ typedef struct vt_stats_chord {
   uint64_t count;
 } vt_stats_chord;
 
+/* How often you typed a word from the built-in list of common words
+ * (only those: anything else you type is never counted or kept). */
+#define VT_STATS_WORD_MAX 17
+typedef struct vt_stats_word {
+  char word[VT_STATS_WORD_MAX];
+  uint64_t count;
+} vt_stats_word;
+
 typedef struct vt_stats {
   uint64_t key_counts[256];
   vt_stats_day *days; /* oldest first */
   size_t n_days, cap_days;
   vt_stats_chord *chords;
   size_t n_chords, cap_chords;
+  vt_stats_word *words;
+  size_t n_words, cap_words;
   int dirty;
 } vt_stats;
 
@@ -48,6 +58,9 @@ int vt_stats_save(vt_stats *s, const char *path);
 void vt_stats_add_key(vt_stats *s, uint8_t key, time_t now);
 void vt_stats_add_chord(vt_stats *s, const char *spec, const char *output, size_t chars,
                     unsigned n_keys, time_t now);
+
+/* One more of a listed common word (callers check it is one). */
+void vt_stats_add_word(vt_stats *s, const char *word);
 
 /* Day record for `now` (created if needed), or NULL. */
 vt_stats_day *vt_stats_day_for(vt_stats *s, time_t now);

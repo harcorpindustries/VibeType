@@ -27,6 +27,7 @@
 #include "vibetype/macro.h"
 #include "vibetype/packs.h"
 #include "vibetype/stats.h"
+#include "vibetype/suggest.h"
 #include "vibetype/platform.h"
 #include "vibetype/simd.h"
 #include "vibetype/version.h"
@@ -78,6 +79,8 @@ typedef struct svc {
 
   vt_stats stats;          /* only filled while settings.stats_enabled */
   vt_keyset stats_held;    /* to ignore auto-repeat */
+  vt_corpus words;         /* the built-in common words: the only ones counted */
+  vt_wordtrack wt;         /* the word being typed (cleared at every word end) */
   char stats_path[1100];
   uint64_t next_stats_save_us;
   char layout_desc[160]; /* keyboard layout used to type (Linux) */
@@ -458,16 +461,32 @@ static void execute(svc *d, uint32_t idx, uint32_t flags) {
   }
 }
 
+/* A key that was really typed: counts listed common words (statistics on,
+ * outside the VibeType window, whose practice and tests are not your typing). */
+static void track_word(svc *d, uint8_t key, int down) {
+  int w;
+  if (!d->dict.settings.stats_enabled || d->words.n == 0) return;
+  if (vt_engine_paused(d->eng) || is_vibetype_window(d->app)) {
+    vt_wordtrack_reset(&d->wt);
+    return;
+  }
+  w = vt_wordtrack_key(&d->wt, &d->words, key, down);
+  if (w >= 0) vt_stats_add_word(&d->stats, d->words.words[w]);
+}
+
 static void on_output(void *ud, const vt_output *o) {
   svc *d = (svc *)ud;
   switch (o->kind) {
     case VT_OUT_REPLAY:
       if (d->plat) vt_platform_send_key(d->plat, o->ev.key, o->ev.dir == VT_DOWN);
+      track_word(d, o->ev.key, o->ev.dir == VT_DOWN);
       break;
     case VT_OUT_FIRE:
+      vt_wordtrack_reset(&d->wt); /* chord text is not counted as typing */
       execute(d, o->entry, o->flags);
       break;
     case VT_OUT_UNDO:
+      vt_wordtrack_reset(&d->wt);
       if (d->last_was_text) {
         /* Step back over text after the cursor, then delete it all. */
         tap_key(d, VT_KEY_RIGHT, (unsigned)d->last_cursor_back);
@@ -648,6 +667,7 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
   } else if (strcmp(cmd, "stats-reset") == 0) {
     vt_stats_free(&d->stats);
     vt_stats_init(&d->stats);
+    vt_wordtrack_reset(&d->wt);
     remove(d->stats_path);
     snprintf(resp, cap, "ok statistics deleted\n");
   } else if (strcmp(cmd, "quit") == 0) {
@@ -775,7 +795,11 @@ static vt_verdict cb_key(void *ud, const vt_key_event *ev) {
       vt_keyset_remove(&d->stats_held, ev->key);
     }
   }
-  return vt_engine_feed(d->eng, ev, on_output, d);
+  {
+    vt_verdict v = vt_engine_feed(d->eng, ev, on_output, d);
+    if (v == VT_PASS) track_word(d, ev->key, ev->dir == VT_DOWN);
+    return v;
+  }
 }
 
 static void stats_save(svc *d) {
@@ -936,6 +960,8 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
 #endif
   }
   vt_stats_load(&d->stats, d->stats_path);
+  if (vt_corpus_builtin(&d->words) != 0) memset(&d->words, 0, sizeof(d->words));
+  vt_wordtrack_reset(&d->wt);
   d->next_stats_save_us = now_us() + 60000000u;
 
   if (vt_ipc_server_start(&srv, d->socket_path, ipc_handler, d, err, sizeof(err))) {
@@ -1034,6 +1060,7 @@ out:
   if (d->eng) vt_engine_destroy(d->eng);
   vt_dict_free(&d->dict);
   vt_stats_free(&d->stats);
+  vt_corpus_free(&d->words);
   free(d->counters);
   free(d->resp);
   vt_mutex_free(d->mu);

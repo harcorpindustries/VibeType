@@ -195,6 +195,11 @@ static void save_progress(vt_app *a) {
     int w = snprintf(buf + n, sizeof(buf) - n, "%d\t%d\t%d\t%.200s\n", a->items[i].box,
                      a->items[i].attempts, a->items[i].correct, e->payload);
     if (w > 0) n += (size_t)w;
+    if (a->items[i].trouble > 0 && n + 300 < sizeof(buf)) {
+      w = snprintf(buf + n, sizeof(buf) - n, "#trouble\t%d\t%.200s\n", a->items[i].trouble,
+                   e->payload);
+      if (w > 0) n += (size_t)w;
+    }
   }
   vt_write_file(a->progress_path, buf, n);
 }
@@ -208,6 +213,14 @@ static void load_progress(vt_app *a) {
     if (nl) *nl = '\0';
     if (!strncmp(p, "#unlocked\t", 10)) {
       a->unlocked = atoi(p + 10);
+    } else if (!strncmp(p, "#trouble\t", 9)) {
+      int tr = 0;
+      if (sscanf(p + 9, "%d\t%n", &tr, &consumed) == 1 && consumed > 0) {
+        const char *payload = p + 9 + consumed;
+        for (i = 0; i < a->n_items; i++)
+          if (!strncmp(a->dict.entries[a->items[i].entry].payload, payload, 200))
+            a->items[i].trouble = tr < 0 ? 0 : (tr > 20 ? 20 : tr);
+      }
     } else if (!strncmp(p, "#setup\t", 7)) {
       a->setup_verified = atoi(p + 7) != 0;
     } else if (!strncmp(p, "#mode\t", 6)) {
@@ -326,6 +339,8 @@ static void pick_target(vt_app *a) {
   a->target = best;
   a->target_shown = a->now;
   a->miss_reported = 0;
+  a->miss_roll = 0;
+  a->prompt_missed = 0;
   if (best >= 0) a->items[best].last_seen = a->now;
 }
 
@@ -356,24 +371,34 @@ static void round_show(vt_app *a) {
   a->target = a->round[a->round_pos];
   a->target_shown = a->now;
   a->miss_reported = 0;
+  a->miss_roll = 0;
+  a->prompt_missed = 0;
   a->items[a->target].last_seen = a->now;
 }
 
-void vt_app_lesson_start(vt_app *a, int l) {
-  int first, count, i, left[VT_LESSON_SIZE], total, prev = -1;
-  int n = vt_app_lesson_count(a);
-  if (n == 0) return;
-  if (l < 0) l = 0;
-  if (l >= n) l = n - 1;
-  count = lesson_items(a, l, &first);
-  a->pmode = VT_PRACTICE_LESSON;
-  a->lesson = l;
-  /* Going ahead brings this lesson's chords into review as well. */
-  if (a->unlocked < first + count) a->unlocked = first + count;
-  clamp_unlocked(a);
-  /* Each chord VT_ROUND_REPS times, shuffled, never twice in a row (unless
-   * the lesson has a single chord). */
-  for (i = 0; i < count; i++) left[i] = VT_ROUND_REPS;
+static int in_round(const vt_app *a) {
+  return a->pmode == VT_PRACTICE_LESSON || a->pmode == VT_PRACTICE_DRILL;
+}
+
+/* Where an item is in the round's chords, or -1. */
+static int round_slot(const vt_app *a, int item) {
+  int i;
+  for (i = 0; i < a->round_count; i++)
+    if (a->round_items[i] == item) return i;
+  return -1;
+}
+
+/* A round of these chords: each VT_ROUND_REPS times, shuffled, never twice
+ * in a row (unless there is a single chord). */
+static void start_round(vt_app *a, const int *items, int count) {
+  int i, left[VT_LESSON_SIZE], total, prev = -1;
+  if (count > VT_LESSON_SIZE) count = VT_LESSON_SIZE;
+  if (count < 0) count = 0;
+  for (i = 0; i < count; i++) {
+    a->round_items[i] = items[i];
+    left[i] = VT_ROUND_REPS;
+  }
+  a->round_count = count;
   total = count * VT_ROUND_REPS;
   a->round_n = 0;
   while (a->round_n < total) {
@@ -389,12 +414,15 @@ void vt_app_lesson_start(vt_app *a, int l) {
       if (left[i] > 0 && (i != prev || total - a->round_n == left[i]) && k-- == 0) pick = i;
     if (pick < 0) break;
     left[pick]--;
-    a->round[a->round_n++] = first + pick;
+    a->round[a->round_n++] = items[pick];
     prev = pick;
   }
   a->round_pos = a->round_att = a->round_ok = 0;
   a->round_ms = 0.0;
-  for (i = 0; i < VT_LESSON_SIZE; i++) a->round_item_ms[i] = 0.0;
+  for (i = 0; i < VT_LESSON_SIZE; i++) {
+    a->round_item_ms[i] = 0.0;
+    a->round_roll[i] = a->round_wrong[i] = 0;
+  }
   a->round_done = a->round_stars = a->round_new_best = 0;
   a->next_target_at = 0.0;
   a->result[0] = a->unlocked_msg[0] = '\0';
@@ -403,6 +431,67 @@ void vt_app_lesson_start(vt_app *a, int l) {
   memset(a->held, 0, sizeof(a->held));
   if (a->round_n > 0) round_show(a);
   save_progress(a);
+}
+
+void vt_app_lesson_start(vt_app *a, int l) {
+  int first, count, i, items[VT_LESSON_SIZE];
+  int n = vt_app_lesson_count(a);
+  if (n == 0) return;
+  if (l < 0) l = 0;
+  if (l >= n) l = n - 1;
+  count = lesson_items(a, l, &first);
+  a->pmode = VT_PRACTICE_LESSON;
+  a->lesson = l;
+  /* Going ahead brings this lesson's chords into review as well. */
+  if (a->unlocked < first + count) a->unlocked = first + count;
+  clamp_unlocked(a);
+  for (i = 0; i < count; i++) items[i] = first + i;
+  start_round(a, items, count);
+}
+
+int vt_app_drill(vt_app *a, const int *items, int n) {
+  int i, ok[VT_LESSON_SIZE], k = 0;
+  for (i = 0; i < n && k < VT_LESSON_SIZE; i++)
+    if (items[i] >= 0 && items[i] < a->n_items) ok[k++] = items[i];
+  if (k == 0) return 0;
+  a->pmode = VT_PRACTICE_DRILL;
+  start_round(a, ok, k);
+  return k;
+}
+
+/* The chords you missed most lately, among those reached. */
+int vt_app_drill_mistakes(vt_app *a) {
+  int items[VT_LESSON_SIZE], n = 0, i, j;
+  for (i = 0; i < a->unlocked && i < a->n_items; i++) {
+    if (a->items[i].trouble <= 0) continue;
+    /* keep the worst few, worst first */
+    for (j = n; j > 0 && a->items[items[j - 1]].trouble < a->items[i].trouble; j--)
+      if (j < VT_LESSON_SIZE) items[j] = items[j - 1];
+    if (j < VT_LESSON_SIZE) items[j] = i;
+    if (n < VT_LESSON_SIZE) n++;
+  }
+  return vt_app_drill(a, items, n);
+}
+
+/* Missed (keys apart or wrong) or slow: worst first. */
+int vt_app_work_on(const vt_app *a, int *items) {
+  int slots[VT_LESSON_SIZE], n = 0, i, j;
+  double avg = a->round_ok ? a->round_ms / a->round_ok : 0.0;
+  for (i = 0; i < a->round_count; i++) {
+    int miss = a->round_roll[i] + a->round_wrong[i];
+    int slow = a->round_item_ms[i] > 900.0 && a->round_item_ms[i] > avg * 1.5;
+    if (!miss && !slow) continue;
+    for (j = n; j > 0; j--) {
+      int p = slots[j - 1], pm = a->round_roll[p] + a->round_wrong[p];
+      if (pm > miss || (pm == miss && a->round_item_ms[p] >= a->round_item_ms[i])) break;
+      slots[j] = slots[j - 1];
+    }
+    slots[j] = i;
+    n++;
+  }
+  if (n > VT_WORK_ON_MAX) n = VT_WORK_ON_MAX;
+  for (i = 0; i < n; i++) items[i] = a->round_items[slots[i]];
+  return n;
 }
 
 void vt_app_review(vt_app *a) {
@@ -425,6 +514,17 @@ static void round_finish(vt_app *a) {
   if (acc >= 90) stars = 2;
   if (acc >= 90 && avg < 800.0) stars = 3;
   a->round_stars = stars;
+  if (a->pmode == VT_PRACTICE_DRILL) {
+    /* a drill is not a lesson: nothing to record but the chords' own progress */
+    a->round_new_best = 0;
+    a->round_done = 1;
+    a->target = -1;
+    if (a->eng) vt_engine_flush(a->eng, NULL, NULL);
+    memset(a->held, 0, sizeof(a->held));
+    a->result[0] = '\0';
+    save_progress(a);
+    return;
+  }
   /* better than before (a first result is not a "best" yet) */
   a->round_new_best = r->stars > 0 && (stars > r->stars || acc > r->best_acc ||
                                        (a->round_ok && avg < (double)r->best_ms));
@@ -447,7 +547,7 @@ static void round_finish(vt_app *a) {
 
 /* After a right answer: the next prompt (lesson) or the next chord due. */
 static void next_prompt(vt_app *a) {
-  if (a->pmode != VT_PRACTICE_LESSON) {
+  if (!in_round(a)) {
     pick_target(a);
     return;
   }
@@ -494,6 +594,8 @@ static void load_dict(vt_app *a) {
   a->round_done = 0;
   pick_target(a);
   if (a->pmode == VT_PRACTICE_LESSON && a->n_items > 0) vt_app_lesson_start(a, a->lesson);
+  else if (a->pmode == VT_PRACTICE_DRILL) a->pmode = VT_PRACTICE_REVIEW; /* its chords may be gone */
+  vt_app_suggest(a); /* a word that has a chord now is no longer suggested */
   a->set_window = (float)a->dict.settings.window_ms;
   a->set_overlap = (float)a->dict.settings.min_overlap_ms;
   a->set_auto_space = a->dict.settings.auto_space;
@@ -764,16 +866,99 @@ static void speed_key(vt_app *a, uint8_t key) {
   }
 }
 
+static void one_line(const char *s, char *out, size_t cap);
+
+/* "T", ";" or "space": a key as the messages name it. */
+static const char *key_label(uint8_t k, char buf[16]) {
+  const char *n = vt_key_name(k);
+  size_t i;
+  if (!n) return "?";
+  for (i = 0; n[i] && i < 15; i++) buf[i] = (n[i] >= 'a' && n[i] <= 'z' && !n[1]) ? (char)(n[i] - 32) : n[i];
+  buf[i] = '\0';
+  return buf;
+}
+
+/* "T, H and E" for the keys in s (at most a few). */
+static void keys_list(const vt_keyset *s, char *out, size_t cap) {
+  int k, n = 0, total = (int)vt_keyset_count(s);
+  size_t len = 0;
+  out[0] = '\0';
+  for (k = 0; k < 256 && len + 20 < cap; k++) {
+    char b[16];
+    if (!vt_keyset_has(s, (uint8_t)k)) continue;
+    n++;
+    len += (size_t)snprintf(out + len, cap - len, "%s%s",
+                            n == 1 ? "" : (n == total ? " and " : ", "), key_label((uint8_t)k, b));
+  }
+}
+
+static void trouble_add(vt_practice_item *t, int d) {
+  t->trouble += d;
+  if (t->trouble < 0) t->trouble = 0;
+  if (t->trouble > 20) t->trouble = 20;
+}
+
+/* The target's keys were pressed but not as a chord: say which came late,
+ * by how much, against the chord's window. Updated as more keys come. */
+static void roll_feedback(vt_app *a) {
+  const vt_entry *e;
+  vt_keyset late;
+  double first = 0.0, last = 0.0;
+  int k, n = 0, kf = -1, kl = -1;
+  unsigned win;
+  if (a->target < 0) return;
+  e = &a->dict.entries[a->items[a->target].entry];
+  win = e->window_ms ? e->window_ms : a->dict.settings.window_ms;
+  vt_keyset_clear(&late);
+  for (k = 0; k < 256; k++) {
+    double t = a->down_t[k];
+    if (!vt_keyset_has(&e->keys, (uint8_t)k)) continue;
+    if (t <= 0.0 || t < a->target_shown || a->now - t > 1.5) {
+      vt_keyset_add(&late, (uint8_t)k); /* not pressed (yet) */
+      continue;
+    }
+    if (n == 0 || t < first) {
+      first = t;
+      kf = k;
+    }
+    if (n == 0 || t > last) {
+      last = t;
+      kl = k;
+    }
+    n++;
+  }
+  memset(a->ui.mark_bad, 0, sizeof(a->ui.mark_bad));
+  if (n >= 2 && kl != kf && (last - first) * 1000.0 > (double)win) {
+    char b1[16], b2[16];
+    vt_keyset_add(&late, (uint8_t)kl);
+    snprintf(a->result, sizeof(a->result), "Too far apart: %s came %.0f ms after %s (needs under %u ms)",
+             key_label((uint8_t)kl, b1), (last - first) * 1000.0, key_label((uint8_t)kf, b2), win);
+  } else if (n >= 2 && vt_keyset_is_empty(&late)) {
+    snprintf(a->result, sizeof(a->result), "Hold the keys down together a moment longer");
+  } else {
+    snprintf(a->result, sizeof(a->result), "Not a chord: press the keys together");
+  }
+  memcpy(a->ui.mark_late, late.w, sizeof(a->ui.mark_late));
+  a->ui.mark_t = a->now;
+  a->result_ok = 0;
+  a->result_time = a->now;
+}
+
 static void practice_result(vt_app *a, uint32_t entry) {
   vt_practice_item *t;
+  int slot;
   if (a->target < 0) return;
   t = &a->items[a->target];
+  slot = in_round(a) ? round_slot(a, a->target) : -1;
   t->attempts++;
   a->total_attempts++;
+  memset(a->ui.mark_bad, 0, sizeof(a->ui.mark_bad));
+  memset(a->ui.mark_late, 0, sizeof(a->ui.mark_late));
   if (entry == t->entry) {
     /* From the word appearing to the chord's last key going down: holding
      * and releasing the keys does not count. */
     double ms = (a->last_down - a->target_shown) * 1000.0;
+    double avg = a->total_correct >= 5 ? a->total_ms / a->total_correct : 0.0;
     if (ms < 0.0) ms = 0.0;
     t->correct++;
     if (t->box < 4) t->box++;
@@ -781,28 +966,62 @@ static void practice_result(vt_app *a, uint32_t entry) {
     if (a->streak > a->best_streak) a->best_streak = a->streak;
     a->total_correct++;
     a->total_ms += ms;
-    snprintf(a->result, sizeof(a->result), "Correct  %.0f ms", ms);
-    a->result_ok = 1;
+    if (avg > 0.0 && ms > 900.0 && ms > avg * 2.0) {
+      snprintf(a->result, sizeof(a->result), "Correct  %.0f ms: slow for you (average %.0f ms)",
+               ms, avg);
+      a->result_ok = 2;
+      trouble_add(t, 1);
+    } else {
+      snprintf(a->result, sizeof(a->result), "Correct  %.0f ms", ms);
+      a->result_ok = 1;
+      if (!a->prompt_missed) trouble_add(t, -1);
+    }
     /* the keys flash and ripple */
     memcpy(a->ui.burst, a->dict.entries[entry].keys.w, sizeof(a->ui.burst));
     a->ui.burst_t = a->now;
     a->next_target_at = a->now + 0.45;
-    if (a->pmode == VT_PRACTICE_LESSON) {
-      int slot = a->target - a->lesson * VT_LESSON_SIZE;
+    if (in_round(a)) {
       a->round_att++;
       a->round_ok++;
       a->round_ms += ms;
-      if (slot >= 0 && slot < VT_LESSON_SIZE && ms > a->round_item_ms[slot])
-        a->round_item_ms[slot] = ms;
+      if (slot >= 0 && ms > a->round_item_ms[slot]) a->round_item_ms[slot] = ms;
     } else {
       maybe_unlock(a);
     }
   } else {
-    if (a->pmode == VT_PRACTICE_LESSON) a->round_att++;
+    /* another chord: which keys were extra and which were missing */
+    const vt_keyset *want = &a->dict.entries[t->entry].keys, *got = &a->dict.entries[entry].keys;
+    vt_keyset extra = *got, missing = *want;
+    char ex[96], mi[96], word[64];
+    int k;
+    for (k = 0; k < 256; k++) {
+      if (vt_keyset_has(want, (uint8_t)k)) vt_keyset_remove(&extra, (uint8_t)k);
+      if (vt_keyset_has(got, (uint8_t)k)) vt_keyset_remove(&missing, (uint8_t)k);
+    }
+    keys_list(&extra, ex, sizeof(ex));
+    keys_list(&missing, mi, sizeof(mi));
+    one_line(a->dict.entries[entry].payload, word, sizeof(word));
+    if (ex[0] && mi[0])
+      snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you added %s, missed %s",
+               word, ex, mi);
+    else if (ex[0])
+      snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you added %s", word, ex);
+    else if (mi[0])
+      snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you missed %s", word,
+               mi);
+    else
+      snprintf(a->result, sizeof(a->result), "That chord types \"%.60s\"", word);
+    memcpy(a->ui.mark_bad, extra.w, sizeof(a->ui.mark_bad));
+    memcpy(a->ui.mark_late, missing.w, sizeof(a->ui.mark_late));
+    a->ui.mark_t = a->now;
+    if (in_round(a)) {
+      a->round_att++;
+      if (slot >= 0) a->round_wrong[slot]++;
+    }
     t->box = 0;
+    trouble_add(t, 2);
+    a->prompt_missed = 1;
     a->streak = 0;
-    snprintf(a->result, sizeof(a->result), "That chord types \"%.60s\"",
-             a->dict.entries[entry].payload);
     a->result_ok = 0;
   }
   a->result_time = a->now;
@@ -818,10 +1037,13 @@ static void on_engine_output(void *ud, const vt_output *o) {
     } else if (a->screen == VT_SCREEN_PRACTICE && a->target >= 0 && !a->miss_reported) {
       const vt_entry *t = &a->dict.entries[a->items[a->target].entry];
       if (vt_keyset_has(&t->keys, o->ev.key)) {
-        snprintf(a->result, sizeof(a->result), "Not a chord: press the keys together");
-        a->result_ok = 0;
-        a->result_time = a->now;
+        int slot = in_round(a) ? round_slot(a, a->target) : -1;
         a->miss_reported = 1;
+        a->miss_roll = 1;
+        a->prompt_missed = 1;
+        trouble_add(&a->items[a->target], 2);
+        if (slot >= 0) a->round_roll[slot]++;
+        roll_feedback(a);
       }
     }
   } else if (o->kind == VT_OUT_FIRE) {
@@ -938,6 +1160,22 @@ static void record_key(vt_app *a, uint8_t hid, int down) {
   }
 }
 
+/* Results card actions. */
+static void results_repeat(vt_app *a) {
+  if (a->pmode == VT_PRACTICE_DRILL) {
+    int items[VT_LESSON_SIZE], n = a->round_count, i;
+    for (i = 0; i < n; i++) items[i] = a->round_items[i];
+    vt_app_drill(a, items, n);
+  } else {
+    vt_app_lesson_start(a, a->lesson);
+  }
+}
+
+static int results_drill(vt_app *a) {
+  int items[VT_WORK_ON_MAX], n = vt_app_work_on(a, items);
+  return n > 0 ? vt_app_drill(a, items, n) : 0;
+}
+
 void vt_app_key(vt_app *a, uint8_t hid, int down, double t) {
   vt_key_event ev;
   if (a->recording && hid != 0) {
@@ -947,17 +1185,23 @@ void vt_app_key(vt_app *a, uint8_t hid, int down, double t) {
   }
   if (!vt_app_captures_keys(a) || !a->eng || hid == 0) return;
   a->now = t;
-  if (a->screen == VT_SCREEN_PRACTICE && a->pmode == VT_PRACTICE_LESSON && a->round_done) {
-    /* The results card: Tab repeats, Enter goes on, Escape back to review. */
+  if (a->screen == VT_SCREEN_PRACTICE && in_round(a) && a->round_done) {
+    /* The results card: Tab repeats, D drills the misses, Enter goes on,
+     * Escape back to review. */
     if (!down) return;
-    if (hid == VT_KEY_TAB) vt_app_lesson_start(a, a->lesson);
+    if (hid == VT_KEY_TAB) results_repeat(a);
+    else if (hid == VT_KEY_D) results_drill(a);
     else if (hid == VT_KEY_ENTER) {
-      if (a->lesson + 1 < vt_app_lesson_count(a)) vt_app_lesson_start(a, a->lesson + 1);
+      if (a->pmode == VT_PRACTICE_LESSON && a->lesson + 1 < vt_app_lesson_count(a))
+        vt_app_lesson_start(a, a->lesson + 1);
       else vt_app_review(a);
     } else if (hid == VT_KEY_ESCAPE) vt_app_review(a);
     return;
   }
-  if (down) a->last_down = t;
+  if (down) {
+    a->last_down = t;
+    a->down_t[hid] = t;
+  }
   if (down) vt_keyset_add((vt_keyset *)(void *)a->held, hid);
   else vt_keyset_remove((vt_keyset *)(void *)a->held, hid);
   if (vt_key_is_shift(hid)) {
@@ -976,6 +1220,10 @@ void vt_app_key(vt_app *a, uint8_t hid, int down, double t) {
     o.ev = ev;
     on_engine_output(a, &o);
   }
+  /* keys pressed apart: the message follows the keys still coming */
+  if (down && a->screen == VT_SCREEN_PRACTICE && a->miss_roll && a->target >= 0 &&
+      t - a->result_time < 1.5)
+    roll_feedback(a);
 }
 
 void vt_app_settle(vt_app *a) {
@@ -1378,13 +1626,36 @@ static int chevron_button(vt_app *a, uint32_t id, float x, float y, int dir, int
 static void practice_bar(vt_app *a, float x, float y, float w) {
   static const char *const modes[] = {"Review", "Lesson"};
   vt_ui *u = &a->ui;
-  int m = a->pmode, n = vt_app_lesson_count(a);
+  int m = a->pmode == VT_PRACTICE_LESSON ? 1 : 0, n = vt_app_lesson_count(a), i, trouble = 0;
   float bx = x + 24.0f, by = y + 16.0f, right = x + w - 304.0f;
   if (ui_segmented(u, ui_id("pmode", 0), bx, by, 168.0f, 34.0f, modes, 2, &m)) {
-    if (m == VT_PRACTICE_LESSON) vt_app_lesson_start(a, a->lesson);
+    if (m == 1) vt_app_lesson_start(a, a->lesson);
     else vt_app_review(a);
   }
   bx += 180.0f;
+  if (a->pmode == VT_PRACTICE_DRILL) {
+    /* a drill of missed chords: what is in it */
+    char words[200];
+    size_t len = (size_t)snprintf(words, sizeof(words), "Drill:");
+    for (i = 0; i < a->round_count && len + 24 < sizeof(words); i++) {
+      char wd[64];
+      one_line(a->dict.entries[a->items[a->round_items[i]].entry].payload, wd, sizeof(wd));
+      len += (size_t)snprintf(words + len, sizeof(words) - len, "%s %.18s", i ? "," : "", wd);
+    }
+    cv_clip_push(u->cv, bx, by, right - bx - 132.0f, 34.0f);
+    label(a, VT_FONT_HEAD, bx, by + 6.0f, words, u->th.text);
+    cv_clip_pop(u->cv);
+    bx = right - 132.0f;
+  }
+  for (i = 0; i < a->unlocked && i < a->n_items; i++)
+    if (a->items[i].trouble > 0) trouble = 1;
+  if (a->pmode == VT_PRACTICE_REVIEW && trouble) {
+    if (ui_button(u, ui_id("drill_mistakes", 0), bx, by, 150.0f, 34.0f, "Drill mistakes", 0)) {
+      vt_app_drill_mistakes(a);
+      return;
+    }
+    bx += 162.0f;
+  }
   if (a->pmode == VT_PRACTICE_LESSON) {
     char head[48], words[200];
     float avail = right - bx - 42.0f - 42.0f - 132.0f, hw;
@@ -1415,13 +1686,30 @@ static void practice_bar(vt_app *a, float x, float y, float w) {
   }
 }
 
-/* The end of a lesson round. */
+/* What went wrong with a round's chord, e.g. "pressed apart 2x, slow 1400 ms". */
+static void work_on_text(const vt_app *a, int slot, char *out, size_t cap) {
+  size_t n = 0;
+  double avg = a->round_ok ? a->round_ms / a->round_ok : 0.0;
+  out[0] = '\0';
+  if (a->round_roll[slot])
+    n += (size_t)snprintf(out + n, cap - n, "keys pressed apart %d\xc3\x97", a->round_roll[slot]);
+  if (a->round_wrong[slot] && n < cap)
+    n += (size_t)snprintf(out + n, cap - n, "%swrong keys %d\xc3\x97", n ? ",  " : "",
+                          a->round_wrong[slot]);
+  if (a->round_item_ms[slot] > 900.0 && a->round_item_ms[slot] > avg * 1.5 && n < cap)
+    snprintf(out + n, cap - n, "%sslow %.0f ms", n ? ",  " : "", a->round_item_ms[slot]);
+}
+
+/* The end of a round (a lesson or a drill). */
 static void lesson_results(vt_app *a, float x, float y, float w, float h) {
   vt_ui *u = &a->ui;
   char tmp[256], word[64];
-  float cw = 600.0f, chh = 300.0f, cx0, cy0, bx;
-  int acc = a->round_att ? a->round_ok * 100 / a->round_att : 0, i, slow = -1, first;
-  int last = a->lesson + 1 >= vt_app_lesson_count(a);
+  int work[VT_WORK_ON_MAX], n_work = vt_app_work_on(a, work);
+  float cw = 640.0f, chh = 300.0f + (n_work ? 40.0f + 30.0f * (float)n_work : 0.0f), cx0, cy0, bx;
+  float bw_rep = 140.0f, bw_drill = n_work ? 160.0f : 0.0f, bw_next = 190.0f, bw_back = 120.0f, ry;
+  int acc = a->round_att ? a->round_ok * 100 / a->round_att : 0, i, slow = -1;
+  int drill = a->pmode == VT_PRACTICE_DRILL;
+  int last = drill || a->lesson + 1 >= vt_app_lesson_count(a);
   double avg = a->round_ok ? a->round_ms / a->round_ok : 0.0;
   if (cw > w - 40.0f) cw = w - 40.0f;
   cx0 = x + (w - cw) * 0.5f;
@@ -1429,8 +1717,10 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
   if (cy0 < y) cy0 = y;
   cv_shadow(u->cv, cx0, cy0 + 6.0f, cw, chh, VT_R, 20.0f, VT_RGBA(0, 0, 0, 120));
   cv_glass(u->cv, cx0, cy0, cw, chh, VT_R, u->th.glass_hi);
-  snprintf(tmp, sizeof(tmp), "Lesson %d %s", a->lesson + 1,
-           a->round_stars >= 2 ? "passed" : "finished");
+  if (drill) snprintf(tmp, sizeof(tmp), "Drill finished");
+  else
+    snprintf(tmp, sizeof(tmp), "Lesson %d %s", a->lesson + 1,
+             a->round_stars >= 2 ? "passed" : "finished");
   cv_text_center(u->cv, VT_FONT_TITLE, cx0, cy0 + 22.0f, cw, 40.0f, tmp, u->th.text);
   for (i = 0; i < 3; i++)
     draw_star(a, cx0 + cw * 0.5f + (float)(i - 1) * 52.0f, cy0 + 96.0f, 18.0f,
@@ -1442,12 +1732,11 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
     cv_text_center(u->cv, VT_FONT_SMALL, cx0 + cw * 0.5f + 90.0f, cy0 + 85.0f, bw, 22.0f,
                    "New best", VT_RGBA(9, 9, 11, 255));
   }
-  lesson_items(a, a->lesson, &first);
-  for (i = 0; i < VT_LESSON_SIZE; i++)
+  for (i = 0; i < a->round_count; i++)
     if (a->round_item_ms[i] > 0.0 && (slow < 0 || a->round_item_ms[i] > a->round_item_ms[slow]))
       slow = i;
   if (slow >= 0) {
-    one_line(a->dict.entries[a->items[first + slow].entry].payload, word, sizeof(word));
+    one_line(a->dict.entries[a->items[a->round_items[slow]].entry].payload, word, sizeof(word));
     snprintf(tmp, sizeof(tmp),
              "Accuracy %d%%   \xc2\xb7   Average %.0f ms   \xc2\xb7   Slowest \"%.30s\" %.0f ms", acc,
              avg, word, a->round_item_ms[slow]);
@@ -1455,28 +1744,62 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
     snprintf(tmp, sizeof(tmp), "Accuracy %d%%", acc);
   }
   cv_text_center(u->cv, VT_FONT_BODY, cx0, cy0 + 136.0f, cw, 24.0f, tmp, u->th.text_dim);
-  cv_text_center(u->cv, VT_FONT_SMALL, cx0, cy0 + 166.0f, cw, 20.0f,
-                 a->round_stars >= 2
-                     ? (a->round_stars == 3 ? "Fast and accurate."
-                                            : "Passed. Under 800 ms on average earns the third star.")
-                     : "Get 90% right to pass and open the next lesson.",
-                 a->round_stars >= 2 ? u->th.good : u->th.warn);
-  bx = cx0 + (cw - (150.0f + 12.0f + 196.0f + 12.0f + 180.0f)) * 0.5f;
-  if (ui_button(u, ui_id("round_repeat", 0), bx, cy0 + chh - 70.0f, 150.0f, 40.0f,
-                "Repeat (Tab)", 0)) {
-    vt_app_lesson_start(a, a->lesson);
+  if (drill)
+    cv_text_center(u->cv, VT_FONT_SMALL, cx0, cy0 + 166.0f, cw, 20.0f,
+                   n_work ? "Still some to work on: drill them again, or go back to review."
+                          : "All clean. These chords are back in your review.",
+                   n_work ? u->th.warn : u->th.good);
+  else
+    cv_text_center(u->cv, VT_FONT_SMALL, cx0, cy0 + 166.0f, cw, 20.0f,
+                   a->round_stars >= 2
+                       ? (a->round_stars == 3 ? "Fast and accurate."
+                                              : "Passed. Under 800 ms on average earns the third star.")
+                       : "Get 90% right to pass and open the next lesson.",
+                   a->round_stars >= 2 ? u->th.good : u->th.warn);
+  /* the chords to work on, and what went wrong with each */
+  ry = cy0 + 206.0f;
+  if (n_work) {
+    label(a, VT_FONT_SMALL, cx0 + 40.0f, ry, "To work on", u->th.text_dim);
+    ry += 28.0f;
+    for (i = 0; i < n_work; i++, ry += 30.0f) {
+      const vt_entry *e = &a->dict.entries[a->items[work[i]].entry];
+      char keys[160], why[128];
+      one_line(e->payload, word, sizeof(word));
+      keys_text(e, keys, sizeof(keys));
+      work_on_text(a, round_slot(a, work[i]), why, sizeof(why));
+      cv_clip_push(u->cv, cx0 + 40.0f, ry, 150.0f, 26.0f);
+      label(a, VT_FONT_BODY, cx0 + 40.0f, ry, word, u->th.text);
+      cv_clip_pop(u->cv);
+      label(a, VT_FONT_BODY, cx0 + 200.0f, ry, keys, u->th.accent);
+      label(a, VT_FONT_BODY, cx0 + cw - 40.0f - vt_text_width(u->cv->fonts, VT_FONT_BODY, why), ry,
+            why, u->th.warn);
+    }
+  }
+  bx = cx0 + (cw - (bw_rep + 12.0f + (bw_drill ? bw_drill + 12.0f : 0.0f) + bw_next + 12.0f +
+                    bw_back)) * 0.5f;
+  if (ui_button(u, ui_id("round_repeat", 0), bx, cy0 + chh - 70.0f, bw_rep, 40.0f,
+                drill ? "Again (Tab)" : "Repeat (Tab)", 0)) {
+    results_repeat(a);
     return;
   }
-  bx += 162.0f;
-  if (ui_button(u, ui_id("round_next", 0), bx, cy0 + chh - 70.0f, 196.0f, 40.0f,
-                last ? "Review all (Enter)" : "Next lesson (Enter)", 1)) {
+  bx += bw_rep + 12.0f;
+  if (bw_drill > 0.0f) {
+    if (ui_button(u, ui_id("round_drill", 0), bx, cy0 + chh - 70.0f, bw_drill, 40.0f,
+                  "Drill these (D)", drill)) {
+      results_drill(a);
+      return;
+    }
+    bx += bw_drill + 12.0f;
+  }
+  if (ui_button(u, ui_id("round_next", 0), bx, cy0 + chh - 70.0f, bw_next, 40.0f,
+                last ? "Review all (Enter)" : "Next lesson (Enter)", !drill)) {
     if (last) vt_app_review(a);
     else vt_app_lesson_start(a, a->lesson + 1);
     return;
   }
-  bx += 208.0f;
-  if (ui_button(u, ui_id("round_review", 0), bx, cy0 + chh - 70.0f, 180.0f, 40.0f,
-                "Back to review (Esc)", 0))
+  bx += bw_next + 12.0f;
+  if (ui_button(u, ui_id("round_review", 0), bx, cy0 + chh - 70.0f, bw_back, 40.0f, "Back (Esc)",
+                0))
     vt_app_review(a);
 }
 
@@ -1572,7 +1895,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   char tmp[256];
   float cx = x + w * 0.5f, unit, kbw, y0 = y;
   int mastered = 0, i;
-  int results = a->pmode == VT_PRACTICE_LESSON && a->round_done;
+  int results = in_round(a) && a->round_done;
 
   if (a->n_items == 0) {
     card(a, x, y, w, 170.0f);
@@ -1591,14 +1914,14 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   if (a->next_target_at > 0.0 && a->now >= a->next_target_at) {
     a->next_target_at = 0.0;
     next_prompt(a);
-    results = a->pmode == VT_PRACTICE_LESSON && a->round_done;
+    results = in_round(a) && a->round_done;
   }
   card(a, x, y, w, h);
   label(a, VT_FONT_SMALL, x + 24.0f, y + h - 26.0f,
         "Press the highlighted keys together. Your chords are off while you practise here.",
         u->th.text_dim);
   practice_bar(a, x, y0, w);
-  results = a->pmode == VT_PRACTICE_LESSON && a->round_done; /* the bar can change it */
+  results = in_round(a) && a->round_done; /* the bar can change it */
   /* the layout below was made for a card that started 84 px down; the bar
    * over it takes 56 */
   y -= 28.0f;
@@ -1667,7 +1990,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
 
     if (a->result[0] && a->now - a->result_time < 3.0)
       cv_text_center(u->cv, VT_FONT_HEAD, x, py + 246.0f + unit * 5.0f, w, 30.0f, a->result,
-                     a->result_ok ? u->th.good : u->th.bad);
+                     a->result_ok == 1 ? u->th.good : (a->result_ok == 2 ? u->th.warn : u->th.bad));
   }
   for (i = 0; i < a->n_items; i++)
     if (a->items[i].box >= 4) mastered++;
@@ -1680,11 +2003,14 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
       fam_all++;
       if (i < a->unlocked) fam++;
     }
-    if (a->pmode == VT_PRACTICE_LESSON) {
+    if (in_round(a)) {
       /* how far through this round */
       int at = results ? a->round_n : a->round_pos;
-      snprintf(tmp, sizeof(tmp), "Lesson %d of %d   \xc2\xb7   %d of %d done", a->lesson + 1,
-               lessons, at, a->round_n);
+      if (a->pmode == VT_PRACTICE_DRILL)
+        snprintf(tmp, sizeof(tmp), "Drill   \xc2\xb7   %d of %d done", at, a->round_n);
+      else
+        snprintf(tmp, sizeof(tmp), "Lesson %d of %d   \xc2\xb7   %d of %d done", a->lesson + 1,
+                 lessons, at, a->round_n);
       frac = a->round_n ? (float)at / (float)a->round_n : 0.0f;
     } else {
       snprintf(tmp, sizeof(tmp),
@@ -1707,7 +2033,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   cv_text_center(u->cv, VT_FONT_BODY, x, y + h - 64.0f, w, 24.0f, tmp, u->th.text_dim);
   if (!results &&
       ui_button(u, ui_id("skip", 0), x + w - 124.0f, y0 + 16.0f, 100.0f, 34.0f, "Skip", 0)) {
-    if (a->pmode == VT_PRACTICE_LESSON) {
+    if (in_round(a)) {
       a->round_att++; /* a skipped prompt counts as a miss */
       a->next_target_at = 0.0;
       next_prompt(a);
@@ -1732,14 +2058,14 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
 static void draw_icon(vt_canvas *cv, int which, float cx, float cy, uint32_t c);
 
 enum { PAL_GOTO, PAL_NEWTEST, PAL_RECORD, PAL_SOUND_ON, PAL_SOUND_OFF, PAL_RELOAD, PAL_OPENCFG,
-       PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_SETUP, PAL_CHORD };
+       PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_SETUP, PAL_DRILL, PAL_CHORD };
 
 typedef struct pal_item {
   int kind, arg;
   char label[96], hint[64];
 } pal_item;
 
-#define PAL_MAX 16
+#define PAL_MAX 20
 
 static int ci_has(const char *hay, const char *needle) {
   size_t n = strlen(needle), i, j;
@@ -1773,6 +2099,7 @@ static int palette_items(vt_app *a, pal_item *out) {
               {PAL_NEXTLESSON, 0, "Next lesson", "practice"},
               {PAL_REPEAT, 0, "Repeat lesson", "practice"},
               {PAL_REVIEW, 0, "Review all", "practice"},
+              {PAL_DRILL, 0, "Drill mistakes", "practice"},
               {PAL_SOUND_ON, 0, "Key sounds on", "action"},
               {PAL_SOUND_OFF, 0, "Key sounds off", "action"},
               {PAL_RELOAD, 0, "Reload the chord file", "action"},
@@ -1856,6 +2183,15 @@ static void palette_run(vt_app *a, const pal_item *it) {
       vt_app_lesson_start(a, it->arg);
       break;
     case PAL_SETUP: vt_app_setup(a, 1); break;
+    case PAL_DRILL:
+      a->screen = VT_SCREEN_PRACTICE;
+      if (!vt_app_drill_mistakes(a)) {
+        vt_app_review(a);
+        snprintf(a->result, sizeof(a->result), "No mistakes to drill: well done");
+        a->result_ok = 1;
+        a->result_time = a->now;
+      }
+      break;
     default: /* a chord: show it in the list */
       a->screen = VT_SCREEN_CHORDS;
       a->hl_entry = it->arg;
@@ -2389,6 +2725,48 @@ static void load_stats(vt_app *a) {
   vt_stats_sort_chords(&a->stats);
   a->n_speeds = vt_speed_load(a->speed_path, a->speeds, 30);
   a->next_stats_load = a->now + 5.0;
+  vt_app_suggest(a);
+}
+
+/* A word needs this many uses before a chord is suggested for it. */
+#define SUGGEST_MIN_COUNT 5
+
+void vt_app_suggest(vt_app *a) {
+  a->n_sugg = vt_suggest(&a->corpus, &a->stats, &a->dict, SUGGEST_MIN_COUNT, a->sugg,
+                         sizeof(a->sugg) / sizeof(a->sugg[0]));
+}
+
+void vt_app_use_suggestion(vt_app *a, int i) {
+  const vt_suggestion *sg;
+  if (i < 0 || (size_t)i >= a->n_sugg) return;
+  sg = &a->sugg[i];
+  if (a->recording) rec_finish(a, 0);
+  snprintf(a->f_keys, sizeof(a->f_keys), "%s", sg->spec);
+  snprintf(a->f_output, sizeof(a->f_output), "%s", sg->word);
+  a->f_app[0] = '\0';
+  a->f_action = 0; /* text */
+  a->f_sequence = 0;
+  a->screen = VT_SCREEN_CHORDS;
+  a->page_scroll[VT_SCREEN_CHORDS] = 0.0f;
+  flash(a, 1, "Suggested keys are filled in: change them if you like, then Add.");
+}
+
+/* One suggestion as a line: the word, how often, the keys, the saving. */
+static void suggestion_row(vt_app *a, int i, float x, float y, float w) {
+  vt_ui *u = &a->ui;
+  const vt_suggestion *sg = &a->sugg[i];
+  char tmp[160];
+  float kx = x + 170.0f;
+  label(a, VT_FONT_BODY, x, y + 8.0f, sg->word, u->th.text);
+  snprintf(tmp, sizeof(tmp), "%llu\xc3\x97", (unsigned long long)sg->count);
+  label(a, VT_FONT_SMALL, x + 120.0f, y + 10.0f, tmp, u->th.text_dim);
+  label(a, VT_FONT_BODY, kx, y + 8.0f, sg->spec, u->th.accent);
+  snprintf(tmp, sizeof(tmp), "%llu key presses saved%s", (unsigned long long)sg->saved,
+           sg->risk >= 2 ? "  \xc2\xb7  may fire while typing" : "");
+  label(a, VT_FONT_SMALL, kx + 110.0f, y + 10.0f, tmp,
+        sg->risk >= 2 ? u->th.warn : u->th.text_dim);
+  if (ui_button(u, ui_id("sugg_add", i), x + w - 90.0f, y, 90.0f, 34.0f, "Add", 0))
+    vt_app_use_suggestion(a, i);
 }
 
 static void tile(vt_app *a, float x, float y, float w, const char *value, const char *what) {
@@ -2410,8 +2788,8 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
     card(a, x, cy, w, 170.0f);
     label(a, VT_FONT_HEAD, x + 24.0f, cy + 24.0f, "Statistics are off", u->th.text);
     label(a, VT_FONT_BODY, x + 24.0f, cy + 60.0f,
-          "Turn them on to see keystrokes saved, chords per day, your speed over time and a "
-          "key heatmap.",
+          "Turn them on to see keystrokes saved, chords per day, your speed over time, a key "
+          "heatmap and chords suggested for words you type often.",
           u->th.text_dim);
     if (ui_button(u, ui_id("stats_on", 0), x + 24.0f, cy + 104.0f, 200.0f, 40.0f,
                   "Turn on statistics", 1))
@@ -2432,6 +2810,22 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
   snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)best);
   tile(a, x + 3.0f * (tw + 16.0f), cy, tw, best ? tmp : "-", "best speed test (WPM)");
   cy += 100.0f;
+
+  /* words you type often that have no chord yet */
+  {
+    float sh = 60.0f + (a->n_sugg ? 42.0f * (float)a->n_sugg : 34.0f);
+    size_t si;
+    card(a, x, cy, w, sh);
+    label(a, VT_FONT_HEAD, x + 20.0f, cy + 14.0f, "Suggested chords", u->th.text);
+    label(a, VT_FONT_SMALL, after_heading(a, x + 20.0f, "Suggested chords"), cy + 20.0f,
+          "Common words you type often that have no chord yet.", u->th.text_dim);
+    if (a->n_sugg == 0)
+      label(a, VT_FONT_BODY, x + 20.0f, cy + 54.0f,
+            "Nothing yet: keep typing, and words you use a lot show up here.", u->th.text_dim);
+    for (si = 0; si < a->n_sugg; si++)
+      suggestion_row(a, (int)si, x + 20.0f, cy + 50.0f + 42.0f * (float)si, w - 40.0f);
+    cy += sh + 16.0f;
+  }
 
   /* chords per day, last 14 days */
   {
@@ -2523,8 +2917,8 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
   if (a->flash[0] && a->now < a->flash_until)
     label(a, VT_FONT_BODY, x + 360.0f, cy + 8.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
   label(a, VT_FONT_SMALL, x, cy + 50.0f,
-        "Only counts are kept: never what you type or in which order. Stored in your config "
-        "folder.",
+        "Only counts are kept: never what you type or in which order, and words only from "
+        "the built-in list of common ones. Stored in your config folder.",
         u->th.text_dim);
   return cy + 70.0f;
 }
@@ -2880,6 +3274,24 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       }
     }
     cy += 60.0f + 3.0f * 46.0f + 16.0f;
+  }
+
+  /* a chord worth making: the suggestion that would save the most */
+  if (a->dict.settings.stats_enabled && a->n_sugg > 0 && a->sugg[0].saved >= 50) {
+    const vt_suggestion *sg = &a->sugg[0];
+    card(a, x, cy, w, 58.0f);
+    snprintf(tmp, sizeof(tmp), "You typed \"%s\" %llu times. Chorded as %s, that is %llu key presses saved.",
+             sg->word, (unsigned long long)sg->count, sg->spec, (unsigned long long)sg->saved);
+    cv_clip_push(u->cv, x + 20.0f, cy, w - 290.0f, 58.0f);
+    label(a, VT_FONT_BODY, x + 20.0f, cy + 18.0f, tmp, u->th.text);
+    cv_clip_pop(u->cv);
+    if (ui_button(u, ui_id("home_sugg_all", 0), x + w - 260.0f, cy + 12.0f, 110.0f, 34.0f,
+                  "All ideas", 0))
+      a->screen = VT_SCREEN_STATS;
+    if (ui_button(u, ui_id("home_sugg", 0), x + w - 140.0f, cy + 12.0f, 120.0f, 34.0f,
+                  "Chord it", 1))
+      vt_app_use_suggestion(a, 0);
+    cy += 58.0f + 16.0f;
   }
 
   /* Next lesson | today and streak */

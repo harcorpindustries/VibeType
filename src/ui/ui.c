@@ -610,6 +610,23 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
         cv_layer(u->cv, pl);
         u->moving = 1;
       }
+      if (!heat && (bit(u->mark_bad, k->key) || bit(u->mark_late, k->key)) &&
+          u->in.time - u->mark_t < 2.0) {
+        /* a miss: a red ring on a wrong key, a pulsing amber one on a key
+         * that was missing or came late */
+        float age = (float)(u->in.time - u->mark_t), fade = age < 1.5f ? 1.0f : (2.0f - age) * 2.0f;
+        int bad = bit(u->mark_bad, k->key), pl = u->cv->layer;
+        float pulse = bad ? 1.0f : 0.6f + 0.4f * cosf(age * 9.0f);
+        uint32_t c = bad ? u->th.bad : u->th.warn;
+        cv_layer(u->cv, 1);
+        cv_frame(u->cv, px + gap - 1.5f, py + gap - 1.5f, w - 2.0f * gap + 3.0f,
+                 unit - 2.0f * gap + 3.0f, kr + 1.5f, 2.5f, ui_fade(c, fade * pulse));
+        if (bad)
+          cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, kr,
+                  ui_fade(c, 0.28f * fade));
+        cv_layer(u->cv, pl);
+        u->moving = 1;
+      }
       px += w;
     }
   }

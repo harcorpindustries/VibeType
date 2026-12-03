@@ -93,7 +93,7 @@ for its own permissions and only checks your terminal when the service is not ru
 
 ```text
 $ vibetype doctor
-VibeType 0.17.0, input backend linux-evdev, simd avx2
+VibeType 0.18.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running and reading the keyboard
@@ -192,11 +192,19 @@ The **Practice** page teaches you chords a few at a time.
   - two for 90% right or better, which **passes** the lesson and opens the next one;
   - three for 90% right and under 800 ms per chord on average.
 
-  The results also show your accuracy, average time and slowest chord. Press
-  **Tab** to repeat the lesson, **Enter** for the next one, or **Esc** to go back
-  to review. Only your best result is kept, so repeating never costs you anything.
+  The results also show your accuracy, average time and slowest chord, and under
+  **To work on** up to three chords you missed or were slow on, with what went
+  wrong: keys pressed apart, wrong keys, or slow. Press **Tab** to repeat the
+  lesson, **D** to **drill** the chords to work on, **Enter** for the next lesson,
+  or **Esc** to go back to review. Only your best result is kept, so repeating
+  never costs you anything.
 
   ![Lesson results](images/lesson-results.png)
+- A **drill** is a short round of just the chords you missed: each three times,
+  shuffled. It does not change your lesson stars. In review, **Drill mistakes**
+  (at the top of the page, or in search) drills the chords you have missed most
+  lately. A chord counts as missed until you have answered it cleanly a few times,
+  and this is saved with the rest of your progress.
 - **All lessons** shows every lesson with its words, your stars and your best
   result. Passed lessons have a tick, and the next one to do is underlined. Click
   any lesson to start it, including ones you have not reached yet: going ahead
@@ -207,8 +215,18 @@ The **Practice** page teaches you chords a few at a time.
   in review) you are. Your progress is saved, so you can stop at any time.
 - Search (**Cmd+K** / **Ctrl+K**) also has **Next lesson**, **Repeat lesson**,
   **Review all**, and **Practice lesson N** (type its number or one of its words).
-- If you press the keys one after another instead of together, the page tells you:
-  *Not a chord: press the keys together*.
+- **When you miss, the page says why**, and marks the keys on the keyboard for a
+  moment:
+  - **Another chord fired:** *That chord types "they": you added Y, missed ;*. Keys
+    you should not have pressed get a red ring; keys you left out, an amber one.
+  - **Keys pressed apart:** *Too far apart: H came 140 ms after T (needs under
+    50 ms)*. The late key gets an amber ring. The limit is your `window_ms` (or the
+    chord's own). If the keys were close enough but let go too soon, it says to hold
+    them together a moment longer.
+  - **Right, but slow:** a chord that takes more than twice your average (and
+    over 0.9 s) shows its time in amber, and counts as one to work on.
+
+  ![A miss explained](images/practice-miss.png)
 
 Your chords are switched off while the window has focus on this page, so practising
 never types into other apps. They come back as soon as you leave the page.
@@ -280,9 +298,20 @@ turn them on** (button on the page, or `stats = true` in the chord file).
 - **Key heatmap** — which keys you press most (brighter = more often).
 - **Speed tests** — every finished speed test; white dots are tests where you used
   chords.
+- **Suggested chords** — common words you type often that have no chord yet, with
+  keys for each, how often you typed it and how many key presses a chord would have
+  saved. The keys come from the word's own letters, never clash with a chord you
+  have, and are the ones least likely to fire by accident while you type. **Add**
+  puts them in the Add a chord form on the Chords page, where you can change them
+  before saving. A word needs five uses before it is suggested. When one would
+  save a lot, **Home** shows it too, with **Chord it**.
 
-Only counts are stored — how often each key and each chord was pressed, and daily
-totals. VibeType never records what you type or in which order. The numbers live in
+Only counts are stored — how often each key and each chord was pressed, daily
+totals, and how often you typed each word **from VibeType's built-in list of common
+words** (about 600, such as *people* or *function*). The word being typed is
+followed in a small buffer that is cleared at every space or punctuation mark; a
+word that is not on the list is dropped without a trace, and nothing typed in the
+VibeType window counts. VibeType never records what you type or in which order. The numbers live in
 `~/.config/vibetype/stats.tsv` and `speed.tsv`; **Delete statistics** removes them,
 **Turn off** stops counting.
 
