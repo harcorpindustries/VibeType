@@ -296,6 +296,7 @@ int main(int argc, char **argv) {
   char err[512], config[1024], sock[512];
   float scale = 0.0f;
   int i, see, shown = UI_CURSOR_ARROW;
+  char shown_title[64] = "VibeType";
   GLFWcursor *hand, *ibeam;
 
   memset(&fonts, 0, sizeof(fonts));
@@ -399,6 +400,10 @@ int main(int argc, char **argv) {
       f.glass_floor = vt_app_glass_floor(&g_app);
       f.clear = g_app.see_through ? 0u : g_app.ui.th.bg;
       vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, &f);
+    }
+    if (strcmp(g_app.title, shown_title) != 0) {
+      snprintf(shown_title, sizeof(shown_title), "%s", g_app.title);
+      glfwSetWindowTitle(win, shown_title);
     }
     if (g_app.ui.cursor != shown) {
       shown = g_app.ui.cursor;

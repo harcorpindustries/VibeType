@@ -174,6 +174,7 @@ int main(void) {
                          "sound_release = false\n"
                          "speed_mode = \"quote\"\nspeed_quote = \"long\"\nspeed_list = \"code\"\n"
                          "speed_count = 50\nspeed_caret = \"block\"\nspeed_numbers = true\n"
+                         "sidebar_collapsed = true\n"
                          "keyboard_layout = \"fr(bepo)\"\n",
                          err),
                     0);
@@ -190,6 +191,7 @@ int main(void) {
     VT_CHECK_EQ_INT((int)s.settings.speed_count, 50);
     VT_CHECK_EQ_INT(s.settings.speed_caret, 1);
     VT_CHECK_EQ_INT(s.settings.speed_numbers, 1);
+    VT_CHECK_EQ_INT(s.settings.sidebar_collapsed, 1);
     VT_CHECK_EQ_INT(s.settings.animate, 0);
     VT_CHECK_EQ_INT(s.settings.stats_enabled, 1);
     VT_CHECK_EQ_STR(s.settings.keyboard_layout, "fr(bepo)");

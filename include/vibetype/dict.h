@@ -71,6 +71,7 @@ typedef struct vt_settings {
   int speed_punctuation, speed_numbers;
   int speed_caret;             /* 0 line, 1 block, 2 underline */
   int speed_live;              /* live WPM while typing */
+  int sidebar_collapsed;       /* window: the sidebar shows icons only */
   char keyboard_layout[64];    /* Linux: "" = follow the desktop, or "de" */
   char packs[8][32];           /* enabled built-in chord packs */
   char disabled_apps[16][64];  /* chords are off while these apps have focus */

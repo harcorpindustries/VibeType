@@ -8,11 +8,11 @@
 #include "canvas.h"
 
 /* Design tokens, after Tailwind CSS: spacing in 4 px steps (VT_SP(4) is
- * 16 px, Tailwind's "4") and corner radii. VibeType's corners are sharp. */
+ * 16 px, Tailwind's "4") and corner radii: slightly rounded, never pills. */
 #define VT_SP(n) ((float)(n) * 4.0f)
 #define VT_R_NONE 0.0f /* rounded-none */
-#define VT_R_SM 2.0f   /* rounded-sm */
-#define VT_R 4.0f      /* rounded */
+#define VT_R_SM 4.0f   /* rounded: controls */
+#define VT_R 8.0f      /* rounded-lg: panels */
 
 typedef struct vt_theme {
   uint32_t bg, panel, panel2, border, text, text_dim, accent, accent_text, good, bad,
@@ -95,8 +95,10 @@ int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *l
 /* Returns 1 while the value changes. */
 int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, float min,
               float max);
+/* A sidebar tab; its label starts 44 px in (room for an icon the caller
+ * draws) and fades with label_alpha (0 when the sidebar is collapsed). */
 int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
-           int selected);
+           int selected, float label_alpha);
 /* A row of n choices on one piece of glass; the selection is a drop of
  * liquid glass that glides between them and flows towards the hovered one.
  * Returns 1 when *selected changes. */
