@@ -3283,7 +3283,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
     snprintf(tmp, sizeof(tmp), "You typed \"%s\" %llu times. Chorded as %s, that is %llu key presses saved.",
              sg->word, (unsigned long long)sg->count, sg->spec, (unsigned long long)sg->saved);
     cv_clip_push(u->cv, x + 20.0f, cy, w - 290.0f, 58.0f);
-    label(a, VT_FONT_BODY, x + 20.0f, cy + 18.0f, tmp, u->th.text);
+    label(a, VT_FONT_BODY, x + 20.0f, cy + 20.0f, tmp, u->th.text);
     cv_clip_pop(u->cv);
     if (ui_button(u, ui_id("home_sugg_all", 0), x + w - 260.0f, cy + 12.0f, 110.0f, 34.0f,
                   "All ideas", 0))

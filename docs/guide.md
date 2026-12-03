@@ -218,9 +218,9 @@ The **Practice** page teaches you chords a few at a time.
 - **When you miss, the page says why**, and marks the keys on the keyboard for a
   moment:
   - **Another chord fired:** *That chord types "they": you added Y, missed ;*. Keys
-    you should not have pressed get a red ring; keys you left out, an amber one.
+    you should not have pressed get a red ring; keys you left out, a pulsing white one.
   - **Keys pressed apart:** *Too far apart: H came 140 ms after T (needs under
-    50 ms)*. The late key gets an amber ring. The limit is your `window_ms` (or the
+    50 ms)*. The late key gets a pulsing white ring. The limit is your `window_ms` (or the
     chord's own). If the keys were close enough but let go too soon, it says to hold
     them together a moment longer.
   - **Right, but slow:** a chord that takes more than twice your average (and
