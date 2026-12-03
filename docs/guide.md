@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.11.0, input backend linux-evdev, simd avx2
+VibeType 0.12.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -272,9 +272,6 @@ switch the pack off in Settings instead, or add your own chord with the same key
   in the bottom-right corner of the screen (on Linux, as a short desktop
   notification). Handy while you learn; off by default. In the chord file:
   `popup = true`.
-- **Moving background** — the soft lights behind the glass drift slowly. They
-  stand still while the window is in the background. Turning it off also makes
-  hover effects and page changes instant. In the chord file: `animate = false`.
 - **Window transparency** (the **Window** card) — how much of what is behind
   the window shows through, blurred, from 0 % (solid) to 100 %; 25 % by default.
   A bright window behind VibeType then glows softly through its glass; on macOS 26

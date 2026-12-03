@@ -61,7 +61,6 @@ typedef struct vt_app {
   double anim_time;
   int animating;
   int see_through; /* the window can show the desktop behind it */
-  int animate_bg;  /* the backdrop lights drift (settings.animate) */
   float transparency;  /* 0..100 (%): how much of the desktop shows through */
   int transparency_dirty; /* changed by the slider, not saved yet */
   double page_since;   /* when the shown page appeared (it fades in) */

@@ -301,7 +301,6 @@ static void load_dict(vt_app *a) {
   a->set_sound_release = a->dict.settings.sound_release;
   a->set_sound_profile = a->dict.settings.sound_profile;
   if (!a->sound_volume_dirty) a->set_sound_volume = (float)a->dict.settings.sound_volume;
-  a->animate_bg = a->dict.settings.animate;
   {
     const vt_settings *st = &a->dict.settings;
     a->tt_mode = st->speed_mode;
@@ -681,7 +680,6 @@ double vt_app_next_wakeup(const vt_app *a) {
   if (a->flash_until > a->now && a->flash_until < w) w = a->flash_until;
   if (a->ui.focus && a->now + 0.5 < w) w = a->now + 0.5; /* caret blink */
   if (a->animating) w = a->now + 1.0 / 120.0;
-  if (a->animate_bg && a->focused && a->now + 1.0 / 30.0 < w) w = a->now + 1.0 / 30.0;
   if (a->screen == VT_SCREEN_SPEED && a->tt.started && !a->tt.done && a->now + 1.0 / 30.0 < w)
     w = a->now + 1.0 / 30.0; /* the clock, live WPM, focus mode */
   return w;
@@ -1697,13 +1695,6 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   if (ui_toggle(u, ui_id("s_popup", 0), x + 20.0f, cy + 190.0f, &a->set_popup,
                 "Pop-up when a chord fires"))
     a->settings_dirty = 1;
-  /* Applies at once; it is a window preference, not a chord setting. */
-  if (ui_toggle(u, ui_id("s_anim", 0), x + 20.0f + (w - 40.0f) / 3.0f, cy + 190.0f,
-                &a->animate_bg, "Moving background")) {
-    char err[512];
-    vt_cfg_set_setting(a->config_path, "animate", a->animate_bg ? "true" : "false", err,
-                       sizeof(err));
-  }
   {
     /* Last row: (Linux) keyboard layout, the apps that switch chords off,
      * and Save. */
@@ -1936,27 +1927,17 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   return cy + 20.0f;
 }
 
-/* The backdrop glass panels show: near black, lit by soft lights that
- * drift slowly (about a minute per cycle) so the glass always has
- * something to bend. Motion stops while the window is in the background
- * or when turned off in Settings. */
+/* The backdrop: near black, with one faint, still light from the top
+ * left (where the glass highlights come from), so panel edges and shadows
+ * read and the glass has a hint of depth. Nothing moves. */
 static void backdrop(vt_app *a, float w, float h) {
   vt_canvas *cv = a->ui.cv;
-  float m = w > h ? w : h, t = a->animate_bg ? (float)a->now : 0.0f;
+  float m = w > h ? w : h;
   /* See-through window: the desktop, blurred by the system, shows through
    * a dark veil (solid zinc-950 at 0 %, 45 % opaque at 100 %). */
   cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f,
           ui_fade(a->ui.th.bg, 1.0f - 0.55f * vt_app_transparency(a)));
-  cv_glow(cv, w * (0.20f + 0.10f * sinf(t * 0.105f)), h * (0.16f + 0.10f * cosf(t * 0.083f)),
-          m * 0.46f, VT_RGBA(255, 255, 255, 34));
-  cv_glow(cv, w * (0.82f + 0.08f * cosf(t * 0.091f)), h * (0.30f + 0.14f * sinf(t * 0.067f)),
-          m * 0.38f, VT_RGBA(224, 242, 254, 30)); /* sky-100 */
-  cv_glow(cv, w * (0.55f + 0.16f * sinf(t * 0.059f + 1.3f)), h * (0.92f + 0.06f * cosf(t * 0.11f)),
-          m * 0.48f, VT_RGBA(244, 244, 245, 26)); /* zinc-100 */
-  cv_glow(cv, w * (0.06f + 0.05f * cosf(t * 0.12f + 0.7f)), h * (0.80f + 0.08f * sinf(t * 0.097f)),
-          m * 0.26f, VT_RGBA(255, 255, 255, 22));
-  cv_glow(cv, w * (0.45f + 0.22f * cosf(t * 0.047f + 2.1f)), h * (0.48f + 0.18f * sinf(t * 0.071f)),
-          m * 0.20f, VT_RGBA(228, 228, 231, 18)); /* zinc-200 */
+  cv_glow(cv, w * 0.12f, h * 0.05f, m * 0.9f, VT_RGBA(255, 255, 255, 14));
 }
 
 /* Pages taller than the window scroll; this keeps every page usable at
@@ -2000,9 +1981,9 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
       vt_engine_tick(a->eng, (uint64_t)(a->now * 1e6), on_engine_output, a);
   }
 
-  /* With less motion (system setting, or Moving background off) every
-   * state still changes, but at once. */
-  u->reduce_motion = a->os_reduce_motion || !a->animate_bg;
+  /* With less motion (the system setting) every state still changes, but
+   * at once. */
+  u->reduce_motion = a->os_reduce_motion;
   ui_begin(u, cv, in);
   backdrop(a, w, h);
   cv_backdrop_end(cv);
