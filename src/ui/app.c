@@ -1351,12 +1351,17 @@ static void practice_bar(vt_app *a, float x, float y, float w) {
     snprintf(head, sizeof(head), "Lesson %d", a->lesson + 1);
     lesson_words(a, a->lesson, words, sizeof(words));
     if (avail < 80.0f) avail = 80.0f;
-    cv_clip_push(u->cv, bx, by, avail, 34.0f);
     hw = vt_text_width(u->cv->fonts, VT_FONT_HEAD, head);
+    {
+      /* the next arrow follows the text, up to the room there is */
+      float full = hw + 10.0f + vt_text_width(u->cv->fonts, VT_FONT_SMALL, words);
+      if (full < avail) avail = full;
+    }
+    cv_clip_push(u->cv, bx, by, avail, 34.0f);
     label(a, VT_FONT_HEAD, bx, by + 6.0f, head, u->th.text);
     label(a, VT_FONT_SMALL, bx + hw + 10.0f, by + 10.0f, words, u->th.text_dim);
     cv_clip_pop(u->cv);
-    bx += avail + 8.0f;
+    bx += avail + 12.0f;
     if (chevron_button(a, ui_id("lesson_next", 0), bx, by, 1, a->lesson + 1 < n))
       vt_app_lesson_start(a, a->lesson + 1);
     bx += 46.0f;
@@ -1639,7 +1644,8 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
                lessons, at, a->round_n);
       frac = a->round_n ? (float)at / (float)a->round_n : 0.0f;
     } else {
-      snprintf(tmp, sizeof(tmp), "Review   \xc2\xb7   lessons 1\xe2\x80\x93%d of %d   \xc2\xb7   %d of %d chords familiar",
+      snprintf(tmp, sizeof(tmp),
+               "Review   \xc2\xb7   %d of %d lessons reached   \xc2\xb7   %d of %d chords familiar",
                lesson, lessons, fam, a->unlocked);
       frac = a->n_items ? (float)fam_all / (float)a->n_items : 0.0f;
     }
