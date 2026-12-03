@@ -95,6 +95,12 @@ enum { VT_DOCTOR_OK = 0, VT_DOCTOR_WARN = 1, VT_DOCTOR_FAIL = 2 };
 typedef void (*vt_doctor_report)(void *ud, int level, const char *msg);
 /* Checks permissions and known conflicts for this OS. */
 void vt_platform_doctor(vt_doctor_report report, void *ud);
+/* Whether this process can see what is typed right now. 0 = yes; otherwise
+ * msg says why not: VT_INPUT_NO_ACCESS (a permission this process lacks, so
+ * only some keys arrive) or VT_INPUT_SECURE (another app hides typing for
+ * now, e.g. Secure Keyboard Entry on macOS). */
+enum { VT_INPUT_OK = 0, VT_INPUT_NO_ACCESS = 1, VT_INPUT_SECURE = 2 };
+int vt_platform_input_health(char *msg, size_t cap);
 
 /* US-QWERTY: key and shift state that produce an ASCII character.
  * Returns 0, or -1 if the character is not typeable. */

@@ -47,6 +47,11 @@ void vt_platform_doctor(vt_doctor_report report, void *ud) {
   report(ud, VT_DOCTOR_FAIL, "no input backend for this platform");
 }
 
+int vt_platform_input_health(char *msg, size_t cap) {
+  if (cap) msg[0] = '\0';
+  return VT_INPUT_OK;
+}
+
 void vt_platform_set_layout(vt_platform *p, const char *setting) {
   (void)p;
   (void)setting;

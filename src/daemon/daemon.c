@@ -39,6 +39,12 @@ typedef struct svc {
   char config_path[1024];
   char socket_path[512];
   int no_input;
+  int no_restart;
+  /* input runs, but cannot see typing (permission, secure input) */
+  char input_warning[400];
+  int input_health;
+  uint64_t next_health_us;
+  int restart; /* quit, and start again in a fresh process */
 
   vt_dict dict;
   vt_engine *eng;
@@ -554,6 +560,7 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
              chords, seqs, d->fired, d->app[0] ? d->app : "-", d->config_path);
     if (d->last_error[0]) append(resp, cap, "error %s\n", d->last_error);
     if (d->input_error[0]) append(resp, cap, "input %s\n", d->input_error);
+    else if (d->input_warning[0]) append(resp, cap, "warning %s\n", d->input_warning);
     if (d->layout_desc[0]) append(resp, cap, "layout %s\n", d->layout_desc);
     if (d->sound_error[0]) append(resp, cap, "sound error %s\n", d->sound_error);
     else if (d->dict.settings.sound)
@@ -723,7 +730,8 @@ static void tray_sound_tick(svc *d) {
 
 static void tray_refresh(svc *d) {
   if (d->tray)
-    vt_tray_update(d->input_error[0] ? 2 : (vt_engine_paused(d->eng) ? 1 : 0));
+    vt_tray_update(d->input_error[0] || d->input_warning[0] ? 2
+                                                            : (vt_engine_paused(d->eng) ? 1 : 0));
 }
 
 /* ---- platform callbacks ---------------------------------------------- */
@@ -766,7 +774,32 @@ static void check_lease(svc *d, uint64_t now) {
   }
 }
 
+/* Whether typing actually reaches us: a missing Input Monitoring
+ * permission or another app's Secure Keyboard Entry leaves the tap running
+ * but blind to everything except shortcuts. */
+static void check_input_health(svc *d, uint64_t now) {
+  char msg[400];
+  int h;
+  if (d->no_input || !d->plat || now < d->next_health_us) return;
+  d->next_health_us = now + 2000000u;
+  h = vt_platform_input_health(msg, sizeof(msg));
+  if (h == d->input_health && !strcmp(msg, d->input_warning)) return;
+  if (h != VT_INPUT_OK) vt_log("input: %s", msg);
+  else vt_log("input: typing reaches VibeType again");
+  if (d->input_health == VT_INPUT_NO_ACCESS && h != VT_INPUT_NO_ACCESS && !d->no_restart) {
+    /* Access granted while running: start over in a fresh process so the
+     * new permission applies to everything. */
+    vt_log("input access granted: restarting to finish starting up");
+    d->restart = 1;
+    d->quit = 1;
+    vt_platform_stop(d->plat);
+  }
+  d->input_health = h;
+  snprintf(d->input_warning, sizeof(d->input_warning), "%s", msg);
+}
+
 static void housekeeping(svc *d, uint64_t now) {
+  check_input_health(d, now);
   if (now >= d->next_focus_us) {
     char app[128];
     d->next_focus_us = now + HOUSEKEEP_FOCUS_US;
@@ -832,6 +865,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
   signal(SIGPIPE, SIG_IGN);
 #endif
   d->no_input = opts->no_input;
+  d->no_restart = opts->no_restart;
   vt_dict_init(&d->dict);
   if (opts->config_path) snprintf(d->config_path, sizeof(d->config_path), "%s", opts->config_path);
   else if (vt_default_config_path(d->config_path, sizeof(d->config_path))) {
@@ -963,6 +997,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
       else vt_sleep_ms(2);
     }
   }
+  if (d->restart) rc = VT_DAEMON_RESTART;
   if (d->tray) vt_tray_destroy();
   vt_osd_shutdown();
   stats_save(d);

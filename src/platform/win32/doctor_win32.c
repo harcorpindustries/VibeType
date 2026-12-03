@@ -40,3 +40,8 @@ void vt_platform_doctor(vt_doctor_report report, void *ud) {
   }
   CloseHandle(snap);
 }
+
+int vt_platform_input_health(char *msg, size_t cap) {
+  if (cap) msg[0] = '\0';
+  return VT_INPUT_OK;
+}

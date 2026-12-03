@@ -164,6 +164,39 @@ int main(int argc, char **argv) {
   }
   shot(a, out, "practice", -100.0f, -100.0f);
 
+  /* 3b. a lesson just finished, and every lesson at a glance */
+  memset(a->held, 0, sizeof(a->held));
+  {
+    static const int stars[] = {3, 3, 2, 2, 1};
+    static const int acc[] = {100, 96, 93, 90, 80};
+    static const float ms[] = {412.0f, 486.0f, 655.0f, 702.0f, 910.0f};
+    int l;
+    for (l = 0; l < 5 && l < vt_app_lesson_count(a); l++) {
+      a->lessons[l].stars = stars[l];
+      a->lessons[l].best_acc = acc[l];
+      a->lessons[l].best_ms = ms[l];
+      a->lessons[l].done = stars[l] >= 2;
+    }
+  }
+  vt_app_lesson_start(a, 3);
+  a->round_pos = a->round_n;
+  a->round_att = 16;
+  a->round_ok = 15;
+  a->round_ms = 15.0 * 588.0;
+  for (i = 0; i < VT_LESSON_SIZE; i++) a->round_item_ms[i] = 520.0 + 61.0 * i;
+  a->round_stars = 3;
+  a->round_new_best = 1;
+  a->round_done = 1;
+  a->target = -1;
+  shot(a, out, "lesson-results", -100.0f, -100.0f);
+  a->round_done = 0;
+  a->round_pos = 4;
+  a->target = a->round[4];
+  a->lesson_picker = 1;
+  shot(a, out, "practice-lessons", -100.0f, -100.0f);
+  a->lesson_picker = 0;
+  vt_app_review(a);
+
   /* 4. speed test in progress, and its result */
   a->screen = VT_SCREEN_SPEED;
   memset(a->held, 0, sizeof(a->held));
