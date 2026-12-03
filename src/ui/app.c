@@ -54,10 +54,14 @@ static void flash(vt_app *a, int ok, const char *msg) {
 
 /* ---- service --------------------------------------------------------- */
 
+static void save_progress(vt_app *a);
+static void mark_verified(vt_app *a);
+
 static void parse_status(vt_app *a, const char *r) {
   const char *p = r;
   a->input_error[0] = '\0';
   a->sound_error[0] = '\0';
+  a->keys_known = 0;
   while (p && *p) {
     const char *nl = strchr(p, '\n');
     size_t n = nl ? (size_t)(nl - p) : strlen(p);
@@ -69,6 +73,10 @@ static void parse_status(vt_app *a, const char *r) {
     else if (!strncmp(line, "backend ", 8)) snprintf(a->backend, sizeof(a->backend), "%.63s", line + 8);
     else if (!strncmp(line, "simd ", 5)) snprintf(a->simd, sizeof(a->simd), "%.15s", line + 5);
     else if (!strncmp(line, "fired ", 6)) a->fired = strtoul(line + 6, NULL, 10);
+    else if (!strncmp(line, "keys ", 5)) {
+      a->keys = strtoul(line + 5, NULL, 10);
+      a->keys_known = 1;
+    }
     else if (!strncmp(line, "layout ", 7))
       snprintf(a->layout, sizeof(a->layout), "%.159s", line + 7);
     else if (!strncmp(line, "input ", 6))
@@ -92,7 +100,40 @@ static void poll_status(vt_app *a) {
   if (r) parse_status(a, r);
   else snprintf(a->state, sizeof(a->state), "offline");
   free(r);
-  a->next_poll = a->now + 1.0;
+  /* the Check setup panel follows its tests closely */
+  a->next_poll = a->now + (a->setup_open ? 0.3 : 1.0);
+  if (a->service_up && a->fired > 0 && !a->setup_open)
+    mark_verified(a); /* a chord fired outside this window: setup works */
+}
+
+/* The service's own checks of its access (see "vibetype doctor"). */
+static void load_checks(vt_app *a) {
+  char *r = vt_ipc_request(a->socket_path, "checks", 2000);
+  const char *p;
+  a->n_checks = 0;
+  a->next_checks = a->now + 3.0;
+  if (!r) return;
+  if (strncmp(r, "ok\n", 3) != 0) {
+    free(r);
+    return;
+  }
+  for (p = r + 3; *p && a->n_checks < (int)(sizeof(a->checks) / sizeof(a->checks[0]));) {
+    const char *nl = strchr(p, '\n');
+    size_t n = nl ? (size_t)(nl - p) : strlen(p), k;
+    if (n > 8 && !strncmp(p, "check ", 6) && p[6] >= '0' && p[6] <= '2' && p[7] == ' ') {
+      char *m = a->checks[a->n_checks].msg;
+      size_t len = n - 8 < 255 ? n - 8 : 255;
+      memcpy(m, p + 8, len);
+      m[len] = '\0';
+      for (k = 0; k < len; k++)
+        if (m[k] == '\t') m[k] = ' ';
+      a->checks[a->n_checks].level = p[6] - '0';
+      a->n_checks++;
+    }
+    if (!nl) break;
+    p = nl + 1;
+  }
+  free(r);
 }
 
 static void service_cmd(vt_app *a, const char *cmd) {
@@ -119,15 +160,7 @@ static void want_pause(vt_app *a, int pause) {
 static void fix_service(vt_app *a, int waiting) {
   char exe[1024], line[1200];
   if (waiting) {
-#if defined(__APPLE__)
-    /* the pane for what is missing: Input Monitoring when keys arrive but
-     * typing does not */
-    if (strstr(a->input_error, "Input Monitoring") && strcmp(a->state, "waiting") != 0)
-      vt_platform_open("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent");
-    else if (!strstr(a->input_error, "Secure Keyboard Entry"))
-      vt_platform_open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
-#endif
-    a->screen = VT_SCREEN_SETTINGS; /* the Service card says what is missing */
+    vt_app_setup(a, 1); /* says what is missing, with a fix for each */
     return;
   }
   if (vt_self_exe(exe, sizeof(exe)) != 0) return;
@@ -147,8 +180,8 @@ static void save_progress(vt_app *a) {
   char buf[65536];
   size_t n = 0;
   int i;
-  n += (size_t)snprintf(buf, sizeof(buf), "#unlocked\t%d\n#mode\t%d\t%d\n", a->unlocked,
-                        a->pmode, a->lesson);
+  n += (size_t)snprintf(buf, sizeof(buf), "#unlocked\t%d\n#mode\t%d\t%d\n#setup\t%d\n",
+                        a->unlocked, a->pmode, a->lesson, a->setup_verified);
   for (i = 0; i < VT_MAX_LESSONS && n + 100 < sizeof(buf); i++) {
     const vt_lesson_rec *r = &a->lessons[i];
     int w;
@@ -175,6 +208,8 @@ static void load_progress(vt_app *a) {
     if (nl) *nl = '\0';
     if (!strncmp(p, "#unlocked\t", 10)) {
       a->unlocked = atoi(p + 10);
+    } else if (!strncmp(p, "#setup\t", 7)) {
+      a->setup_verified = atoi(p + 7) != 0;
     } else if (!strncmp(p, "#mode\t", 6)) {
       int m = 0, l = 0;
       if (sscanf(p + 6, "%d\t%d", &m, &l) == 2) {
@@ -658,7 +693,8 @@ int vt_app_captures_keys(const vt_app *a) {
   /* recording a chord takes every key; the palette and text fields (the
    * speed test's custom text) take typing when they have it */
   if (a->recording) return 1;
-  if (a->palette_open || (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker)) return 0;
+  if (a->palette_open || a->setup_open || (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker))
+    return 0;
   return a->screen == VT_SCREEN_PRACTICE || (a->screen == VT_SCREEN_SPEED && !a->ui.focus);
 }
 
@@ -1696,7 +1732,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
 static void draw_icon(vt_canvas *cv, int which, float cx, float cy, uint32_t c);
 
 enum { PAL_GOTO, PAL_NEWTEST, PAL_RECORD, PAL_SOUND_ON, PAL_SOUND_OFF, PAL_RELOAD, PAL_OPENCFG,
-       PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_CHORD };
+       PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_SETUP, PAL_CHORD };
 
 typedef struct pal_item {
   int kind, arg;
@@ -1733,6 +1769,7 @@ static int palette_items(vt_app *a, pal_item *out) {
               {PAL_GOTO, VT_SCREEN_SETTINGS, "Settings", "page"},
               {PAL_NEWTEST, 0, "New speed test", "action"},
               {PAL_RECORD, 0, "Record a new chord", "action"},
+              {PAL_SETUP, 0, "Check setup", "action"},
               {PAL_NEXTLESSON, 0, "Next lesson", "practice"},
               {PAL_REPEAT, 0, "Repeat lesson", "practice"},
               {PAL_REVIEW, 0, "Review all", "practice"},
@@ -1818,6 +1855,7 @@ static void palette_run(vt_app *a, const pal_item *it) {
       a->screen = VT_SCREEN_PRACTICE;
       vt_app_lesson_start(a, it->arg);
       break;
+    case PAL_SETUP: vt_app_setup(a, 1); break;
     default: /* a chord: show it in the list */
       a->screen = VT_SCREEN_CHORDS;
       a->hl_entry = it->arg;
@@ -2529,6 +2567,271 @@ static void check_mark(vt_app *a, float x, float y, int done) {
   }
 }
 
+/* ---- Check setup ----------------------------------------------------- */
+
+static void mark_verified(vt_app *a) {
+  if (a->setup_verified) return;
+  a->setup_verified = 1;
+  if (a->n_items) save_progress(a); /* never with no chords loaded: that would drop progress */
+}
+
+void vt_app_setup(vt_app *a, int open) {
+  a->setup_open = open;
+  if (open) {
+    a->palette_open = 0;
+    a->lesson_picker = 0;
+    if (a->recording) rec_finish(a, 0);
+    a->setup_typed[0] = '\0';
+    a->setup_local = 0;
+    a->setup_keys0 = a->keys;
+    a->setup_fired0 = a->fired;
+    a->setup_last_type = 0.0;
+    a->setup_keys_ok = a->setup_chord_ok = 0;
+    a->next_checks = 0.0; /* now */
+    a->next_poll = a->now;
+    a->ui.focus = ui_id("setup_type", 0);
+  } else {
+    a->ui.focus = 0;
+  }
+  /* the practice hold ends: a chord must be able to fire for the test */
+  want_pause(a, a->focused && vt_app_captures_keys(a));
+}
+
+/* Follows the two live tests against what the service last reported. */
+static void setup_update(vt_app *a) {
+  if (!a->setup_open || !a->service_up) return;
+  if (a->keys_known && a->keys < a->setup_keys0) a->setup_keys0 = a->keys; /* restarted */
+  if (a->fired < a->setup_fired0) a->setup_fired0 = a->fired;
+  if (a->fired > a->setup_fired0) {
+    a->setup_chord_ok = 1;
+    a->setup_keys_ok = 1; /* a chord is keys arriving, too */
+  }
+  if (a->keys_known && a->setup_local >= 5 &&
+      (a->keys - a->setup_keys0) * 2 >= (unsigned long)a->setup_local)
+    a->setup_keys_ok = 1;
+  if (a->setup_keys_ok && a->setup_chord_ok) mark_verified(a);
+}
+
+static int setup_access_level(const vt_app *a, const char **why) {
+  int i, level = VT_SETUP_OK;
+  *why = NULL;
+  if (!strcmp(a->state, "waiting") ||
+      (a->input_error[0] && !strstr(a->input_error, "Secure Keyboard Entry"))) {
+    *why = a->input_error[0] ? a->input_error : "VibeType cannot read the keyboard.";
+    return VT_SETUP_FAIL;
+  }
+  for (i = 0; i < a->n_checks; i++) {
+    if (a->checks[i].level == VT_DOCTOR_FAIL) {
+      *why = a->checks[i].msg;
+      return VT_SETUP_FAIL;
+    }
+    if (a->checks[i].level == VT_DOCTOR_WARN && level == VT_SETUP_OK) {
+      *why = a->checks[i].msg;
+      level = VT_SETUP_WARN;
+    }
+  }
+  return level;
+}
+
+int vt_app_setup_row(const vt_app *a, int row) {
+  const char *why;
+  if (row == 0) return a->service_up ? VT_SETUP_OK : VT_SETUP_FAIL;
+  if (!a->service_up) return VT_SETUP_WAIT;
+  switch (row) {
+    case 1: return setup_access_level(a, &why);
+    case 2: return strstr(a->input_error, "Secure Keyboard Entry") ? VT_SETUP_WARN : VT_SETUP_OK;
+    case 3:
+      if (a->setup_keys_ok) return VT_SETUP_OK;
+      /* plenty typed, the service has had time to report, and saw almost nothing */
+      if (a->keys_known && a->setup_local >= 8 && a->now - a->setup_last_type > 1.2 &&
+          a->keys - a->setup_keys0 < 2)
+        return VT_SETUP_FAIL;
+      return VT_SETUP_WAIT;
+    case 4: return a->setup_chord_ok ? VT_SETUP_OK : VT_SETUP_WAIT;
+    default: return VT_SETUP_WAIT;
+  }
+}
+
+/* The chord the panel asks you to try: the first one you practise. */
+static int setup_chord(const vt_app *a) {
+  size_t i;
+  if (a->n_items > 0) return a->items[0].entry;
+  for (i = 0; i < a->dict.n_entries; i++)
+    if (a->dict.entries[i].kind == VT_ENTRY_CHORD) return (int)i;
+  return -1;
+}
+
+static void setup_status_dot(vt_app *a, float x, float y, int st) {
+  vt_ui *u = &a->ui;
+  uint32_t c;
+  if (st == VT_SETUP_OK) {
+    check_mark(a, x, y, 1);
+    return;
+  }
+  c = st == VT_SETUP_FAIL ? u->th.bad : st == VT_SETUP_WARN ? u->th.warn : u->th.text_dim;
+  if (st == VT_SETUP_WAIT) {
+    cv_frame(u->cv, x, y, 20.0f, 20.0f, 10.0f, 1.6f, c);
+  } else {
+    cv_rect(u->cv, x, y, 20.0f, 20.0f, 10.0f, c);
+    cv_text_center(u->cv, VT_FONT_BODY, x, y, 20.0f, 20.0f, "!", VT_RGBA(9, 9, 11, 255));
+  }
+}
+
+/* Wraps s into at most two lines that fit width w; returns the lines used. */
+static int wrap2(vt_app *a, const char *s, float w, char *l1, char *l2, size_t cap) {
+  size_t n = strlen(s), cut = n, i;
+  l1[0] = l2[0] = '\0';
+  if (vt_text_width(a->ui.cv->fonts, VT_FONT_SMALL, s) <= w) {
+    snprintf(l1, cap, "%s", s);
+    return 1;
+  }
+  for (i = 1; i < n && i < cap; i++) {
+    char tmp[512];
+    if (s[i] != ' ') continue;
+    snprintf(tmp, sizeof(tmp), "%.*s", (int)i, s);
+    if (vt_text_width(a->ui.cv->fonts, VT_FONT_SMALL, tmp) > w) break;
+    cut = i;
+  }
+  if (cut >= n) cut = n < cap - 1 ? n : cap - 1;
+  snprintf(l1, cap, "%.*s", (int)cut, s);
+  snprintf(l2, cap, "%s", s + cut + (s[cut] == ' '));
+  return 2;
+}
+
+/* Check setup: one row per thing chords need, each with a live tick and a
+ * way to fix it; two live tests show typing and a chord reaching VibeType. */
+static void setup_panel(vt_app *a, float w, float h) {
+  vt_ui *u = &a->ui;
+  vt_canvas *cv = u->cv;
+  static const char *const titles[VT_SETUP_ROWS] = {
+      "VibeType is running", "Keyboard access", "No app is hiding typing",
+      "Typing reaches VibeType", "A chord fires"};
+  float pw = w - 120.0f > 760.0f ? 760.0f : w - 120.0f, px = (w - pw) * 0.5f, py = 48.0f;
+  float ph = 0.0f, ry, bx = px + pw - 24.0f - 150.0f;
+  float tw = pw - 24.0f - 56.0f - 170.0f; /* room for the words */
+  uint32_t fid = ui_id("setup_type", 0);
+  int r, all = 1, chord = setup_chord(a);
+  char l1[256], l2[256], tmp[400];
+  if (!a->setup_open) return;
+  if (u->in.keys & UI_KEY_ESCAPE) {
+    vt_app_setup(a, 0);
+    return;
+  }
+  if (a->now >= a->next_checks && a->service_up) load_checks(a);
+  if (u->in.ntext > 0) {
+    a->setup_local += u->in.ntext;
+    a->setup_last_type = a->now;
+  }
+  setup_update(a);
+  ph = 96.0f + 5.0f * 70.0f + 48.0f + 64.0f;
+  if (ph > h - 2.0f * py) ph = h - 2.0f * py;
+  if (u->in.mouse_pressed && !ui_hover(u, px, py, pw, ph)) {
+    vt_app_setup(a, 0);
+    return;
+  }
+  cv_layer(cv, 1);
+  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
+  cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
+  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 225));
+  label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, "Check setup", u->th.text);
+  label(a, VT_FONT_SMALL, px + 24.0f, py + 50.0f,
+        "These checks are made by the VibeType service itself, which has its own permissions.",
+        u->th.text_dim);
+  ry = py + 92.0f;
+  for (r = 0; r < VT_SETUP_ROWS; r++) {
+    int st = vt_app_setup_row(a, r), lines;
+    const char *detail = "", *act = NULL;
+    float rh = r == 3 ? 118.0f : 70.0f;
+    if (st != VT_SETUP_OK) all = 0;
+    switch (r) {
+      case 0:
+        detail = st == VT_SETUP_OK ? "It runs in the background and starts when you log in."
+                                   : "It is not running, so chords only work in this window.";
+        if (st != VT_SETUP_OK) act = "Start VibeType";
+        break;
+      case 1: {
+        const char *why;
+        if (st == VT_SETUP_WAIT) detail = "Needs the service.";
+        else if (setup_access_level(a, &why) == VT_SETUP_OK)
+          detail = "It can read the keyboard and type for you.";
+        else detail = why;
+#if defined(__APPLE__)
+        if (st == VT_SETUP_FAIL) act = "Open settings";
+#endif
+        break;
+      }
+      case 2:
+        detail = st == VT_SETUP_WARN ? a->input_error
+                 : st == VT_SETUP_OK ? "Nothing has Secure Keyboard Entry or similar switched on."
+                                     : "Needs the service.";
+        break;
+      case 3:
+        if (st == VT_SETUP_OK) detail = "The service sees what you type.";
+        else if (st == VT_SETUP_FAIL) {
+          snprintf(tmp, sizeof(tmp),
+                   "You typed %d letters but the service saw almost none, so it has no "
+                   "access to typing: fix Keyboard access above.",
+                   a->setup_local);
+          detail = tmp;
+        } else if (!a->service_up) detail = "Needs the service.";
+        else if (!a->keys_known) detail = "Restart VibeType to use this test.";
+        else if (a->setup_local > 0) detail = "Keep typing a few more letters.";
+        else detail = "Type a few letters in the box below.";
+        break;
+      default:
+        if (st == VT_SETUP_OK) detail = "Chords work. You are all set.";
+        else if (chord < 0) {
+          detail = "You have no chords yet: switch on English basics.";
+          act = "Switch on";
+        } else {
+          char keys[160], out[96];
+          keys_text(&a->dict.entries[chord], keys, sizeof(keys));
+          one_line(a->dict.entries[chord].payload, out, sizeof(out));
+          snprintf(tmp, sizeof(tmp), "Press %s together: it types \"%s\".", keys, out);
+          detail = a->service_up ? tmp : "Needs the service.";
+        }
+        break;
+    }
+    setup_status_dot(a, px + 24.0f, ry + 4.0f, st);
+    label(a, VT_FONT_BODY, px + 60.0f, ry + 4.0f, titles[r],
+          st == VT_SETUP_OK ? u->th.text_dim : u->th.text);
+    lines = wrap2(a, detail, tw, l1, l2, sizeof(l1));
+    label(a, VT_FONT_SMALL, px + 60.0f, ry + 28.0f, l1,
+          st == VT_SETUP_FAIL ? u->th.bad : st == VT_SETUP_WARN ? u->th.warn : u->th.text_dim);
+    if (lines > 1) {
+      cv_clip_push(cv, px + 60.0f, ry + 44.0f, tw, 20.0f);
+      label(a, VT_FONT_SMALL, px + 60.0f, ry + 46.0f, l2,
+            st == VT_SETUP_FAIL ? u->th.bad : st == VT_SETUP_WARN ? u->th.warn : u->th.text_dim);
+      cv_clip_pop(cv);
+    }
+    if (act && ui_button(u, ui_id("setup_fix", (uint32_t)r), bx, ry, 150.0f, 34.0f, act, 1)) {
+      if (r == 0) fix_service(a, 0);
+      else if (r == 4) enable_english(a);
+#if defined(__APPLE__)
+      else if (strstr(detail, "Input Monitoring"))
+        vt_platform_open(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent");
+      else
+        vt_platform_open(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+#endif
+    }
+    if (r == 3) {
+      if (strlen(a->setup_typed) > 40) memmove(a->setup_typed, a->setup_typed + 20,
+                                               strlen(a->setup_typed + 20) + 1);
+      u->focus = fid;
+      ui_text_field(u, fid, px + 60.0f, ry + 66.0f, pw - 84.0f - 170.0f + 150.0f, 38.0f,
+                    a->setup_typed, sizeof(a->setup_typed), "Type here", 0);
+    }
+    ry += rh;
+  }
+  if (all) label(a, VT_FONT_BODY, px + 24.0f, py + ph - 48.0f, "Everything works.", u->th.good);
+  if (ui_button(u, ui_id("setup_close", 0), px + pw - 24.0f - 150.0f, py + ph - 56.0f, 150.0f,
+                36.0f, "Close (Esc)", 0))
+    vt_app_setup(a, 0);
+  cv_layer(cv, 0);
+}
+
 /* The first page: what to do next and how you are doing, as tiles. */
 static float screen_home(vt_app *a, float x, float y, float w, float h) {
   vt_ui *u = &a->ui;
@@ -2543,11 +2846,11 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
 
   /* Get started, until everything is set up */
   if (!(running && have && practised)) {
-    static const char *const steps[3] = {"Give VibeType access to the keyboard",
+    static const char *const steps[3] = {"Check your setup: typing and a chord reach VibeType",
                                          "Get some chords: switch on English basics",
                                          "Do your first practice"};
     int done[3];
-    done[0] = running;
+    done[0] = running && a->setup_verified;
     done[1] = have;
     done[2] = practised;
     card(a, x, cy, w, 60.0f + 3.0f * 46.0f);
@@ -2560,11 +2863,15 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       label(a, VT_FONT_BODY, x + 54.0f, ry + 9.0f, steps[i], done[i] ? u->th.text_dim : u->th.text);
       if (!done[i]) {
         int blocked = !strcmp(a->state, "waiting") || (a->service_up && a->input_error[0]);
-        const char *act = i == 0 ? (blocked ? "Fix it" : "Start VibeType")
+        const char *act = i == 0 ? (a->service_up ? (blocked ? "Fix it" : "Check setup")
+                                                  : "Start VibeType")
                           : i == 1 ? "Switch on"
                                    : "Practise";
         if (ui_button(u, ui_id("home_step", i), x + w - 160.0f, ry, 140.0f, 34.0f, act, 1)) {
-          if (i == 0) fix_service(a, blocked);
+          if (i == 0) {
+            if (a->service_up) vt_app_setup(a, 1);
+            else fix_service(a, 0);
+          }
           else if (i == 1) enable_english(a);
           else a->screen = VT_SCREEN_PRACTICE;
         }
@@ -2755,6 +3062,9 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   if (a->service_up &&
       ui_button(u, ui_id("svc_reload", 0), x + 20.0f, cy + 102.0f, 120.0f, 34.0f, "Reload", 0))
     service_cmd(a, "reload");
+  if (ui_button(u, ui_id("svc_setup", 0), x + (a->service_up ? 152.0f : 20.0f), cy + 102.0f,
+                150.0f, 34.0f, "Check setup", 0))
+    vt_app_setup(a, 1);
   if (ui_button(u, ui_id("open_cfg", 0), x + w - 180.0f, cy + 102.0f, 160.0f, 34.0f,
                 "Open chord file", 0))
     vt_platform_open(a->config_path);
@@ -3140,6 +3450,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   ui_begin(u, cv, in);
   if (u->in.keys & UI_KEY_PALETTE) { /* Cmd+K / Ctrl+K opens and closes it */
     a->palette_open = !a->palette_open;
+    if (a->setup_open) vt_app_setup(a, 0);
     a->palette_q[0] = '\0';
     a->palette_sel = 0;
     if (a->recording) rec_finish(a, 0);
@@ -3148,7 +3459,8 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   {
     /* While the palette is open, the page behind it takes no clicks. */
     saved_in = u->in;
-    if (a->palette_open || (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker)) {
+    if (a->palette_open || a->setup_open ||
+        (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker)) {
       u->in.mx = u->in.my = -10000.0f;
       u->in.mouse_pressed = u->in.mouse_released = 0;
       u->in.wheel = 0.0f;
@@ -3280,8 +3592,18 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
       tip_y = 29.0f;
     }
     if (ui_hover(u, TAB_X, h - 40.0f, TAB_W, 28.0f)) {
-      tip = a->we_paused ? "chords off while practising" : a->state;
+      /* the status light opens Check setup */
+      static char light_tip[96];
+      uint32_t lid = ui_id("status_light", 0);
+      snprintf(light_tip, sizeof(light_tip), "%s  \xc2\xb7  click to check setup",
+               a->we_paused ? "chords off while practising"
+               : a->input_error[0] && !strcmp(a->state, "running") ? "running, with a problem"
+                                                                   : a->state);
+      tip = light_tip;
       tip_y = h - 41.0f;
+      u->cursor = UI_CURSOR_HAND;
+      if (u->in.mouse_pressed) u->active = lid;
+      if (u->active == lid && u->in.mouse_released) vt_app_setup(a, 1);
     }
     if (tip) {
       tw = vt_text_width(cv->fonts, VT_FONT_BODY, tip) + 24.0f;
@@ -3367,6 +3689,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   }
   u->in = saved_in;
   if (a->screen == VT_SCREEN_PRACTICE && !a->palette_open) lesson_panel(a, w, h);
+  setup_panel(a, w, h);
   palette(a, w, h);
   if (u->moving) a->animating = 1; /* hover and press easing */
   ui_end(u);

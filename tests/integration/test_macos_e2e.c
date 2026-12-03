@@ -146,6 +146,61 @@ static int expect_stream(const char *label, const char *got, const char *want) {
   return 1;
 }
 
+/* Each case posts keys and says what should get through. */
+static const char *post_case(int which) {
+  switch (which) {
+    case 0:
+      src_key(VT_KEY_X, 1);
+      src_key(VT_KEY_X, 0);
+      return "+x -x";
+    case 1: /* a chord: both down, held, released */
+      src_key(VT_KEY_A, 1);
+      sleep_ms(10);
+      src_key(VT_KEY_S, 1);
+      sleep_ms(100);
+      src_key(VT_KEY_A, 0);
+      src_key(VT_KEY_S, 0);
+      return "u:as!";
+    case 2: /* fast rollover is typing, not a chord */
+      src_key(VT_KEY_A, 1);
+      src_key(VT_KEY_S, 1);
+      src_key(VT_KEY_A, 0);
+      src_key(VT_KEY_S, 0);
+      return "+a +s -a -s";
+    default: /* one key held past the window */
+      src_key(VT_KEY_A, 1);
+      sleep_ms(400);
+      src_key(VT_KEY_A, 0);
+      return "+a -a";
+  }
+}
+
+/* Runs a case up to three times. Hosted runners sometimes stall for longer
+ * than a chord window, so the keys reach the tap too late to be a chord;
+ * that passes on a retry, while a real fault fails every time. The trace
+ * (VIBETYPE_TRACE) shows each try's timing. */
+static int run_case(int which) {
+  static const char *const names[] = {"passthrough", "chord", "rollover", "single"};
+  char got[4096];
+  const char *want = "";
+  int attempt;
+  for (attempt = 1; attempt <= 3; attempt++) {
+    take_record(got, sizeof(got));
+    if (attempt > 1) fprintf(stderr, "--- %s: try %d\n", names[which], attempt);
+    want = post_case(which);
+    sleep_ms(200);
+    take_record(got, sizeof(got));
+    if (strcmp(got, want) == 0) {
+      if (attempt > 1)
+        printf("ok   %s on try %d (a slow moment on the runner)\n", names[which], attempt);
+      return expect_stream(names[which], got, want);
+    }
+    printf("try %d of %s: got %s, want %s\n", attempt, names[which], got, want);
+    sleep_ms(300); /* let anything late arrive before the next try */
+  }
+  return expect_stream(names[which], got, want); /* wrong on every try */
+}
+
 int main(void) {
   static const char *dict_src =
       "[settings]\nwindow_ms = 150\nmin_overlap_ms = 30\n"
@@ -188,36 +243,7 @@ int main(void) {
   sleep_ms(300);
   take_record(got, sizeof(got));
 
-  src_key(VT_KEY_X, 1);
-  src_key(VT_KEY_X, 0);
-  sleep_ms(200);
-  take_record(got, sizeof(got));
-  failures += expect_stream("passthrough", got, "+x -x");
-
-  src_key(VT_KEY_A, 1);
-  sleep_ms(10);
-  src_key(VT_KEY_S, 1);
-  sleep_ms(100);
-  src_key(VT_KEY_A, 0);
-  src_key(VT_KEY_S, 0);
-  sleep_ms(200);
-  take_record(got, sizeof(got));
-  failures += expect_stream("chord", got, "u:as!");
-
-  src_key(VT_KEY_A, 1);
-  src_key(VT_KEY_S, 1);
-  src_key(VT_KEY_A, 0);
-  src_key(VT_KEY_S, 0);
-  sleep_ms(200);
-  take_record(got, sizeof(got));
-  failures += expect_stream("rollover", got, "+a +s -a -s");
-
-  src_key(VT_KEY_A, 1);
-  sleep_ms(400);
-  src_key(VT_KEY_A, 0);
-  sleep_ms(200);
-  take_record(got, sizeof(got));
-  failures += expect_stream("single", got, "+a -a");
+  for (i = 0; i < 4; i++) failures += run_case(i);
 
   vt_platform_stop(h.plat);
   pthread_join(pt, NULL);

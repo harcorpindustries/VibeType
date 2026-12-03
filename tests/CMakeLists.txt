@@ -112,7 +112,9 @@ if(APPLE)
   target_link_libraries(test_macos_e2e PRIVATE vt_platform)
   vt_set_warnings(test_macos_e2e)
   add_test(NAME test_macos_e2e COMMAND test_macos_e2e)
-  set_tests_properties(test_macos_e2e PROPERTIES SKIP_RETURN_CODE 77 LABELS e2e)
+  # every decision traced: a rare failure on a busy runner shows why
+  set_tests_properties(test_macos_e2e PROPERTIES SKIP_RETURN_CODE 77 LABELS e2e
+                       ENVIRONMENT "VIBETYPE_TRACE=1")
 endif()
 
 if(VT_BUILD_UI)
@@ -141,6 +143,11 @@ if(VT_BUILD_UI)
   target_link_libraries(test_lessons PRIVATE vt_ui_core)
   vt_set_warnings(test_lessons)
   add_test(NAME test_lessons COMMAND test_lessons)
+
+  add_executable(test_setup test_setup.c)
+  target_link_libraries(test_setup PRIVATE vt_ui_core)
+  vt_set_warnings(test_setup)
+  add_test(NAME test_setup COMMAND test_setup)
 
   add_executable(test_conflict_gpu test_conflict_gpu.c)
   target_link_libraries(test_conflict_gpu PRIVATE vt_ui_core)

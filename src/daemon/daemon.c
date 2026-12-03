@@ -56,6 +56,7 @@ typedef struct svc {
   char app[128];
 
   unsigned long fired;
+  unsigned long keys; /* key presses seen: how many, never which */
   size_t last_typed, last_cursor_back;
   int last_was_text;
   char last_error[640];
@@ -541,6 +542,21 @@ static void cmd_list(svc *d, char *resp, size_t cap) {
   }
 }
 
+/* One line per check of this process's own permissions ("check <level>
+ * <message>", line breaks in a message sent as tabs). */
+typedef struct {
+  char *buf;
+  size_t cap;
+} check_out;
+
+static void check_line(void *ud, int level, const char *msg) {
+  check_out *o = (check_out *)ud;
+  size_t n = strlen(o->buf), k;
+  append(o->buf, o->cap, "check %d %s\n", level, msg);
+  for (k = n; o->buf[k]; k++)
+    if (o->buf[k] == '\n' && o->buf[k + 1]) o->buf[k] = '\t';
+}
+
 static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
   check_lease(d, now_us()); /* never report a hold that has run out */
   if (strcmp(cmd, "ping") == 0) {
@@ -553,11 +569,11 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     }
     snprintf(resp, cap,
              "ok\nstate %s\nversion %s\nbackend %s\nsimd %s\nchords %zu\n"
-             "sequences %zu\nfired %lu\napp %s\nconfig %s\n",
+             "sequences %zu\nfired %lu\nkeys %lu\napp %s\nconfig %s\n",
              d->input_error[0] ? "waiting" : "running",
              vt_version_string(),
              d->no_input ? "none" : vt_platform_name(), vt_simd_name(vt_simd_active()),
-             chords, seqs, d->fired, d->app[0] ? d->app : "-", d->config_path);
+             chords, seqs, d->fired, d->keys, d->app[0] ? d->app : "-", d->config_path);
     if (d->last_error[0]) append(resp, cap, "error %s\n", d->last_error);
     if (d->input_error[0]) append(resp, cap, "input %s\n", d->input_error);
     else if (d->input_warning[0]) append(resp, cap, "warning %s\n", d->input_warning);
@@ -569,6 +585,13 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     else append(resp, cap, "sound off\n");
     if (vt_engine_paused(d->eng))
       append(resp, cap, "chords-off %s\n", d->lease_until_us ? "practice" : "app");
+  } else if (strcmp(cmd, "checks") == 0) {
+    /* run here, so they describe the service and not whoever asks */
+    check_out o;
+    snprintf(resp, cap, "ok\n");
+    o.buf = resp;
+    o.cap = cap;
+    vt_platform_doctor(check_line, &o);
   } else if (strncmp(cmd, "pause-for ", 10) == 0) {
     long secs = strtol(cmd + 10, NULL, 10);
     char front[128];
@@ -741,6 +764,7 @@ static vt_verdict cb_key(void *ud, const vt_key_event *ev) {
   /* every physical press clicks, chord keys included; text that chords
    * type is injected and never comes through here */
   vt_sound_key(d->snd, ev->key, ev->dir == VT_DOWN);
+  if (ev->dir == VT_DOWN) d->keys++;
   if (d->dict.settings.stats_enabled) {
     if (ev->dir == VT_DOWN) {
       if (!vt_keyset_has(&d->stats_held, ev->key)) {

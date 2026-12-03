@@ -59,6 +59,8 @@ typedef struct vt_app {
   int service_up;
   char state[32], backend[64], simd[16], input_error[256], layout[160];
   unsigned long fired;
+  unsigned long keys; /* key presses the service has seen */
+  int keys_known;     /* the service reports them */
   double next_poll;
   int we_paused;
 
@@ -122,6 +124,22 @@ typedef struct vt_app {
   int round_stars, round_new_best;
   int lesson_picker; /* the All lessons panel is open */
   float picker_scroll;
+
+  /* Check setup: what the service reports about its own access, and two
+   * live tests (typing reaches the service; a chord fires). */
+  int setup_open;
+  int setup_verified; /* both tests passed once (kept in the progress file) */
+  int n_checks;
+  struct {
+    int level; /* VT_DOCTOR_OK / WARN / FAIL */
+    char msg[256];
+  } checks[12];
+  double next_checks;
+  char setup_typed[64];  /* what you typed in the panel (last part) */
+  int setup_local;       /* characters typed there */
+  unsigned long setup_keys0, setup_fired0;
+  double setup_last_type;
+  int setup_keys_ok, setup_chord_ok;
   double target_shown;
   double last_down;      /* time of the latest key press (chord timing) */
   int last_frame_screen;  /* to notice when Practice becomes visible */
@@ -197,6 +215,13 @@ int vt_app_lesson_count(const vt_app *a);
 void vt_app_lesson_start(vt_app *a, int lesson);
 /* Back to reviewing every chord reached so far. */
 void vt_app_review(vt_app *a);
+/* Opens (1) or closes (0) the Check setup panel; opening starts the tests over. */
+void vt_app_setup(vt_app *a, int open);
+/* Setup rows: 0 service, 1 keyboard access, 2 secure input, 3 keys reach
+ * the service, 4 a chord fires. Each is VT_SETUP_*. */
+enum { VT_SETUP_WAIT = 0, VT_SETUP_OK = 1, VT_SETUP_WARN = 2, VT_SETUP_FAIL = 3 };
+#define VT_SETUP_ROWS 5
+int vt_app_setup_row(const vt_app *a, int row);
 /* The first lesson not passed yet (the last one when all are). */
 int vt_app_next_lesson(const vt_app *a);
 /* Next time the app needs a frame without input (0 = only on input). */
