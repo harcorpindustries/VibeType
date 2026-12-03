@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.12.0, input backend linux-evdev, simd avx2
+VibeType 0.13.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -93,6 +93,12 @@ vibetype ui
 tray: **Open VibeType**. On Linux the icon shows on KDE, XFCE, Cinnamon, MATE,
 LXQt and most panels; GNOME needs the *AppIndicator and KStatusNotifierItem
 Support* extension, which Ubuntu includes.)
+
+The sidebar lists the pages: **Chords**, **Practice**, **Speed test**, **Stats** and
+**Settings**, each with its icon. The page you are on is named in the window's title
+bar. **Collapse**, at the bottom of the sidebar, folds it down to its icons; point at
+an icon to see its name, and press the button again to open the sidebar. VibeType
+remembers which way you left it (`sidebar_collapsed` in the chord file).
 
 A fresh install has no chords yet. Go to **Practice** and press
 **Start with English basics**. This switches on the built-in `english-core`

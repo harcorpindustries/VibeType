@@ -26,6 +26,8 @@ static const uint32_t k_sizes[3][2] = {{VT_UI_MIN_WIDTH, VT_UI_MIN_HEIGHT}, {118
 #define W_MAX 1680u
 #define H_MAX 1050u
 static uint32_t g_w; /* width of the image being checked */
+static const char *const k_names_title[] = {"Chords", "Practice", "Speed test", "Stats",
+                                            "Settings"};
 
 #include "vt_png.h"
 #include "vibetype/fingers.h"
@@ -42,6 +44,23 @@ static int near(uint32_t a, uint32_t b) {
     if (ca - cb > 6 || cb - ca > 6) return 0;
   }
   return 1;
+}
+/* pixels within tol of a colour in every channel */
+static size_t count_close(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t x1,
+                          uint32_t y1, uint32_t color, int tol) {
+  uint32_t x, y;
+  size_t n = 0;
+  for (y = y0; y < y1; y++)
+    for (x = x0; x < x1; x++) {
+      uint32_t p = px(img, x, y);
+      int i, ok = 1;
+      for (i = 0; i < 3; i++) {
+        int a = (int)((p >> (8 * i)) & 0xFF), b = (int)((color >> (8 * i)) & 0xFF);
+        if (a - b > tol || b - a > tol) ok = 0;
+      }
+      n += (size_t)ok;
+    }
+  return n;
 }
 static size_t count_color(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t x1,
                           uint32_t y1, uint32_t color) {
@@ -166,13 +185,17 @@ int main(void) {
       /* The selected tab has its accent bar; the title is drawn. */
       VT_CHECK(count_color(img, 24, 88u + (uint32_t)s * 46u + 8u, 32,
                            88u + (uint32_t)s * 46u + 32u, app->ui.th.accent) > 10);
-      VT_CHECK(count_bright(img, cx, 24, cx + 400, 70) > 150);
+      /* the page's name is in the window title; its content starts at
+       * the top (no page header) */
+      VT_CHECK(strstr(app->title, k_names_title[s]) != NULL);
+      VT_CHECK(count_bright(img, cx, 20, W - 30, 90) > 150);
       if (s == VT_SCREEN_PRACTICE) {
-        /* The finger guide (on by default) colours the target keys by finger. */
+        /* The finger guide (on by default) colours the target keys by finger
+         * (raised glass keycaps tinted in that colour). */
         int f;
         size_t n = 0;
         for (f = VT_FINGER_L_PINKY; f <= VT_FINGER_L_THUMB; f++)
-          n += count_color(img, cx, 200, W - 30, H - 100, ui_finger_color(f));
+          n += count_close(img, cx, 120, W - 30, H - 60, ui_finger_color(f), 48);
         VT_CHECK(n > 2000);
       }
     }

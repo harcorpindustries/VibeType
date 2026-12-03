@@ -287,6 +287,10 @@ static int on_settings_value(load_ctx *c, const char *key,
     else if (key[6] == 'q') s->speed_quote = val;
     else s->speed_caret = val;
     return 0;
+  } else if (strcmp(key, "sidebar_collapsed") == 0) {
+    if (v->type != VT_TOML_BOOL) return fail(err, errlen, line, "expected true/false for", key);
+    s->sidebar_collapsed = v->b;
+    return 0;
   } else if (strcmp(key, "speed_punctuation") == 0 || strcmp(key, "speed_numbers") == 0 ||
              strcmp(key, "speed_live") == 0) {
     if (v->type != VT_TOML_BOOL) return fail(err, errlen, line, "expected true/false for", key);

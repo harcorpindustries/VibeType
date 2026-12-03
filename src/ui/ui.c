@@ -19,11 +19,11 @@ uint32_t ui_id(const char *s, int n) {
 void ui_theme_dark(vt_theme *t) {
   /* Tailwind CSS colours: the zinc greys with white as the one accent
    * (Harcorp Industries); emerald, red and amber for status only. Body
-   * text (zinc-100 on zinc-950) is about 18:1, secondary text (zinc-400)
-   * over 7:1. */
-  t->bg = VT_RGBA(9, 9, 11, 255);          /* zinc-950 */
-  t->panel = VT_RGBA(24, 24, 27, 255);     /* zinc-900 */
-  t->panel2 = VT_RGBA(39, 39, 42, 255);    /* zinc-800 */
+   * text (zinc-100 on zinc-900) is about 16:1, secondary text (zinc-400)
+   * about 6.5:1. */
+  t->bg = VT_RGBA(24, 24, 27, 255);        /* zinc-900: dark, not black */
+  t->panel = VT_RGBA(39, 39, 42, 255);     /* zinc-800 */
+  t->panel2 = VT_RGBA(52, 52, 58, 255);    /* between zinc-800 and zinc-700 */
   t->border = VT_RGBA(63, 63, 70, 255);    /* zinc-700 */
   t->text = VT_RGBA(244, 244, 245, 255);   /* zinc-100 */
   t->text_dim = VT_RGBA(161, 161, 170, 255); /* zinc-400 */
@@ -32,11 +32,11 @@ void ui_theme_dark(vt_theme *t) {
   t->good = VT_RGBA(52, 211, 153, 255);    /* emerald-400 */
   t->bad = VT_RGBA(248, 113, 113, 255);    /* red-400 */
   t->warn = VT_RGBA(251, 191, 36, 255);    /* amber-400 */
-  t->key = VT_RGBA(24, 24, 27, 255);       /* zinc-900 */
+  t->key = VT_RGBA(39, 39, 42, 255);       /* zinc-800 */
   t->key_text = VT_RGBA(212, 212, 216, 255); /* zinc-300 */
   t->key_target = VT_RGBA(255, 255, 255, 255);
   t->key_down = VT_RGBA(56, 189, 248, 255); /* sky-400 */
-  t->glass = VT_RGBA(24, 24, 27, 140);     /* zinc-900 at 55% */
+  t->glass = VT_RGBA(39, 39, 42, 140);     /* zinc-800 at 55% */
   t->glass_hi = VT_RGBA(82, 82, 91, 153);  /* zinc-600 at 60% (hover) */
 }
 
@@ -313,14 +313,25 @@ int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *l
     *value = !*value;
     changed = 1;
   }
-  /* The knob slides and the track fills; the track lifts on hover. */
+  /* Glass: the track is a strip of glass that fills with white when on;
+   * the knob is a floating drop of glass that bends the track beneath it,
+   * slides across, and stretches a little while pressed. */
   k = ui_anim(u, id, 3, *value ? 1.0f : 0.0f, 26.0f);
   hv = ui_hover_anim(u, id, hover);
-  cv_rect(u->cv, x, y, w, h, VT_R_SM,
-          ui_mix(ui_mix(u->th.border, VT_RGBA(82, 82, 91, 255) /* zinc-600 */, hv), u->th.accent,
-                 k));
-  cv_rect(u->cv, x + 3.0f + (w - 22.0f) * k, y + 3.0f, 16.0f, 16.0f, 1.0f,
-          ui_mix(ui_mix(u->th.text_dim, u->th.text, hv), u->th.accent_text, k));
+  {
+    int prev = u->cv->layer;
+    float pr = press_anim(u, id), kw = 16.0f + 6.0f * pr, kx;
+    kx = x + 3.0f + (w - 6.0f - kw) * k;
+    cv_glass_ex(u->cv, x, y, w, h, VT_R_SM,
+                ui_mix(ui_mix(VT_RGBA(63, 63, 70, 170), VT_RGBA(82, 82, 91, 190), hv),
+                       VT_RGBA(255, 255, 255, 215), k),
+                0.3f);
+    cv_layer(u->cv, 1);
+    cv_shadow(u->cv, kx, y + 4.5f, kw, 16.0f, VT_R_SM, 3.0f, VT_RGBA(0, 0, 0, 110));
+    cv_glass_ex(u->cv, kx, y + 3.0f, kw, 16.0f, VT_R_SM,
+                ui_mix(VT_RGBA(244, 244, 245, 150), VT_RGBA(24, 24, 27, 175), k), 0.1f);
+    cv_layer(u->cv, prev);
+  }
   cv_text(u->cv, VT_FONT_BODY, x + w + 12.0f, y + 2.0f, label,
           ui_mix(u->th.text, VT_RGBA(255, 255, 255, 255), hv));
   return changed;
@@ -417,7 +428,7 @@ int ui_segmented(vt_ui *u, uint32_t id, float x, float y, float w, float h,
 }
 
 int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
-           int selected) {
+           int selected, float label_alpha) {
   int hover = ui_hover(u, x, y, w, h), clicked = 0;
   float hv;
   if (hover && !selected) u->cursor = UI_CURSOR_HAND;
@@ -427,10 +438,15 @@ int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char
    * tabs); here the hover wash and the label fade in. */
   hv = ui_hover_anim(u, id, hover && !selected);
   if (hv > 0.0f) cv_rect(u->cv, x, y, w, h, VT_R_SM, VT_RGBA(255, 255, 255, (int)(16.0f * hv)));
-  cv_text(u->cv, VT_FONT_BODY, x + 16.0f,
-          y + (h - u->cv->fonts->f[VT_FONT_BODY].ascent -
-               u->cv->fonts->f[VT_FONT_BODY].descent) * 0.5f,
-          label, selected ? u->th.text : ui_mix(u->th.text_dim, u->th.text, hv));
+  if (label_alpha > 0.01f) {
+    cv_clip_push(u->cv, x, y, w, h);
+    cv_text(u->cv, VT_FONT_BODY, x + 44.0f,
+            y + (h - u->cv->fonts->f[VT_FONT_BODY].ascent -
+                 u->cv->fonts->f[VT_FONT_BODY].descent) * 0.5f,
+            label,
+            ui_fade(selected ? u->th.text : ui_mix(u->th.text_dim, u->th.text, hv), label_alpha));
+    cv_clip_pop(u->cv);
+  }
   return clicked;
 }
 
@@ -517,7 +533,7 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
     const kb_key *k;
     for (k = rows[r]; k->label; k++) {
       float w = k->width * unit;
-      int t = bit(target, k->key), d = bit(down, k->key);
+      int t = bit(target, k->key), d = bit(down, k->key), glassy, prev_layer = 0;
       uint32_t bg = d ? u->th.key_down : (t ? u->th.key_target : u->th.key);
       uint32_t fg = (t || d) ? u->th.accent_text : u->th.key_text;
       /* Keys light up at once when pressed and fade out after. */
@@ -535,7 +551,19 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
         fg = VT_RGBA(255, 255, 255, 255);
       }
       if (!d && lit > 0.0f) bg = ui_mix(bg, u->th.key_down, lit);
-      cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, VT_R_SM, bg);
+      /* The keys to press float: raised keycaps of glass in their colour,
+       * bending the keyboard beneath them, with a soft shadow. */
+      glassy = t && !d && !heat;
+      if (glassy) {
+        prev_layer = u->cv->layer;
+        cv_layer(u->cv, 1);
+        cv_shadow(u->cv, px + gap, py + gap + unit * 0.06f, w - 2.0f * gap, unit - 2.0f * gap,
+                  VT_R_SM, unit * 0.12f, VT_RGBA(0, 0, 0, 150));
+        cv_glass_ex(u->cv, px + gap, py + gap - unit * 0.03f, w - 2.0f * gap, unit - 2.0f * gap,
+                    VT_R_SM, (bg & 0x00FFFFFFu) | (205u << 24), 0.15f);
+      } else {
+        cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, VT_R_SM, bg);
+      }
       if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 34.0f) {
         /* The key, and below it the finger that presses it. */
         cv_text_center(u->cv,
@@ -560,6 +588,7 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
                                                          : VT_FONT_BODY,
                        px, py, w, unit, k->label, fg);
       }
+      if (glassy) cv_layer(u->cv, prev_layer);
       px += w;
     }
   }
