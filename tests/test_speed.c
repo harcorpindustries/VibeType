@@ -176,12 +176,17 @@ int main(void) {
   frame_with(a, 0, "zzzz-nothing");
   frame_with(a, UI_KEY_ESCAPE, NULL);
   VT_CHECK(!a->palette_open);
-  /* a chord found by its output jumps to it in the list */
+  /* Down picks the next match ("Speed test" page, then "New speed test");
+   * none of these open other programs */
+  a->screen = VT_SCREEN_HOME;
   frame_with(a, UI_KEY_PALETTE, NULL);
-  frame_with(a, 0, "the");
-  frame_with(a, UI_KEY_DOWN, NULL); /* past the pages and actions that match */
+  frame_with(a, 0, "speed");
+  frame_with(a, UI_KEY_DOWN, NULL);
+  VT_CHECK_EQ_INT(a->palette_sel, 1);
   frame_with(a, UI_KEY_ENTER, NULL);
   VT_CHECK(!a->palette_open);
+  VT_CHECK_EQ_INT(a->screen, VT_SCREEN_SPEED);
+  VT_CHECK(!a->tt.started); /* a fresh test */
 
   /* Practice timing: from the word appearing (when the page is shown, not
    * when the app started) to the last key of the chord going down. */
