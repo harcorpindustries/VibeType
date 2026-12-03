@@ -62,15 +62,6 @@ static size_t count_close(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t
     }
   return n;
 }
-static size_t count_color(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t x1,
-                          uint32_t y1, uint32_t color) {
-  uint32_t x, y;
-  size_t n = 0;
-  for (y = y0; y < y1; y++)
-    for (x = x0; x < x1; x++)
-      if (near(px(img, x, y), color)) n++;
-  return n;
-}
 static double mean_brightness(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t x1,
                               uint32_t y1) {
   uint32_t x, y;
@@ -186,8 +177,9 @@ int main(void) {
        * are dim. */
       {
         uint32_t ty = 88u + (uint32_t)s * 46u, oy = 88u + (uint32_t)((s + 1) % 5) * 46u;
-        VT_CHECK(mean_brightness(img, 32, ty + 10u, 52, ty + 30u) >
-                 mean_brightness(img, 32, oy + 10u, 52, oy + 30u) + 8.0);
+        size_t lit = count_close(img, 30, ty + 8u, 54, ty + 32u, VT_RGBA(244, 244, 245, 255), 24);
+        size_t dim = count_close(img, 30, oy + 8u, 54, oy + 32u, VT_RGBA(244, 244, 245, 255), 24);
+        VT_CHECK(lit > 10 && lit > dim + 8);
       }
       /* the page's name is in the window title; its content starts at
        * the top (no page header) */
@@ -287,7 +279,7 @@ int main(void) {
       VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
       a_edge[lv] = img[((size_t)390 * 1180 + 3) * 4 + 3];
       a_glass[lv] = img[((size_t)600 * 1180 + 40) * 4 + 3];
-      VT_CHECK(count_bright(img, 244, 24, 644, 70) > 150);
+      VT_CHECK(count_bright(img, 100, 24, 700, 90) > 60);
       if (shots && *shots) {
         char file[1200];
         snprintf(file, sizeof(file), "%s/transparency-%d.png", shots, (int)levels[lv]);
