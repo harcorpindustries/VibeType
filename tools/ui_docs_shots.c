@@ -137,6 +137,25 @@ int main(int argc, char **argv) {
   shot(a, out, "add-chord", 1040.0f, 189.0f);
   a->f_keys[0] = a->f_output[0] = '\0';
 
+  /* 2b. importing chords from a file */
+  a->import_open = 1;
+  snprintf(a->f_import, sizeof(a->f_import), "~/Downloads/team-chords.csv");
+  shot(a, out, "import", -100.0f, -100.0f);
+  a->import_open = 0;
+  a->f_import[0] = '\0';
+  a->ui.focus = 0;
+
+  /* 2c. Undo, after an import or a delete */
+  a->undo_before = (char *)calloc(1, 1);
+  a->undo_after = (char *)calloc(1, 1);
+  snprintf(a->undo_msg, sizeof(a->undo_msg), "Removed c+l+;");
+  a->undo_until = a->now + 5.0;
+  shot(a, out, "undo", -100.0f, -100.0f);
+  free(a->undo_before);
+  free(a->undo_after);
+  a->undo_before = a->undo_after = NULL;
+  a->undo_until = 0.0;
+
   /* 3. practice in progress */
   a->screen = VT_SCREEN_PRACTICE;
   a->unlocked = 10;

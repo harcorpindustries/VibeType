@@ -93,7 +93,7 @@ for its own permissions and only checks your terminal when the service is not ru
 
 ```text
 $ vibetype doctor
-VibeType 0.18.0, input backend linux-evdev, simd avx2
+VibeType 0.19.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running and reading the keyboard
@@ -360,6 +360,34 @@ Remove one of your chords with **×**. Pack chords cannot be removed one by one;
 switch the pack off in Settings instead, or add your own chord with the same keys
 (yours always wins).
 
+Removed one by mistake? A bar at the bottom of the window says what changed. Press
+**Undo** (or **⌘Z** on macOS, **Ctrl+Z** elsewhere) within ten seconds to put it back.
+The same bar appears after an import.
+
+![Undo after removing a chord](images/undo.png)
+
+### Import and export
+
+**Export** (top right of the Chords page) saves your own chords as a CSV file in your
+**Downloads** folder (`vibetype-chords.csv`). Pack chords are left out. An earlier export
+is never overwritten: the next one is named `vibetype-chords-2.csv`, and so on. To save
+them as a chord file (`.toml`), search for **Export chords as a chord file** (Cmd/Ctrl+K).
+
+**Import** adds chords from a file to yours. Type or paste the file's path, or just
+**drop the file on the VibeType window**, on any page. Where you already use the same
+keys, your chord stays and theirs is skipped. Undo takes the whole import back out.
+
+![Importing chords](images/import.png)
+
+| File | What it holds |
+|------|---------------|
+| CSV (`.csv`, or tab-separated `.tsv`) | One chord per row: `keys,output`, then optionally `action` and `app`. A first row naming the columns (`keys`, `output`, `action`, `app`, `kind`) lets them come in any order. Keys with spaces and no `+` are a sequence. Spreadsheets save this format. |
+| Chord file (`.toml`) | One you exported, or someone else's: chords, sequences, actions and per-chord timing. Their settings are not imported, and neither are chords that control VibeType itself. |
+| Plover dictionary (`.json`) | Steno entries that are one stroke and plain text. They go on the keys Plover's keyboard mode uses (`S-` on A, `T-` on W, `K-` on S, ...). Entries with Plover formatting such as `{^ing}`, several strokes or the number bar are skipped. Steno chords use many keys that are next to each other, so check their typing risk. |
+
+At most 2000 chords come in with one import. From the command line you can set
+the limit with `--limit N`, or remove it with `--limit 0`.
+
 ## 8. Settings
 
 ![Settings page](images/settings.png)
@@ -524,6 +552,8 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | `vibetype list` | All chords and how often each was used since the service started |
 | `vibetype check` | Typing risk of every chord |
 | `vibetype packs` / `packs enable NAME` / `packs disable NAME` | Built-in chord packs |
+| `vibetype import FILE [--format csv\|toml\|plover] [--limit N] [--dry-run]` | Add chords from a CSV, a chord file or a Plover dictionary. It keeps a copy of your chord file first, as `chords.toml.before-import`. `--dry-run` only tells you what it would add. |
+| `vibetype export FILE [--format csv\|toml]` | Save your chords. The format comes from the file name; `-` prints them. |
 | `vibetype reload` | Reload the chord file now |
 | `vibetype sound on` / `off` / `test` | Key sounds on or off, or play a sample |
 | `vibetype doctor` | Check permissions and known conflicts |

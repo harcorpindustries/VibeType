@@ -121,6 +121,10 @@ static void usage(void) {
       "  ui                     open the VibeType window (chords, practice, settings)\n"
       "  check                  rate how likely each chord fires during normal typing\n"
       "  packs [enable|disable NAME]  built-in chord packs (english-core, python, ...)\n"
+      "  import FILE [--format csv|toml|plover] [--limit N] [--dry-run]\n"
+      "                         add chords from a CSV, a chord file or a Plover dictionary\n"
+      "  export FILE [--format csv|toml]\n"
+      "                         save your chords to share or back up (FILE - : print them)\n"
       "  sound [on|off|test]    mechanical key sounds (settings: sound_volume, sound_profile)\n"
       "  doctor                 check permissions and conflicts\n"
       "  config-path            print the chord file location\n"
@@ -402,6 +406,78 @@ static int cmd_packs(const char *config, const char *sock, int argc, char **argv
   return 0;
 }
 
+/* vibetype import FILE [--format F] [--limit N] [--dry-run] */
+static int cmd_import(const char *config, const char *sock, int argc, char **argv) {
+  vt_format fmt = VT_FORMAT_AUTO;
+  vt_import_result r;
+  const char *f = opt_value(argc, argv, "--format"), *lim = opt_value(argc, argv, "--limit");
+  int dry = has_flag(argc, argv, "--dry-run");
+  size_t limit = VT_IMPORT_LIMIT;
+  char err[600], backup[1100];
+  if (argc < 3 || argv[2][0] == '-') {
+    fprintf(stderr, "usage: vibetype import FILE [--format csv|toml|plover] [--limit N] [--dry-run]\n");
+    return 1;
+  }
+  if (f && vt_format_parse(f, &fmt) != 0) {
+    fprintf(stderr, "unknown format '%s' (csv, toml or plover)\n", f);
+    return 1;
+  }
+  if (lim) limit = (size_t)strtoul(lim, NULL, 10);
+  /* a copy of the chord file as it was, to go back to */
+  snprintf(backup, sizeof(backup), "%s.before-import", config);
+  if (!dry) {
+    size_t n = 0;
+    char *old;
+    vt_ensure_config(config);
+    old = vt_read_file(config, &n);
+    if (!old || vt_write_file(backup, old, n) != 0) {
+      free(old);
+      fprintf(stderr, "cannot save a copy of %s first\n", config);
+      return 1;
+    }
+    free(old);
+  }
+  if (vt_cfg_import(config, argv[2], fmt, limit, dry, &r, err, sizeof(err)) != 0) {
+    fprintf(stderr, "not imported: %s\n", err);
+    return 1;
+  }
+  printf("%s %zu chord%s from %s (%s)\n", dry ? "would add" : "added", r.added,
+         r.added == 1 ? "" : "s", argv[2], vt_format_name(r.format));
+  if (r.existing) printf("  %zu skipped: you already use those keys\n", r.existing);
+  if (r.bad) printf("  %zu skipped: not something a chord can do here\n", r.bad);
+  if (r.over) printf("  %zu left out by the limit of %zu (use --limit N, 0 for all)\n", r.over, limit);
+  if (!dry && r.added) {
+    char *resp = vt_ipc_request(sock, "reload", 3000);
+    free(resp);
+    printf("Your chord file as it was before: %s\n", backup);
+  }
+  return 0;
+}
+
+/* vibetype export FILE [--format F] */
+static int cmd_export(const char *config, int argc, char **argv) {
+  vt_format fmt = VT_FORMAT_AUTO;
+  const char *f = opt_value(argc, argv, "--format");
+  size_t n = 0;
+  char err[600];
+  if (argc < 3 || (argv[2][0] == '-' && argv[2][1])) {
+    fprintf(stderr, "usage: vibetype export FILE [--format csv|toml]   (FILE - : print them)\n");
+    return 1;
+  }
+  if (f && (vt_format_parse(f, &fmt) != 0 || fmt == VT_FORMAT_PLOVER)) {
+    fprintf(stderr, "unknown format '%s' (csv or toml)\n", f);
+    return 1;
+  }
+  if (fmt == VT_FORMAT_AUTO && !strcmp(argv[2], "-")) fmt = VT_FORMAT_TOML;
+  vt_ensure_config(config);
+  if (vt_cfg_export(config, argv[2], fmt, &n, err, sizeof(err)) != 0) {
+    fprintf(stderr, "not exported: %s\n", err);
+    return 1;
+  }
+  if (strcmp(argv[2], "-")) printf("exported %zu chord%s to %s\n", n, n == 1 ? "" : "s", argv[2]);
+  return 0;
+}
+
 /* Runs the uninstaller that the installer placed next to the binary. */
 static int cmd_uninstall(void) {
   char exe[1024], script[1200], line[1400];
@@ -662,6 +738,8 @@ int vt_cli_main(int argc, char **argv) {
   if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
   if (!strcmp(cmd, "check")) return cmd_check(config);
   if (!strcmp(cmd, "packs")) return cmd_packs(config, sock, argc, argv);
+  if (!strcmp(cmd, "import")) return cmd_import(config, sock, argc, argv);
+  if (!strcmp(cmd, "export")) return cmd_export(config, argc, argv);
   if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
   if (!strcmp(cmd, "update"))
     return vt_cmd_update(argc > 2 && !strcmp(argv[2], "--check"));

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "daemon.h"
 #include "sys.h"
 #include "vibetype/dict.h"
 
@@ -214,4 +215,153 @@ int vt_cfg_remove_entry(const char *path, int line, char *err, size_t errlen) {
     return -1;
   }
   return validate_and_write(path, nt, err, errlen);
+}
+
+/* ---- import and export ------------------------------------------------ */
+
+static const char *base_name(const char *p) {
+  const char *b = p, *s;
+  for (s = p; *s; s++)
+    if (*s == '/' || *s == '\\') b = s + 1;
+  return b;
+}
+
+int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format fmt,
+                       const char *name, size_t limit, int dry_run, vt_import_result *r,
+                       char *err, size_t errlen) {
+  vt_dict cur, in;
+  char *old = NULL, *combined = NULL;
+  size_t old_len = 0, i, add_len = 0;
+  char **blocks = NULL;
+  int rc = -1;
+
+  memset(r, 0, sizeof(*r));
+  if (fmt == VT_FORMAT_AUTO) fmt = vt_format_guess(name, text, len);
+  r->format = fmt;
+  if (vt_ensure_config(path) != 0 || !(old = vt_read_file(path, &old_len))) {
+    snprintf(err, errlen, "cannot read %s", path);
+    return -1;
+  }
+  vt_dict_init(&cur);
+  vt_dict_init(&in);
+  if (vt_dict_load_string(&cur, old, old_len, err, errlen) != 0) {
+    char why[400];
+    snprintf(why, sizeof(why), "%s", err);
+    snprintf(err, errlen, "fix your chord file first: %s", why);
+    goto done;
+  }
+  if (vt_import_parse(&in, text, len, fmt, &r->bad, err, errlen) != 0) goto done;
+  blocks = (char **)calloc(in.n_entries + 1, sizeof(char *));
+  if (!blocks) {
+    snprintf(err, errlen, "out of memory");
+    goto done;
+  }
+  for (i = 0; i < in.n_entries; i++) {
+    const vt_entry *e = &in.entries[i];
+    vt_entry probe = *e;
+    if (limit && r->added >= limit) {
+      r->over++;
+      continue;
+    }
+    probe.pack = NULL;
+    /* the same keys (for the same app) are yours already: keep yours */
+    if (vt_dict_add(&cur, &probe) != 0) {
+      r->existing++;
+      continue;
+    }
+    blocks[r->added] = vt_entry_toml(e);
+    if (!blocks[r->added]) {
+      snprintf(err, errlen, "out of memory");
+      goto done;
+    }
+    add_len += strlen(blocks[r->added]) + 1;
+    r->added++;
+  }
+  if (r->added == 0 || dry_run) {
+    rc = 0;
+    goto done;
+  }
+  {
+    char head[400];
+    size_t n;
+    snprintf(head, sizeof(head), "\n# Imported from %.200s (%s)\n", name ? base_name(name) : "a file",
+             vt_format_name(fmt));
+    combined = (char *)malloc(old_len + strlen(head) + add_len + 2);
+    if (!combined) {
+      snprintf(err, errlen, "out of memory");
+      goto done;
+    }
+    memcpy(combined, old, old_len);
+    n = old_len;
+    if (n && combined[n - 1] != '\n') combined[n++] = '\n';
+    memcpy(combined + n, head, strlen(head));
+    n += strlen(head);
+    for (i = 0; i < r->added; i++) {
+      size_t bl = strlen(blocks[i]);
+      if (i) combined[n++] = '\n';
+      memcpy(combined + n, blocks[i], bl);
+      n += bl;
+    }
+    combined[n] = '\0';
+    rc = validate_and_write(path, combined, err, errlen); /* frees combined */
+    combined = NULL;
+  }
+done:
+  if (blocks) {
+    for (i = 0; i < in.n_entries; i++) free(blocks[i]);
+    free(blocks);
+  }
+  free(combined);
+  free(old);
+  vt_dict_free(&cur);
+  vt_dict_free(&in);
+  return rc;
+}
+
+int vt_cfg_import(const char *path, const char *file, vt_format fmt, size_t limit, int dry_run,
+                  vt_import_result *r, char *err, size_t errlen) {
+  size_t len = 0;
+  char *text = vt_read_file(file, &len);
+  int rc;
+  memset(r, 0, sizeof(*r));
+  if (!text) {
+    snprintf(err, errlen, "cannot read %s", file);
+    return -1;
+  }
+  rc = vt_cfg_import_text(path, text, len, fmt, file, limit, dry_run, r, err, errlen);
+  free(text);
+  return rc;
+}
+
+int vt_cfg_export(const char *path, const char *out, vt_format fmt, size_t *count, char *err,
+                  size_t errlen) {
+  vt_dict d;
+  char *text;
+  size_t len = 0, n = 0;
+  int rc = 0;
+  if (fmt == VT_FORMAT_AUTO) fmt = vt_format_guess(out, "", 0);
+  if (fmt == VT_FORMAT_PLOVER) {
+    snprintf(err, errlen, "chords can be exported as a chord file (.toml) or CSV (.csv)");
+    return -1;
+  }
+  vt_dict_init(&d);
+  if (vt_dict_load_file(&d, path, err, errlen) != 0) {
+    vt_dict_free(&d);
+    return -1;
+  }
+  text = vt_export_text(&d, fmt, &len, &n);
+  vt_dict_free(&d);
+  if (!text) {
+    snprintf(err, errlen, "out of memory");
+    return -1;
+  }
+  if (!strcmp(out, "-")) {
+    fwrite(text, 1, len, stdout);
+  } else if (vt_write_file(out, text, len) != 0) {
+    snprintf(err, errlen, "cannot write %s", out);
+    rc = -1;
+  }
+  free(text);
+  if (count) *count = n;
+  return rc;
 }

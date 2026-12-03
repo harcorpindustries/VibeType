@@ -52,6 +52,23 @@ static void flash(vt_app *a, int ok, const char *msg) {
   a->flash_until = a->now + 4.0;
 }
 
+/* Export saves to Downloads (else the home folder). */
+static void export_dir_default(char *buf, size_t cap) {
+#if defined(_WIN32)
+  const char *home = getenv("USERPROFILE");
+  const char *sep = "\\";
+#else
+  const char *home = getenv("HOME");
+  const char *sep = "/";
+#endif
+  if (!home || !*home) {
+    snprintf(buf, cap, ".");
+    return;
+  }
+  snprintf(buf, cap, "%s%sDownloads", home, sep);
+  if (!vt_file_exists(buf)) snprintf(buf, cap, "%s", home);
+}
+
 /* ---- service --------------------------------------------------------- */
 
 static void save_progress(vt_app *a);
@@ -771,6 +788,7 @@ void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
   vt_corpus_builtin(&a->corpus);
   snprintf(a->conflict_engine, sizeof(a->conflict_engine), "CPU");
   vt_ensure_config(a->config_path);
+  export_dir_default(a->export_dir, sizeof(a->export_dir));
   load_dict(a);
   tt_new(a, 0);
   a->focused = 1;
@@ -789,13 +807,17 @@ void vt_app_shutdown(vt_app *a) {
   vt_tt_free(&a->tt);
   free(a->chord_word_store);
   free((void *)a->chord_words);
+  free(a->undo_before);
+  free(a->undo_after);
+  a->undo_before = a->undo_after = NULL;
 }
 
 int vt_app_captures_keys(const vt_app *a) {
   /* recording a chord takes every key; the palette and text fields (the
    * speed test's custom text) take typing when they have it */
   if (a->recording) return 1;
-  if (a->palette_open || a->setup_open || (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker))
+  if (a->palette_open || a->setup_open || a->import_open ||
+      (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker))
     return 0;
   return a->screen == VT_SCREEN_PRACTICE || (a->screen == VT_SCREEN_SPEED && !a->ui.focus);
 }
@@ -1256,6 +1278,7 @@ double vt_app_next_wakeup(const vt_app *a) {
   }
   if (a->next_target_at > 0.0 && a->next_target_at < w) w = a->next_target_at;
   if (a->flash_until > a->now && a->flash_until < w) w = a->flash_until;
+  if (a->undo_until > a->now && a->undo_until < w) w = a->undo_until;
   if (a->ui.focus && a->now + 0.5 < w) w = a->now + 0.5; /* caret blink */
   if (a->animating) w = a->now + 1.0 / 120.0;
   if (a->screen == VT_SCREEN_SPEED && a->tt.started && !a->tt.done && a->now + 1.0 / 30.0 < w)
@@ -1324,6 +1347,276 @@ static void one_line(const char *s, char *out, size_t cap) {
 /* Title of a scrolling page: a floating glass bar that stays at the top
  * while the page scrolls up under it. */
 
+/* ---- import, export and undo ------------------------------------------ */
+
+static void undo_clear(vt_app *a) {
+  free(a->undo_before);
+  free(a->undo_after);
+  a->undo_before = a->undo_after = NULL;
+  a->undo_until = 0.0;
+  a->undo_msg[0] = '\0';
+}
+
+/* After a change to the chord file: `before` (taken over) is what it was.
+ * Undo puts it back while the file is still as the change left it. */
+static void undo_arm(vt_app *a, char *before, const char *msg) {
+  undo_clear(a);
+  a->undo_after = vt_read_file(a->config_path, NULL);
+  if (!a->undo_after) {
+    free(before);
+    return;
+  }
+  a->undo_before = before;
+  snprintf(a->undo_msg, sizeof(a->undo_msg), "%.150s", msg);
+  a->undo_until = a->now + 10.0;
+  a->flash[0] = '\0'; /* the undo bar says it */
+}
+
+int vt_app_undo(vt_app *a) {
+  char *cur;
+  if (!a->undo_before || a->now >= a->undo_until) return -1;
+  cur = vt_read_file(a->config_path, NULL);
+  if (!cur || strcmp(cur, a->undo_after) != 0) {
+    free(cur);
+    undo_clear(a);
+    flash(a, 0, "Not undone: the chord file changed since");
+    return -1;
+  }
+  free(cur);
+  if (vt_write_file(a->config_path, a->undo_before, strlen(a->undo_before)) != 0) {
+    undo_clear(a);
+    flash(a, 0, "Not undone: cannot write the chord file");
+    return -1;
+  }
+  undo_clear(a);
+  service_cmd(a, "reload");
+  load_dict(a);
+  flash(a, 1, "Undone");
+  return 0;
+}
+
+static const char *file_part(const char *p) {
+  const char *b = p, *s;
+  for (s = p; *s; s++)
+    if (*s == '/' || *s == '\\') b = s + 1;
+  return b;
+}
+
+int vt_app_import(vt_app *a, const char *path) {
+  vt_import_result r;
+  char err[600], msg[400], more[200], *before;
+  size_t n = 0;
+  vt_ensure_config(a->config_path);
+  before = vt_read_file(a->config_path, NULL);
+  a->screen = VT_SCREEN_CHORDS;
+  if (!before || vt_cfg_import(a->config_path, path, VT_FORMAT_AUTO, VT_IMPORT_LIMIT, 0, &r, err,
+                               sizeof(err)) != 0) {
+    if (!before) snprintf(err, sizeof(err), "cannot read %.500s", a->config_path);
+    free(before);
+    snprintf(msg, sizeof(msg), "Not imported: %.300s", err);
+    flash(a, 0, msg);
+    return -1;
+  }
+  a->import_open = 0;
+  a->ui.focus = 0;
+  more[0] = '\0';
+  if (r.existing)
+    n += (size_t)snprintf(more + n, sizeof(more) - n, "%zu already yours", r.existing);
+  if (r.bad && n < sizeof(more))
+    n += (size_t)snprintf(more + n, sizeof(more) - n, "%s%zu could not be used", n ? ", " : "",
+                          r.bad);
+  if (r.over && n < sizeof(more))
+    snprintf(more + n, sizeof(more) - n, "%s%zu over the limit of %d", n ? ", " : "", r.over,
+             VT_IMPORT_LIMIT);
+  if (r.added == 0) {
+    free(before);
+    snprintf(msg, sizeof(msg), "Nothing new in %.120s%s%s%s", file_part(path), more[0] ? " (" : "",
+             more, more[0] ? ")" : "");
+    flash(a, 0, msg);
+    return 0;
+  }
+  snprintf(msg, sizeof(msg), "Imported %zu chord%s from %.60s", r.added, r.added == 1 ? "" : "s",
+           file_part(path));
+  undo_arm(a, before, msg);
+  if (more[0]) {
+    snprintf(msg, sizeof(msg), "Skipped: %s", more);
+    flash(a, 1, msg);
+  }
+  service_cmd(a, "reload");
+  load_dict(a);
+  return (int)r.added;
+}
+
+void vt_app_drop(vt_app *a, const char *path) {
+  a->palette_open = 0;
+  vt_app_setup(a, 0);
+  if (a->recording) rec_finish(a, 0);
+  vt_app_import(a, path);
+}
+
+int vt_app_export(vt_app *a, int csv, char *out, size_t cap) {
+  char path[1200], err[600], msg[1400];
+  const char *ext = csv ? "csv" : "toml";
+#if defined(_WIN32)
+  const char *sep = "\\";
+#else
+  const char *sep = "/";
+#endif
+  size_t n = 0;
+  int i;
+  snprintf(path, sizeof(path), "%s%svibetype-chords.%s", a->export_dir, sep, ext);
+  for (i = 2; vt_file_exists(path) && i < 1000; i++) /* never over an earlier one */
+    snprintf(path, sizeof(path), "%s%svibetype-chords-%d.%s", a->export_dir, sep, i, ext);
+  if (vt_cfg_export(a->config_path, path, csv ? VT_FORMAT_CSV : VT_FORMAT_TOML, &n, err,
+                    sizeof(err)) != 0) {
+    snprintf(msg, sizeof(msg), "Not exported: %.300s", err);
+    flash(a, 0, msg);
+    return -1;
+  }
+  snprintf(msg, sizeof(msg), "Exported %zu chord%s to %s", n, n == 1 ? "" : "s", path);
+  flash(a, 1, msg);
+  if (out) snprintf(out, cap, "%s", path);
+  return 0;
+}
+
+static void import_open(vt_app *a) {
+  if (a->recording) rec_finish(a, 0);
+  a->import_open = 1;
+  a->ui.focus = ui_id("import_path", 0);
+}
+
+/* A path as typed or pasted: no quotes around it, ~ for the home folder. */
+static void clean_path(const char *in, char *out, size_t cap) {
+  size_t n;
+  const char *home;
+  while (*in == ' ') in++;
+  n = strlen(in);
+  while (n && (in[n - 1] == ' ' || in[n - 1] == '\n' || in[n - 1] == '\r')) n--;
+  if (n >= 2 && ((in[0] == '"' && in[n - 1] == '"') || (in[0] == '\'' && in[n - 1] == '\''))) {
+    in++;
+    n -= 2;
+  }
+#if defined(_WIN32)
+  home = getenv("USERPROFILE");
+#else
+  home = getenv("HOME");
+#endif
+  if (n && in[0] == '~' && (n == 1 || in[1] == '/' || in[1] == '\\') && home)
+    snprintf(out, cap, "%s%.*s", home, (int)(n - 1), in + 1);
+  else
+    snprintf(out, cap, "%.*s", (int)n, in);
+}
+
+/* Import chords: a path (or a file dropped on the window) and what files work. */
+static void import_panel(vt_app *a, float w, float h) {
+  vt_ui *u = &a->ui;
+  vt_canvas *cv = u->cv;
+  static const char *const formats[3][2] = {
+      {"CSV (.csv)", "Columns keys and output, then action and app if you like. Spreadsheets save it."},
+      {"Chord file (.toml)", "One you exported, or a friend's: chords, sequences and actions."},
+      {"Plover dictionary (.json)", "One-stroke words, on the keys Plover's keyboard mode uses."}};
+  float pw = w - 120.0f > 640.0f ? 640.0f : w - 120.0f, px = (w - pw) * 0.5f, py = 80.0f;
+  float ph = 330.0f, fy;
+  uint32_t fid = ui_id("import_path", 0);
+  int go, k;
+  if (!a->import_open) return;
+  if (u->in.keys & UI_KEY_ESCAPE) {
+    a->import_open = 0;
+    u->focus = 0;
+    return;
+  }
+  if (ph > h - 2.0f * py) ph = h - 2.0f * py;
+  if (u->in.mouse_pressed && !ui_hover(u, px, py, pw, ph)) {
+    a->import_open = 0;
+    u->focus = 0;
+    return;
+  }
+  cv_layer(cv, 1);
+  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
+  cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
+  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 225));
+  cv_rect(cv, px, py, pw, ph, VT_R, VT_RGBA(32, 32, 36, 242));
+  label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, "Import chords", u->th.text);
+  label(a, VT_FONT_SMALL, px + 24.0f, py + 50.0f,
+        "They are added to yours. Where you already use the keys, your chord stays.",
+        u->th.text_dim);
+  fy = py + 84.0f;
+  for (k = 0; k < 3; k++) {
+    label(a, VT_FONT_BODY, px + 24.0f, fy, formats[k][0], u->th.text);
+    cv_clip_push(cv, px + 230.0f, fy - 4.0f, pw - 254.0f, 26.0f);
+    label(a, VT_FONT_SMALL, px + 230.0f, fy + 2.0f, formats[k][1], u->th.text_dim);
+    cv_clip_pop(cv);
+    fy += 30.0f;
+  }
+  fy += 12.0f;
+  u->focus = fid;
+  go = ui_text_field(u, fid, px + 24.0f, fy, pw - 48.0f, 38.0f, a->f_import, sizeof(a->f_import),
+                     "Path to the file, e.g. ~/Downloads/chords.csv", 1);
+  fy += 50.0f;
+  label(a, VT_FONT_SMALL, px + 24.0f, fy + 10.0f, "Or drop the file on this window.",
+        u->th.text_dim);
+  if (ui_button(u, ui_id("import_cancel", 0), px + pw - 24.0f - 210.0f, fy, 96.0f, 36.0f,
+                "Cancel", 0)) {
+    a->import_open = 0;
+    u->focus = 0;
+  }
+  if (ui_button(u, ui_id("import_go", 0), px + pw - 24.0f - 104.0f, fy, 104.0f, 36.0f, "Import",
+                1))
+    go = 1;
+  if (go && a->import_open) {
+    char path[1024];
+    clean_path(a->f_import, path, sizeof(path));
+    if (!path[0]) flash(a, 0, "Enter the path to a file first");
+    else if (vt_app_import(a, path) >= 0) a->f_import[0] = '\0';
+  }
+  if (a->import_open && a->flash[0] && a->now < a->flash_until && !a->flash_ok) {
+    cv_clip_push(cv, px + 24.0f, fy + 42.0f, pw - 48.0f, 26.0f);
+    label(a, VT_FONT_SMALL, px + 24.0f, fy + 46.0f, a->flash, u->th.bad);
+    cv_clip_pop(cv);
+  }
+  cv_layer(cv, 0);
+}
+
+/* After a delete or an import: what changed, and Undo (also Cmd/Ctrl+Z). */
+static void undo_bar(vt_app *a, float w, float h) {
+  vt_ui *u = &a->ui;
+  vt_canvas *cv = u->cv;
+#if defined(__APPLE__)
+  static const char *hint = "\xe2\x8c\x98Z";
+#else
+  static const char *hint = "Ctrl+Z";
+#endif
+  float tw, bw, bx, by = h - 76.0f, bh = 48.0f;
+  if (!a->undo_before) return;
+  if (a->now >= a->undo_until) {
+    undo_clear(a);
+    return;
+  }
+  if (a->palette_open || a->setup_open || a->import_open) return;
+  if (u->in.keys & UI_KEY_UNDO) {
+    vt_app_undo(a);
+    return;
+  }
+  tw = vt_text_width(cv->fonts, VT_FONT_BODY, a->undo_msg);
+  bw = tw + 24.0f + 16.0f + 84.0f + 12.0f + vt_text_width(cv->fonts, VT_FONT_SMALL, hint) + 20.0f;
+  if (bw > w - 80.0f) bw = w - 80.0f;
+  bx = (w - bw) * 0.5f;
+  cv_layer(cv, 1);
+  cv_shadow(cv, bx, by + 6.0f, bw, bh, VT_R, 18.0f, VT_RGBA(0, 0, 0, 150));
+  cv_glass(cv, bx, by, bw, bh, VT_R, VT_RGBA(39, 39, 42, 225));
+  cv_rect(cv, bx, by, bw, bh, VT_R, VT_RGBA(32, 32, 36, 236));
+  cv_clip_push(cv, bx + 20.0f, by, bw - 140.0f - vt_text_width(cv->fonts, VT_FONT_SMALL, hint), bh);
+  label(a, VT_FONT_BODY, bx + 20.0f, by + 14.0f, a->undo_msg, u->th.text);
+  cv_clip_pop(cv);
+  label(a, VT_FONT_SMALL, bx + bw - 20.0f - vt_text_width(cv->fonts, VT_FONT_SMALL, hint),
+        by + 17.0f, hint, u->th.text_dim);
+  if (ui_button(u, ui_id("undo", 0),
+                bx + bw - 20.0f - vt_text_width(cv->fonts, VT_FONT_SMALL, hint) - 12.0f - 84.0f,
+                by + 8.0f, 84.0f, 32.0f, "Undo", 1))
+    vt_app_undo(a);
+  cv_layer(cv, 0);
+}
+
 /* ---- screens ------------------------------------------------------------ */
 
 static void screen_chords(vt_app *a, float x, float y, float w, float h) {
@@ -1354,10 +1647,17 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   {
     /* right after the heading, on its baseline */
     float sx = x + 20.0f + vt_text_width(u->cv->fonts, VT_FONT_HEAD, "Add a chord") + 16.0f;
-    cv_clip_push(u->cv, sx, fy + 10.0f, x + w - 20.0f - sx, 24.0f);
+    cv_clip_push(u->cv, sx, fy + 10.0f, x + w - 20.0f - 200.0f - sx, 24.0f);
     label(a, VT_FONT_SMALL, sx, fy + 20.0f, sub, a->dict_error[0] ? u->th.bad : u->th.text_dim);
   }
   cv_clip_pop(u->cv);
+  /* chords from a file, and yours to a file */
+  if (ui_button(u, ui_id("f_import", 0), x + w - 20.0f - 190.0f, fy + 12.0f, 90.0f, 30.0f,
+                "Import", 0))
+    import_open(a);
+  if (ui_button(u, ui_id("f_export", 0), x + w - 20.0f - 92.0f, fy + 12.0f, 92.0f, 30.0f,
+                "Export", 0))
+    vt_app_export(a, 1, NULL, 0);
   {
     float fx = x + 20.0f, fw = w - 40.0f, kw = 170.0f, aw = 110.0f, appw = 120.0f;
     float row_y = fy + 54.0f, ow;
@@ -1465,9 +1765,17 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       }
     }
   }
-  if (a->flash[0] && a->now < a->flash_until)
-    label(a, VT_FONT_SMALL, x + w - 18.0f - vt_text_width(u->cv->fonts, VT_FONT_SMALL, a->flash),
-          fy + 20.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
+  if (a->flash[0] && a->now < a->flash_until) {
+    /* over the heading's line, left of Import and Export */
+    float fw2 = vt_text_width(u->cv->fonts, VT_FONT_SMALL, a->flash);
+    float fx2 = x + w - 20.0f - 200.0f - fw2 - 10.0f;
+    if (fx2 < x + 20.0f) fx2 = x + 20.0f;
+    cv_rect(u->cv, fx2 - 8.0f, fy + 12.0f, x + w - 20.0f - 200.0f - fx2 + 8.0f, 30.0f, VT_R_SM,
+            VT_RGBA(24, 24, 27, 235));
+    cv_clip_push(u->cv, fx2, fy + 10.0f, x + w - 20.0f - 200.0f - fx2, 30.0f);
+    label(a, VT_FONT_SMALL, fx2, fy + 20.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
+    cv_clip_pop(u->cv);
+  }
 
   /* list */
   ly = fy + form_h + 16.0f;
@@ -1531,13 +1839,17 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                ui_fade(u->th.text_dim, 0.4f + 0.6f * rh));
     } else if (ui_icon_button(u, ui_id("del", (int)i), x + w - 52.0f, ry + 6.0f, 30.0f, 28.0f,
                               "\xc3\x97", rh, 1)) {
-      char err[512];
-      if (vt_cfg_remove_entry(a->config_path, e->line, err, sizeof(err)) == 0) {
-        flash(a, 1, "Removed");
+      char err[512], msg[200];
+      char *before = vt_read_file(a->config_path, NULL);
+      snprintf(msg, sizeof(msg), "Removed %.150s", keys);
+      if (before && vt_cfg_remove_entry(a->config_path, e->line, err, sizeof(err)) == 0) {
+        undo_arm(a, before, msg); /* takes before */
         service_cmd(a, "reload");
         load_dict(a);
         break;
       }
+      if (!before) snprintf(err, sizeof(err), "cannot read %.400s", a->config_path);
+      free(before);
       snprintf(tmp, sizeof(tmp), "Not removed: %.200s", err);
       flash(a, 0, tmp);
     }
@@ -2058,14 +2370,15 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
 static void draw_icon(vt_canvas *cv, int which, float cx, float cy, uint32_t c);
 
 enum { PAL_GOTO, PAL_NEWTEST, PAL_RECORD, PAL_SOUND_ON, PAL_SOUND_OFF, PAL_RELOAD, PAL_OPENCFG,
-       PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_SETUP, PAL_DRILL, PAL_CHORD };
+       PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_SETUP, PAL_DRILL, PAL_IMPORT,
+       PAL_EXPORT_CSV, PAL_EXPORT_TOML, PAL_CHORD };
 
 typedef struct pal_item {
   int kind, arg;
   char label[96], hint[64];
 } pal_item;
 
-#define PAL_MAX 20
+#define PAL_MAX 24
 
 static int ci_has(const char *hay, const char *needle) {
   size_t n = strlen(needle), i, j;
@@ -2102,6 +2415,9 @@ static int palette_items(vt_app *a, pal_item *out) {
               {PAL_DRILL, 0, "Drill mistakes", "practice"},
               {PAL_SOUND_ON, 0, "Key sounds on", "action"},
               {PAL_SOUND_OFF, 0, "Key sounds off", "action"},
+              {PAL_IMPORT, 0, "Import chords", "action"},
+              {PAL_EXPORT_CSV, 0, "Export chords as CSV", "action"},
+              {PAL_EXPORT_TOML, 0, "Export chords as a chord file", "action"},
               {PAL_RELOAD, 0, "Reload the chord file", "action"},
               {PAL_OPENCFG, 0, "Open the chord file", "action"}};
   int n = 0;
@@ -2183,6 +2499,15 @@ static void palette_run(vt_app *a, const pal_item *it) {
       vt_app_lesson_start(a, it->arg);
       break;
     case PAL_SETUP: vt_app_setup(a, 1); break;
+    case PAL_IMPORT:
+      a->screen = VT_SCREEN_CHORDS;
+      import_open(a);
+      break;
+    case PAL_EXPORT_CSV:
+    case PAL_EXPORT_TOML:
+      a->screen = VT_SCREEN_CHORDS;
+      vt_app_export(a, it->kind == PAL_EXPORT_CSV, NULL, 0);
+      break;
     case PAL_DRILL:
       a->screen = VT_SCREEN_PRACTICE;
       if (!vt_app_drill_mistakes(a)) {
@@ -3873,7 +4198,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   {
     /* While the palette is open, the page behind it takes no clicks. */
     saved_in = u->in;
-    if (a->palette_open || a->setup_open ||
+    if (a->palette_open || a->setup_open || a->import_open ||
         (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker)) {
       u->in.mx = u->in.my = -10000.0f;
       u->in.mouse_pressed = u->in.mouse_released = 0;
@@ -4104,6 +4429,8 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   u->in = saved_in;
   if (a->screen == VT_SCREEN_PRACTICE && !a->palette_open) lesson_panel(a, w, h);
   setup_panel(a, w, h);
+  import_panel(a, w, h);
+  undo_bar(a, w, h);
   palette(a, w, h);
   if (u->moving) a->animating = 1; /* hover and press easing */
   ui_end(u);
