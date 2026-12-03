@@ -1516,7 +1516,7 @@ static void import_panel(vt_app *a, float w, float h) {
       {"Chord file (.toml)", "One you exported, or a friend's: chords, sequences and actions."},
       {"Plover dictionary (.json)", "One-stroke words, on the keys Plover's keyboard mode uses."}};
   float pw = w - 120.0f > 640.0f ? 640.0f : w - 120.0f, px = (w - pw) * 0.5f, py = 80.0f;
-  float ph = 330.0f, fy;
+  float ph = 290.0f, fy;
   uint32_t fid = ui_id("import_path", 0);
   int go, k;
   if (!a->import_open) return;
@@ -1553,13 +1553,21 @@ static void import_panel(vt_app *a, float w, float h) {
   go = ui_text_field(u, fid, px + 24.0f, fy, pw - 48.0f, 38.0f, a->f_import, sizeof(a->f_import),
                      "Path to the file, e.g. ~/Downloads/chords.csv", 1);
   fy += 50.0f;
-  label(a, VT_FONT_SMALL, px + 24.0f, fy + 10.0f, "Or drop the file on this window.",
-        u->th.text_dim);
+  {
+    /* why the last try failed, else where else a file can come from */
+    int failed = a->flash[0] && a->now < a->flash_until && !a->flash_ok;
+    cv_clip_push(cv, px + 24.0f, fy, pw - 48.0f - 230.0f, 36.0f);
+    label(a, VT_FONT_SMALL, px + 24.0f, fy + 10.0f,
+          failed ? a->flash : "Or drop the file on this window.",
+          failed ? u->th.bad : u->th.text_dim);
+    cv_clip_pop(cv);
+  }
   if (ui_button(u, ui_id("import_cancel", 0), px + pw - 24.0f - 210.0f, fy, 96.0f, 36.0f,
                 "Cancel", 0)) {
     a->import_open = 0;
     u->focus = 0;
   }
+  cv_layer(cv, 1); /* a button leaves the layer at 0 */
   if (ui_button(u, ui_id("import_go", 0), px + pw - 24.0f - 104.0f, fy, 104.0f, 36.0f, "Import",
                 1))
     go = 1;
@@ -1568,11 +1576,6 @@ static void import_panel(vt_app *a, float w, float h) {
     clean_path(a->f_import, path, sizeof(path));
     if (!path[0]) flash(a, 0, "Enter the path to a file first");
     else if (vt_app_import(a, path) >= 0) a->f_import[0] = '\0';
-  }
-  if (a->import_open && a->flash[0] && a->now < a->flash_until && !a->flash_ok) {
-    cv_clip_push(cv, px + 24.0f, fy + 42.0f, pw - 48.0f, 26.0f);
-    label(a, VT_FONT_SMALL, px + 24.0f, fy + 46.0f, a->flash, u->th.bad);
-    cv_clip_pop(cv);
   }
   cv_layer(cv, 0);
 }
