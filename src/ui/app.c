@@ -2136,8 +2136,8 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   {
     uint32_t c = !strcmp(a->state, "running") ? u->th.good
                  : (!strcmp(a->state, "offline") ? u->th.bad : u->th.warn);
-    cv_rect(cv, 26.0f, h - 50.0f, side - 42.0f, 1.0f, 0.0f, u->th.border);
-    cv_rect(cv, side * 0.5f - 4.0f, h - 30.0f, 8.0f, 8.0f, 4.0f, c);
+    cv_rect(cv, 28.0f, h - 50.0f, side - 46.0f, 1.0f, 0.0f, u->th.border);
+    cv_rect(cv, 20.0f + (side - 30.0f) * 0.5f - 4.0f, h - 30.0f, 8.0f, 8.0f, 4.0f, c); /* under the icons */
   }
 
   /* When chords cannot work outside this window, say so on every page. */
