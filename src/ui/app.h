@@ -10,6 +10,7 @@
 #include "vibetype/dict.h"
 #include "vibetype/engine.h"
 #include "vibetype/stats.h"
+#include "vibetype/suggest.h"
 #include "vibetype/typing.h"
 
 enum { VT_SCREEN_HOME, VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED,
@@ -26,6 +27,7 @@ typedef struct vt_practice_item {
   int box;        /* Leitner box 0..4 */
   int attempts, correct;
   double last_seen;
+  int trouble; /* recent misses: +2 a miss, +1 slow, -1 clean (kept in progress) */
 } vt_practice_item;
 
 /* Lessons: the practice chords in groups of VT_LESSON_SIZE, in file order. */
@@ -42,7 +44,10 @@ typedef struct vt_lesson_rec {
   int done;      /* passed (two stars or more) */
 } vt_lesson_rec;
 
-enum { VT_PRACTICE_REVIEW, VT_PRACTICE_LESSON };
+/* Review: every chord reached, as they fall due. Lesson: a round of one
+ * lesson. Drill: a round of chords you missed. */
+enum { VT_PRACTICE_REVIEW, VT_PRACTICE_LESSON, VT_PRACTICE_DRILL };
+#define VT_WORK_ON_MAX 3
 
 typedef struct vt_app {
   vt_ui ui;
@@ -119,7 +124,15 @@ typedef struct vt_app {
   int round[VT_ROUND_MAX]; /* item indices, in the order they are asked */
   int round_n, round_pos, round_att, round_ok;
   double round_ms;
+  int round_items[VT_LESSON_SIZE]; /* the round's chords (item indices) */
+  int round_count;
   double round_item_ms[VT_LESSON_SIZE]; /* slowest correct time per chord */
+  int round_roll[VT_LESSON_SIZE];  /* keys pressed apart, per chord */
+  int round_wrong[VT_LESSON_SIZE]; /* another chord fired, per chord */
+  /* a miss being explained: keys pressed apart are timed as they come */
+  double down_t[256];
+  int miss_roll;
+  int prompt_missed; /* this prompt was missed once: a right answer is not clean */
   int round_done;  /* the results card is shown */
   int round_stars, round_new_best;
   int lesson_picker; /* the All lessons panel is open */
@@ -144,7 +157,7 @@ typedef struct vt_app {
   double last_down;      /* time of the latest key press (chord timing) */
   int last_frame_screen;  /* to notice when Practice becomes visible */
   char result[160];
-  int result_ok;
+  int result_ok; /* 1 right, 0 a miss, 2 right but slow */
   double result_time;
   int streak, best_streak;
   double total_ms;
@@ -171,6 +184,10 @@ typedef struct vt_app {
   int speed_saved;
   char stats_path[1100], speed_path[1100];
   double next_stats_load;
+
+  /* chord suggestions (Stats, Home): common words you type without a chord */
+  vt_suggestion sugg[5];
+  size_t n_sugg;
 
   /* settings */
   float set_window, set_overlap;
@@ -215,6 +232,17 @@ int vt_app_lesson_count(const vt_app *a);
 void vt_app_lesson_start(vt_app *a, int lesson);
 /* Back to reviewing every chord reached so far. */
 void vt_app_review(vt_app *a);
+/* After a round: up to VT_WORK_ON_MAX of its chords to work on (missed or
+ * slow), worst first, as item indices. Returns how many. */
+int vt_app_work_on(const vt_app *a, int *items);
+/* A drill: a round of the given chords. vt_app_drill_mistakes drills the
+ * chords missed most lately. Return how many chords (0: nothing to drill). */
+int vt_app_drill(vt_app *a, const int *items, int n);
+int vt_app_drill_mistakes(vt_app *a);
+/* Works the chord suggestions out again from the statistics. */
+void vt_app_suggest(vt_app *a);
+/* A suggestion goes into the Add a chord form (Chords page). */
+void vt_app_use_suggestion(vt_app *a, int i);
 /* Opens (1) or closes (0) the Check setup panel; opening starts the tests over. */
 void vt_app_setup(vt_app *a, int open);
 /* Setup rows: 0 service, 1 keyboard access, 2 secure input, 3 keys reach

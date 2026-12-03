@@ -13,6 +13,7 @@
 #include "gpu.h"
 #include "sys.h"
 #include "vibetype/keys.h"
+#include "vibetype/keys.h"
 #include "vibetype/platform.h"
 #include "vt_png.h"
 
@@ -165,6 +166,33 @@ int main(int argc, char **argv) {
   }
   shot(a, out, "practice", -100.0f, -100.0f);
 
+  /* 3a. a miss explained: the keys came too far apart */
+  memset(a->held, 0, sizeof(a->held));
+  {
+    const vt_keyset *ks = &a->dict.entries[a->items[9].entry].keys;
+    char names[2][16];
+    int k, nk = 0, last = -1;
+    for (k = 0; k < 256 && nk < 2; k++)
+      if (vt_keyset_has(ks, (uint8_t)k)) {
+        const char *nm = vt_key_name((uint8_t)k);
+        snprintf(names[nk], sizeof(names[nk]), "%s", nm ? nm : "?");
+        if (names[nk][0] >= 'a' && names[nk][0] <= 'z' && !names[nk][1])
+          names[nk][0] = (char)(names[nk][0] - 32);
+        nk++;
+        last = k;
+      }
+    memset(a->ui.mark_late, 0, sizeof(a->ui.mark_late));
+    memset(a->ui.mark_bad, 0, sizeof(a->ui.mark_bad));
+    if (last >= 0) a->ui.mark_late[last >> 6] |= 1ull << (last & 63);
+    a->ui.mark_t = a->now - 0.05;
+    snprintf(a->result, sizeof(a->result), "Too far apart: %s came 140 ms after %s (needs under 50 ms)",
+             nk > 1 ? names[1] : "?", names[0]);
+    a->result_ok = 0;
+    a->result_time = a->now - 0.3;
+  }
+  shot(a, out, "practice-miss", -100.0f, -100.0f);
+  memset(a->ui.mark_late, 0, sizeof(a->ui.mark_late));
+
   /* 3b. a lesson just finished, and every lesson at a glance */
   memset(a->held, 0, sizeof(a->held));
   {
@@ -185,7 +213,11 @@ int main(int argc, char **argv) {
   a->round_ok = 15;
   a->round_ms = 15.0 * 588.0;
   for (i = 0; i < VT_LESSON_SIZE; i++) a->round_item_ms[i] = 520.0 + 61.0 * i;
-  a->round_stars = 3;
+  /* two chords to work on */
+  a->round_roll[1] = 2;
+  a->round_wrong[3] = 1;
+  a->round_item_ms[3] = 1380.0;
+  a->round_stars = 2;
   a->round_new_best = 1;
   a->round_done = 1;
   a->target = -1;
@@ -273,6 +305,16 @@ int main(int argc, char **argv) {
       a->speeds[k].chords = k > 3 ? 4 + k : 0;
     }
     a->n_speeds = 12;
+    {
+      /* common words typed without a chord: the suggestions */
+      static const char *const words[] = {"function", "people", "number", "between", "language"};
+      static const int times[] = {64, 41, 38, 27, 22};
+      for (k = 0; k < 5; k++) {
+        int j;
+        for (j = 0; j < times[k]; j++) vt_stats_add_word(&a->stats, words[k]);
+      }
+      vt_app_suggest(a);
+    }
     a->next_stats_load = 1e12;
     a->screen = VT_SCREEN_STATS;
     shot(a, out, "stats", -100.0f, -100.0f);

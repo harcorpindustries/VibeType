@@ -34,6 +34,7 @@ void vt_stats_free(vt_stats *s) {
   }
   free(s->chords);
   free(s->days);
+  free(s->words);
   memset(s, 0, sizeof(*s));
 }
 
@@ -111,6 +112,32 @@ void vt_stats_add_chord(vt_stats *s, const char *spec, const char *output, size_
   s->dirty = 1;
 }
 
+static vt_stats_word *word_named(vt_stats *s, const char *word) {
+  size_t i;
+  vt_stats_word *w;
+  if (!word[0] || strlen(word) >= VT_STATS_WORD_MAX) return NULL;
+  for (i = 0; i < s->n_words; i++)
+    if (strcmp(s->words[i].word, word) == 0) return &s->words[i];
+  if (s->n_words == s->cap_words) {
+    size_t cap = s->cap_words ? s->cap_words * 2 : 64;
+    vt_stats_word *nw = (vt_stats_word *)realloc(s->words, cap * sizeof(*nw));
+    if (!nw) return NULL;
+    s->words = nw;
+    s->cap_words = cap;
+  }
+  w = &s->words[s->n_words++];
+  memset(w, 0, sizeof(*w));
+  snprintf(w->word, sizeof(w->word), "%s", word);
+  return w;
+}
+
+void vt_stats_add_word(vt_stats *s, const char *word) {
+  vt_stats_word *w = word_named(s, word);
+  if (!w) return;
+  w->count++;
+  s->dirty = 1;
+}
+
 uint64_t vt_stats_total_saved(const vt_stats *s) {
   uint64_t t = 0;
   size_t i;
@@ -143,7 +170,8 @@ int vt_stats_save(vt_stats *s, const char *path) {
   snprintf(tmp, sizeof(tmp), "%s.tmp", path);
   f = fopen(tmp, "wb");
   if (!f) return -1;
-  fprintf(f, "# VibeType statistics: counts only (no text, no key order).\n");
+  fprintf(f, "# VibeType statistics: counts only (no text, no key order; words only\n"
+            "# from the built-in list of common words).\n");
   for (i = 0; i < s->n_days; i++) {
     const vt_stats_day *d = &s->days[i];
     fprintf(f, "day\t%s\t%llu\t%llu\t%llu\t%llu\n", d->date, (unsigned long long)d->keys,
@@ -159,6 +187,9 @@ int vt_stats_save(vt_stats *s, const char *path) {
     clean(s->chords[i].output, out, sizeof(out));
     fprintf(f, "chord\t%s\t%llu\t%s\n", spec, (unsigned long long)s->chords[i].count, out);
   }
+  for (i = 0; i < s->n_words; i++)
+    if (s->words[i].count)
+      fprintf(f, "word\t%s\t%llu\n", s->words[i].word, (unsigned long long)s->words[i].count);
   ok = fclose(f) == 0;
   if (!ok) return -1;
   remove(path);
@@ -195,6 +226,9 @@ int vt_stats_load(vt_stats *s, const char *path) {
     } else if (n >= 4 && !strcmp(fields[0], "chord")) {
       vt_stats_chord *c = chord_named(s, fields[1], fields[3]);
       if (c) c->count = strtoull(fields[2], NULL, 10);
+    } else if (n >= 3 && !strcmp(fields[0], "word")) {
+      vt_stats_word *w = word_named(s, fields[1]);
+      if (w) w->count = strtoull(fields[2], NULL, 10);
     }
   }
   fclose(f);

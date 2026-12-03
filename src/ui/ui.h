@@ -69,6 +69,10 @@ typedef struct vt_ui {
   /* keys that just fired a chord: they flash and ripple on the keyboard */
   uint64_t burst[4];
   double burst_t;
+  /* a practice miss: keys that should not have been pressed (red) and keys
+   * that were missing or came late (amber), shown for a moment from mark_t */
+  uint64_t mark_bad[4], mark_late[4];
+  double mark_t;
 } vt_ui;
 
 uint32_t ui_id(const char *s, int n);
