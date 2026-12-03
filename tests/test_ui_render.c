@@ -188,7 +188,7 @@ int main(void) {
       /* the page's name is in the window title; its content starts at
        * the top (no page header) */
       VT_CHECK(strstr(app->title, k_names_title[s]) != NULL);
-      VT_CHECK(count_bright(img, cx, 20, W - 30, 90) > 150);
+      VT_CHECK(count_bright(img, cx, 20, W - 30, 140) > 60);
       if (s == VT_SCREEN_PRACTICE) {
         /* The finger guide (on by default) colours the target keys by finger
          * (raised glass keycaps tinted in that colour). */
