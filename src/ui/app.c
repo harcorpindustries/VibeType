@@ -874,7 +874,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                (a->f_keys[0] && (a->f_sequence || vt_parse_chord_keys(a->f_keys, &ks) > 0));
     form_open = ui_anim(u, ui_id("form_kb", 0), 0, show ? 1.0f : 0.0f, 14.0f);
   }
-  form_h = 124.0f + 96.0f * form_open;
+  form_h = 124.0f + 136.0f * form_open; /* room for a 5-row keyboard of 22 px keys */
   card(a, x, fy, w, form_h);
   label(a, VT_FONT_HEAD, x + 20.0f, fy + 14.0f, "Add a chord", u->th.text);
   if (a->dict_error[0])
@@ -943,13 +943,16 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                  vt_conflict_level_name(a->f_risk), a->corpus.words[a->f_risk_example]);
       else
         snprintf(risk, sizeof(risk), "typing risk: %s", vt_conflict_level_name(a->f_risk));
-      ui_badge(u, x + 20.0f + 340.0f, row_y + 43.0f, risk, bg,
+      ui_badge(u, x + 20.0f + 38.0f + 12.0f +
+                      vt_text_width(u->cv->fonts, VT_FONT_BODY, "sequence (keys one after another)") +
+                      16.0f,
+               row_y + 43.0f, risk, bg,
                a->f_risk >= 2 ? VT_RGBA(20, 20, 20, 255) : u->th.text);
     }
     if (form_open > 0.02f) {
       /* the keys, on a small keyboard */
       vt_keyset ks;
-      float unit = 16.0f + 2.0f * (w > 1200.0f ? 1.0f : 0.0f);
+      float unit = 22.0f;
       memset(&ks, 0, sizeof(ks));
       if (a->recording) memcpy(&ks, a->rec_set, sizeof(ks));
       else if (a->f_sequence || vt_parse_chord_keys(a->f_keys, &ks) < 1) {
