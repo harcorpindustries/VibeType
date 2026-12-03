@@ -37,14 +37,6 @@ static uint32_t px(const uint8_t *img, uint32_t x, uint32_t y) {
   const uint8_t *p = img + ((size_t)y * g_w + x) * 4;
   return VT_RGBA(p[0], p[1], p[2], 255);
 }
-static int near(uint32_t a, uint32_t b) {
-  int i;
-  for (i = 0; i < 3; i++) {
-    int ca = (int)((a >> (8 * i)) & 0xFF), cb = (int)((b >> (8 * i)) & 0xFF);
-    if (ca - cb > 6 || cb - ca > 6) return 0;
-  }
-  return 1;
-}
 /* pixels within tol of a colour in every channel */
 static size_t count_close(const uint8_t *img, uint32_t x0, uint32_t y0, uint32_t x1,
                           uint32_t y1, uint32_t color, int tol) {
