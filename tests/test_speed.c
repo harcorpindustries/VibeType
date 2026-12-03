@@ -183,7 +183,7 @@ int main(void) {
   frame_with(a, UI_KEY_ENTER, NULL);
   VT_CHECK(!a->palette_open);
 
- from the word appearing (when the page is shown, not
+  /* Practice timing: from the word appearing (when the page is shown, not
    * when the app started) to the last key of the chord going down. */
   g_t += 30.0; /* time spent on other pages */
   a->screen = VT_SCREEN_PRACTICE;

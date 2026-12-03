@@ -1715,10 +1715,10 @@ static void speed_results(vt_app *a, float x, float y, float w, float h) {
   label(a, VT_FONT_HUGE, x, y + 18.0f, tmp, u->th.vivid_a);
   {
     /* better than every saved test: say so */
-    size_t k;
+    size_t si;
     double best = 0.0;
-    for (k = 0; k < a->n_speeds; k++)
-      if (a->speeds[k].wpm > best && !(a->speed_saved && k + 1 == a->n_speeds)) best = a->speeds[k].wpm;
+    for (si = 0; si < a->n_speeds; si++)
+      if (a->speeds[si].wpm > best) best = a->speeds[si].wpm;
     if (a->n_speeds > 0 && r.wpm > best + 0.5) {
       float bw2 = vt_text_width(u->cv->fonts, VT_FONT_SMALL, "new best") + 20.0f;
       float tw2 = vt_text_width(u->cv->fonts, VT_FONT_HUGE, tmp);
@@ -2002,6 +2002,12 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
 
 /* ---- Home ------------------------------------------------------------------- */
 
+/* A day as the statistics file writes it: YYYY-MM-DD, local time. */
+static void day_string(time_t t, char out[16]) {
+  struct tm *tmv = localtime(&t); /* the window is single-threaded */
+  if (!tmv || !strftime(out, 16, "%Y-%m-%d", tmv)) out[0] = '\0';
+}
+
 /* Days in a row (to today, or to yesterday if nothing yet today) with
  * at least one chord. */
 static int chord_streak(const vt_app *a) {
@@ -2010,15 +2016,9 @@ static int chord_streak(const vt_app *a) {
   for (d = 0; d < 400; d++) {
     char date[16];
     time_t t = now - (time_t)d * 86400;
-    struct tm tmv;
     size_t i;
     int found = 0;
-#if defined(_WIN32)
-    localtime_s(&tmv, &t);
-#else
-    localtime_r(&t, &tmv);
-#endif
-    strftime(date, sizeof(date), "%Y-%m-%d", &tmv);
+    day_string(t, date);
     for (i = 0; i < a->stats.n_days; i++)
       if (!strcmp(a->stats.days[i].date, date) && a->stats.days[i].chords > 0) found = 1;
     if (found) streak++;
@@ -2115,14 +2115,8 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
         vt_stats_day *today = NULL;
         char date[16];
         time_t t = time(NULL);
-        struct tm tmv;
         size_t k;
-#if defined(_WIN32)
-        localtime_s(&tmv, &t);
-#else
-        localtime_r(&t, &tmv);
-#endif
-        strftime(date, sizeof(date), "%Y-%m-%d", &tmv);
+        day_string(t, date);
         for (k = 0; k < a->stats.n_days; k++)
           if (!strcmp(a->stats.days[k].date, date)) today = &a->stats.days[k];
         snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->chords : 0));
@@ -2150,15 +2144,9 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
         for (d = 0; d < 14; d++) {
           time_t t = time(NULL) - (time_t)(13 - d) * 86400;
           char date[16];
-          struct tm tmv;
           size_t k;
           int on = 0;
-#if defined(_WIN32)
-          localtime_s(&tmv, &t);
-#else
-          localtime_r(&t, &tmv);
-#endif
-          strftime(date, sizeof(date), "%Y-%m-%d", &tmv);
+          day_string(t, date);
           for (k = 0; k < a->stats.n_days; k++)
             if (!strcmp(a->stats.days[k].date, date) && a->stats.days[k].chords > 0) on = 1;
           cv_rect(u->cv, rx + half - 20.0f - (float)(14 - d) * 14.0f, sy + 26.0f, 10.0f, 10.0f, 3.0f,
