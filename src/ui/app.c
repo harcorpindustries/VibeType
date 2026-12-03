@@ -2732,7 +2732,7 @@ static void setup_panel(vt_app *a, float w, float h) {
   cv_layer(cv, 1);
   cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
   cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
-  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 225));
+  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 250)); /* opaque enough to read */
   label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, "Check setup", u->th.text);
   label(a, VT_FONT_SMALL, px + 24.0f, py + 50.0f,
         "These checks are made by the VibeType service itself, which has its own permissions.",
