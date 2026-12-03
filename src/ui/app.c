@@ -73,6 +73,8 @@ static void parse_status(vt_app *a, const char *r) {
       snprintf(a->layout, sizeof(a->layout), "%.159s", line + 7);
     else if (!strncmp(line, "input ", 6))
       snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 6);
+    else if (!strncmp(line, "warning ", 8)) /* running, but typing does not reach it */
+      snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 8);
     else if (!strncmp(line, "sound error ", 12))
       snprintf(a->sound_error, sizeof(a->sound_error), "%.199s", line + 12);
     p = nl ? nl + 1 : NULL;
@@ -118,7 +120,12 @@ static void fix_service(vt_app *a, int waiting) {
   char exe[1024], line[1200];
   if (waiting) {
 #if defined(__APPLE__)
-    vt_platform_open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+    /* the pane for what is missing: Input Monitoring when keys arrive but
+     * typing does not */
+    if (strstr(a->input_error, "Input Monitoring") && strcmp(a->state, "waiting") != 0)
+      vt_platform_open("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent");
+    else if (!strstr(a->input_error, "Secure Keyboard Entry"))
+      vt_platform_open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
 #endif
     a->screen = VT_SCREEN_SETTINGS; /* the Service card says what is missing */
     return;
@@ -2527,7 +2534,8 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
   vt_ui *u = &a->ui;
   char tmp[256];
   float cy = y, half = (w - 16.0f) * 0.5f;
-  int running = !strcmp(a->state, "running"), have = a->n_items > 0, practised = 0, i;
+  int running = !strcmp(a->state, "running") && !a->input_error[0], have = a->n_items > 0;
+  int practised = 0, i;
   (void)h;
   if (a->now >= a->next_stats_load) load_stats(a);
   for (i = 0; i < a->n_items; i++)
@@ -2551,11 +2559,12 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       check_mark(a, x + 20.0f, ry + 8.0f, done[i]);
       label(a, VT_FONT_BODY, x + 54.0f, ry + 9.0f, steps[i], done[i] ? u->th.text_dim : u->th.text);
       if (!done[i]) {
-        const char *act = i == 0 ? (!strcmp(a->state, "waiting") ? "Fix it" : "Start VibeType")
+        int blocked = !strcmp(a->state, "waiting") || (a->service_up && a->input_error[0]);
+        const char *act = i == 0 ? (blocked ? "Fix it" : "Start VibeType")
                           : i == 1 ? "Switch on"
                                    : "Practise";
         if (ui_button(u, ui_id("home_step", i), x + w - 160.0f, ry, 140.0f, 34.0f, act, 1)) {
-          if (i == 0) fix_service(a, !strcmp(a->state, "waiting"));
+          if (i == 0) fix_service(a, blocked);
           else if (i == 1) enable_english(a);
           else a->screen = VT_SCREEN_PRACTICE;
         }
@@ -3284,7 +3293,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     }
   }
   {
-    uint32_t c = !strcmp(a->state, "running") ? u->th.good
+    uint32_t c = !strcmp(a->state, "running") && !a->input_error[0] ? u->th.good
                  : (!strcmp(a->state, "offline") ? u->th.bad : u->th.warn);
     cv_rect(cv, 28.0f, h - 50.0f, side - 46.0f, 1.0f, 0.0f, u->th.border);
     cv_rect(cv, TAB_X + TAB_W * 0.5f - 4.0f, h - 30.0f, 8.0f, 8.0f, 4.0f, c); /* under the icons */

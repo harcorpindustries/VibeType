@@ -6,6 +6,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 #include <time.h>
 
@@ -184,6 +185,17 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
              "Privacy & Security > Accessibility and Input Monitoring");
     free(p);
     return -1;
+  }
+  {
+    /* Without Input Monitoring the tap still starts but sees only
+     * shortcuts; asking puts VibeType in the list (once per process). */
+    static int asked;
+    /* only the service started at login asks (its parent is launchd), never
+     * a copy run by hand or by tests */
+    if (!asked && getppid() == 1 && !CGPreflightListenEventAccess()) {
+      asked = 1;
+      CGRequestListenEventAccess();
+    }
   }
   p->source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, p->tap, 0);
   p->esrc = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);

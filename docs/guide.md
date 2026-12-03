@@ -500,6 +500,21 @@ update to 0.4.2 from an older version (or if you installed a build from elsewher
 VibeType notices within a few seconds. The window's sidebar also shows a warning
 with a **Fix it** button whenever chords only work inside the window.
 
+**macOS: no chords fire anywhere, and key sounds only play for shortcuts such as
+⌘C.** Typing is not reaching VibeType, for one of two reasons. `vibetype status`
+shows a `warning` line with which one, `vibetype doctor` explains it, and the status
+light turns amber.
+
+- **Input Monitoring is off for the VibeType service.** The service started at login
+  needs the permission itself. A terminal that has it does not count, so
+  `vibetype doctor` checks the service and not your terminal. Remove and re-add
+  `vibetype` under **Input Monitoring** as in the steps above. VibeType restarts
+  itself as soon as access is granted.
+- **Another app has Secure Keyboard Entry on.** While any app has it on, macOS
+  hides all typing from keyboard tools (shortcuts still get through). The warning
+  names the app. In Terminal and iTerm2 it is in the app menu (**Secure Keyboard
+  Entry**). Password managers and password fields turn it on while they have focus.
+
 **`state waiting`.** VibeType has no access to the keyboard yet — see
 [section 2](#2-give-vibetype-access-to-the-keyboard). On Linux, remember to log out
 and back in after installing.

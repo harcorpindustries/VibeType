@@ -221,29 +221,43 @@ static int cmd_doctor(const char *config, const char *sock) {
     doctor_line(&t, VT_DOCTOR_WARN, "service is not running (start it with: vibetype start)");
   } else {
     const char *st = strstr(resp, "state "), *in = strstr(resp, "\ninput ");
-    char state[32] = "", why[400] = "";
+    const char *wn = strstr(resp, "\nwarning ");
+    char state[32] = "", why[400] = "", warn[400] = "";
+    int blind = 0;
     if (st) sscanf(st + 6, "%31s", state);
     if (in) sscanf(in + 7, "%399[^\n]", why);
+    if (wn) sscanf(wn + 9, "%399[^\n]", warn);
     if (!strcmp(state, "waiting")) {
       snprintf(msg, sizeof(msg), "service is running but cannot read the keyboard: %s", why);
       doctor_line(&t, VT_DOCTOR_FAIL, msg);
-#if defined(__APPLE__)
-      {
-        char exe[1024];
-        if (vt_self_exe(exe, sizeof(exe)) != 0) snprintf(exe, sizeof(exe), "vibetype");
-        printf("\n  macOS keeps this permission per program file, so after an update the old\n"
-               "  entry can stay switched on without working. To fix it:\n"
-               "    1. System Settings > Privacy & Security > Accessibility: select vibetype\n"
-               "       and remove it with the - button.\n"
-               "    2. Click +, press Cmd+Shift+G, enter  %s  and click Open.\n"
-               "    3. Do the same under Input Monitoring.\n"
-               "  VibeType notices within a few seconds; nothing needs restarting.\n\n",
-               exe);
-      }
-#endif
+      blind = 1;
+    } else if (warn[0] && strstr(warn, "Secure Keyboard Entry")) {
+      /* another app's doing, and usually for a moment */
+      snprintf(msg, sizeof(msg), "service is running, but %s", warn);
+      doctor_line(&t, VT_DOCTOR_WARN, msg);
+    } else if (warn[0]) {
+      snprintf(msg, sizeof(msg), "service is running but does not see typing: %s", warn);
+      doctor_line(&t, VT_DOCTOR_FAIL, msg);
+      blind = 1;
     } else {
       doctor_line(&t, VT_DOCTOR_OK, "service is running and reading the keyboard");
     }
+#if defined(__APPLE__)
+    if (blind) {
+      char exe[1024];
+      if (vt_self_exe(exe, sizeof(exe)) != 0) snprintf(exe, sizeof(exe), "vibetype");
+      printf("\n  macOS keeps these permissions per program file, so after an update the old\n"
+             "  entry can stay switched on without working. To fix it:\n"
+             "    1. System Settings > Privacy & Security > Input Monitoring: select vibetype\n"
+             "       and remove it with the - button.\n"
+             "    2. Click +, press Cmd+Shift+G, enter  %s  and click Open.\n"
+             "    3. Do the same under Accessibility.\n"
+             "  VibeType notices within a few seconds; nothing needs restarting.\n\n",
+             exe);
+    }
+#else
+    (void)blind;
+#endif
     free(resp);
   }
 #if defined(__APPLE__)
