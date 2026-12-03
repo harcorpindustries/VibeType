@@ -647,7 +647,7 @@ static void form_risk(vt_app *a) {
   a->f_risk = -1;
   a->f_risk_example = -1;
   if (a->f_sequence || !a->f_keys[0] || a->corpus.n == 0) return;
-  if (vt_parse_chord_keys(a->f_keys, &ks) != 0) return;
+  if (vt_parse_chord_keys(a->f_keys, &ks) < 1) return; /* returns how many keys */
   {
     uint64_t m = vt_chord_mask64(&ks);
     vt_conflict cf;
@@ -871,7 +871,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   {
     vt_keyset ks;
     int show = a->recording ||
-               (a->f_keys[0] && (a->f_sequence || vt_parse_chord_keys(a->f_keys, &ks) == 0));
+               (a->f_keys[0] && (a->f_sequence || vt_parse_chord_keys(a->f_keys, &ks) > 0));
     form_open = ui_anim(u, ui_id("form_kb", 0), 0, show ? 1.0f : 0.0f, 14.0f);
   }
   form_h = 124.0f + 96.0f * form_open;
@@ -952,7 +952,8 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       float unit = 16.0f + 2.0f * (w > 1200.0f ? 1.0f : 0.0f);
       memset(&ks, 0, sizeof(ks));
       if (a->recording) memcpy(&ks, a->rec_set, sizeof(ks));
-      else if (vt_parse_chord_keys(a->f_keys, &ks) != 0 && a->f_sequence) {
+      else if (a->f_sequence || vt_parse_chord_keys(a->f_keys, &ks) < 1) {
+        memset(&ks, 0, sizeof(ks));
         /* a sequence: light each of its keys */
         const char *p = a->f_keys;
         while (*p) {
