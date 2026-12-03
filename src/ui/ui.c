@@ -38,6 +38,8 @@ void ui_theme_dark(vt_theme *t) {
   t->key_down = VT_RGBA(56, 189, 248, 255); /* sky-400 */
   t->glass = VT_RGBA(39, 39, 42, 140);     /* zinc-800 at 55% */
   t->glass_hi = VT_RGBA(82, 82, 91, 153);  /* zinc-600 at 60% (hover) */
+  t->vivid_a = VT_RGBA(34, 211, 238, 255); /* cyan-400 */
+  t->vivid_b = VT_RGBA(167, 139, 250, 255); /* violet-400 */
 }
 
 void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in) {
@@ -589,6 +591,20 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
                        px, py, w, unit, k->label, fg);
       }
       if (glassy) cv_layer(u->cv, prev_layer);
+      if (bit(u->burst, k->key) && u->in.time - u->burst_t < 0.6) {
+        /* a chord just fired: the key flashes and a ring spreads out */
+        float age = (float)(u->in.time - u->burst_t) / 0.6f, fade = 1.0f - age;
+        float kcx = px + w * 0.5f, kcy = py + unit * 0.5f, rr = unit * (0.45f + 0.9f * age);
+        uint32_t c = (fingers && fingers[k->key] != VT_FINGER_NONE) ? ui_finger_color(fingers[k->key])
+                                                                     : u->th.good;
+        int pl = u->cv->layer;
+        cv_layer(u->cv, 1);
+        cv_glow(u->cv, kcx, kcy, unit * 1.3f, ui_fade(c, 0.55f * fade));
+        cv_frame(u->cv, kcx - rr, kcy - rr, 2.0f * rr, 2.0f * rr, rr, 2.5f * fade + 0.5f,
+                 ui_fade(c, 0.9f * fade));
+        cv_layer(u->cv, pl);
+        u->moving = 1;
+      }
       px += w;
     }
   }

@@ -12,8 +12,8 @@
 #include "vibetype/stats.h"
 #include "vibetype/typing.h"
 
-enum { VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED, VT_SCREEN_STATS,
-       VT_SCREEN_SETTINGS, VT_SCREEN_COUNT };
+enum { VT_SCREEN_HOME, VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED,
+       VT_SCREEN_STATS, VT_SCREEN_SETTINGS, VT_SCREEN_COUNT };
 
 /* Smallest window the pages are laid out for, in logical pixels. */
 #define VT_UI_MIN_WIDTH 980
@@ -56,7 +56,20 @@ typedef struct vt_app {
   float scroll;
   float page_scroll[8]; /* per page, for pages taller than the window */
   float side_col;       /* 1: the sidebar shows icons only (it always does) */
-  char title[64];       /* for the window's title bar: "VibeType — Chords" */
+  char title[64];
+  /* chord recorder (Add a chord): press the keys instead of typing them */
+  int recording;
+  uint64_t rec_held[4], rec_set[4];
+  uint8_t rec_order[16];
+  int n_rec;
+  int f_risk, f_risk_example; /* typing risk of the keys in the form (-1: none) */
+  char f_risk_keys[128];      /* the keys it was worked out for */
+  /* command palette (Cmd+K / Ctrl+K) */
+  int palette_open, palette_sel;
+  char palette_q[128];
+  int hl_entry;               /* a chord the palette jumped to (flashes) */
+  double hl_until;
+  double tt_burst_t;          /* speed test: a chord just typed a word */       /* for the window's title bar: "VibeType — Chords" */
   /* Animation: the sliding tab selection (position and speed). */
   float tab_y, tab_v;
   double anim_time;
@@ -158,6 +171,8 @@ double vt_app_next_wakeup(const vt_app *a);
 float vt_app_transparency(const vt_app *a);
 /* The least opacity glass adds over what shows through (for the GPU). */
 float vt_app_glass_floor(const vt_app *a);
+/* The chord recorder: start listening for the keys of a new chord. */
+void vt_app_record(vt_app *a);
 /* Starts a speed test of your own text (tests use it to know the words). */
 int vt_app_speed_custom(vt_app *a, const char *text);
 /* Compute conflict risk with fn (e.g. the GPU); NULL = CPU reference. */

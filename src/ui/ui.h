@@ -18,11 +18,15 @@ typedef struct vt_theme {
   uint32_t bg, panel, panel2, border, text, text_dim, accent, accent_text, good, bad,
       warn, key, key_text, key_target, key_down;
   uint32_t glass, glass_hi; /* glass tints (alpha = how much tint) */
+  /* achievement colour, a gradient from a to b: progress, streaks, bests
+   * only (white stays the colour of what you can click) */
+  uint32_t vivid_a, vivid_b;
 } vt_theme;
 
 enum { UI_KEY_BACKSPACE = 1, UI_KEY_ENTER = 2, UI_KEY_TAB = 4, UI_KEY_ESCAPE = 8,
        UI_KEY_LEFT = 16, UI_KEY_RIGHT = 32, UI_KEY_DELETE = 64, UI_KEY_HOME = 128,
-       UI_KEY_END = 256 };
+       UI_KEY_END = 256, UI_KEY_UP = 512, UI_KEY_DOWN = 1024,
+       UI_KEY_PALETTE = 2048 /* Cmd+K / Ctrl+K */ };
 
 typedef struct vt_ui_input {
   float mx, my;
@@ -62,6 +66,9 @@ typedef struct vt_ui {
   int moving;          /* some eased value has not reached its target */
   int reduce_motion;   /* values jump to their targets (still visible) */
   int snap;            /* this frame only: jump to targets (screenshots) */
+  /* keys that just fired a chord: they flash and ripple on the keyboard */
+  uint64_t burst[4];
+  double burst_t;
 } vt_ui;
 
 uint32_t ui_id(const char *s, int n);

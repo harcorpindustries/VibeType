@@ -52,6 +52,19 @@ static const char *typed(const vt_app *a) {
   return buf;
 }
 
+/* A frame with typed text and special keys (UI_KEY_*). */
+static void frame_with(vt_app *a, unsigned keys, const char *text) {
+  vt_ui_input in;
+  memset(&in, 0, sizeof(in));
+  in.mx = in.my = -100.0f;
+  in.time = g_t;
+  in.keys = keys;
+  for (; text && *text && in.ntext < 32; text++) in.text[in.ntext++] = (uint32_t)(unsigned char)*text;
+  cv_begin(&g_cv, 1120.0f, 740.0f, 1.0f);
+  vt_app_frame(a, &g_cv, &in, 1120.0f, 740.0f);
+  g_t += 0.05;
+}
+
 static void chord(vt_app *a, const char *keys) {
   vt_keyset ks;
   int k;
@@ -125,7 +138,52 @@ int main(void) {
   frame(a);
   VT_CHECK(!a->tt.started && a->tt.opt.mode == VT_TT_TIME && a->tt.n > 50);
 
-  /* Practice timing: from the word appearing (when the page is shown, not
+  /* The chord recorder: the keys you press become the chord's keys, with
+   * its typing risk worked out as you go; Escape gives up. */
+  a->screen = VT_SCREEN_CHORDS;
+  frame(a);
+  vt_app_record(a);
+  VT_CHECK(a->recording && vt_app_captures_keys(a));
+  vt_app_key(a, VT_KEY_T, 1, g_t);
+  vt_app_key(a, VT_KEY_H, 1, g_t + 0.01);
+  vt_app_key(a, VT_KEY_SEMICOLON, 1, g_t + 0.02);
+  VT_CHECK_EQ_STR(a->f_keys, "t+h+;");
+  vt_app_key(a, VT_KEY_T, 0, g_t + 0.1);
+  VT_CHECK(a->recording); /* still holding some */
+  vt_app_key(a, VT_KEY_H, 0, g_t + 0.11);
+  vt_app_key(a, VT_KEY_SEMICOLON, 0, g_t + 0.12);
+  VT_CHECK(!a->recording);
+  VT_CHECK_EQ_STR(a->f_keys, "t+h+;");
+  frame(a);
+  VT_CHECK(a->f_risk >= 0); /* worked out for the recorded keys */
+  vt_app_record(a);
+  vt_app_key(a, VT_KEY_ESCAPE, 1, g_t);
+  VT_CHECK(!a->recording);
+  VT_CHECK_EQ_STR(a->f_keys, "");
+
+  /* The command palette: Cmd/Ctrl+K, type, Enter runs the first match. */
+  a->screen = VT_SCREEN_HOME;
+  frame(a); /* Home draws */
+  frame_with(a, UI_KEY_PALETTE, NULL);
+  VT_CHECK(a->palette_open);
+  VT_CHECK(!vt_app_captures_keys(a)); /* typing goes to its field */
+  frame_with(a, 0, "speed");
+  VT_CHECK_EQ_STR(a->palette_q, "speed");
+  frame_with(a, UI_KEY_ENTER, NULL);
+  VT_CHECK(!a->palette_open);
+  VT_CHECK_EQ_INT(a->screen, VT_SCREEN_SPEED);
+  frame_with(a, UI_KEY_PALETTE, NULL);
+  frame_with(a, 0, "zzzz-nothing");
+  frame_with(a, UI_KEY_ESCAPE, NULL);
+  VT_CHECK(!a->palette_open);
+  /* a chord found by its output jumps to it in the list */
+  frame_with(a, UI_KEY_PALETTE, NULL);
+  frame_with(a, 0, "the");
+  frame_with(a, UI_KEY_DOWN, NULL); /* past the pages and actions that match */
+  frame_with(a, UI_KEY_ENTER, NULL);
+  VT_CHECK(!a->palette_open);
+
+ from the word appearing (when the page is shown, not
    * when the app started) to the last key of the chord going down. */
   g_t += 30.0; /* time spent on other pages */
   a->screen = VT_SCREEN_PRACTICE;

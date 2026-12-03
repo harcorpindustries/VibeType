@@ -48,6 +48,9 @@ void cv_begin(vt_canvas *c, float width, float height, float scale);
 void cv_set_alpha(vt_canvas *c, float alpha);
 /* Moves what is drawn next by (dx, dy) logical pixels (0, 0 to stop). */
 void cv_translate(vt_canvas *c, float dx, float dy);
+/* A rounded rectangle shading from left to right (colour a to b). */
+void cv_rect_grad(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t a,
+                  uint32_t b);
 /* A straight line with round ends. */
 void cv_line(vt_canvas *c, float x0, float y0, float x1, float y1, float width, uint32_t color);
 void cv_rect(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t color);

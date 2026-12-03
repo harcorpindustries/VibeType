@@ -26,8 +26,8 @@ static const uint32_t k_sizes[3][2] = {{VT_UI_MIN_WIDTH, VT_UI_MIN_HEIGHT}, {118
 #define W_MAX 1680u
 #define H_MAX 1050u
 static uint32_t g_w; /* width of the image being checked */
-static const char *const k_names_title[] = {"Chords", "Practice", "Speed test", "Stats",
-                                            "Settings"};
+static const char *const k_names_title[] = {"Home", "Chords", "Practice", "Speed test",
+                                            "Stats", "Settings"};
 
 #include "vt_png.h"
 #include "vibetype/fingers.h"
@@ -130,7 +130,8 @@ int main(void) {
 
   for (z = 0; z < 3; z++)
     for (s = 0; s < VT_SCREEN_COUNT; s++) {
-      static const char *const names[] = {"chords", "practice", "speed", "stats", "settings"};
+      static const char *const names[] = {"home", "chords", "practice", "speed", "stats",
+                                          "settings"};
       static const char *const sizes[] = {"min", "default", "large"};
       uint32_t W = k_sizes[z][0], H = k_sizes[z][1];
       uint32_t side = 72u, cx = side + (W >= 1360 ? 36u : 28u); /* icon sidebar */
@@ -168,7 +169,8 @@ int main(void) {
       /* The selected tab's icon is lit (white on its glass); the others
        * are dim. */
       {
-        uint32_t ty = 88u + (uint32_t)s * 46u, oy = 88u + (uint32_t)((s + 1) % 5) * 46u;
+        uint32_t ty = 88u + (uint32_t)s * 46u,
+                 oy = 88u + (uint32_t)((s + 1) % VT_SCREEN_COUNT) * 46u;
         size_t lit = count_close(img, 30, ty + 8u, 54, ty + 32u, VT_RGBA(244, 244, 245, 255), 24);
         size_t dim = count_close(img, 30, oy + 8u, 54, oy + 32u, VT_RGBA(244, 244, 245, 255), 24);
         VT_CHECK(lit > 10 && lit > dim + 8);
@@ -204,7 +206,8 @@ int main(void) {
     }
     printf("tab selection settled after %d frames\n", settled);
     VT_CHECK(settled > 0 && settled < 120);
-    VT_CHECK(app->tab_y > 88.0f + 3.0f * 46.0f - 0.5f && app->tab_y < 88.0f + 3.0f * 46.0f + 0.5f);
+    VT_CHECK(app->tab_y > 88.0f + (float)VT_SCREEN_STATS * 46.0f - 0.5f &&
+             app->tab_y < 88.0f + (float)VT_SCREEN_STATS * 46.0f + 0.5f);
   }
   /* Hover: the Practice tab's label brightens (eased) and the pointer
    * becomes a hand. */
@@ -225,10 +228,10 @@ int main(void) {
     fr.overlay_cmds = cv.overlay_cmds;
     fr.clear = app->ui.th.bg;
     VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
-    off = mean_brightness(img, 24, 140, 60, 168);
+    off = mean_brightness(img, 24, 186, 60, 214); /* the Practice tab */
     VT_CHECK_EQ_INT(app->ui.cursor, UI_CURSOR_ARROW);
     in.mx = 40.0f;
-    in.my = 154.0f;
+    in.my = 200.0f;
     for (k = 1; k <= 60; k++) {
       in.time = t0 + (double)k / 60.0;
       cv_begin(&cv, 1180.0f, 780.0f, 1.0f);
@@ -242,7 +245,7 @@ int main(void) {
     fr.backdrop_cmds = cv.backdrop_cmds;
     fr.overlay_cmds = cv.overlay_cmds;
     VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
-    on = mean_brightness(img, 24, 140, 60, 168);
+    on = mean_brightness(img, 24, 186, 60, 214);
     printf("tab hover: brightness %.1f -> %.1f, settled after %d frames\n", off, on, settled);
     VT_CHECK(on > off + 2.0);
   }
