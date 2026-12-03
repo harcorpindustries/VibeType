@@ -72,7 +72,7 @@ access is granted.
 
 ```text
 $ vibetype doctor
-VibeType 0.14.1, input backend linux-evdev, simd avx2
+VibeType 0.15.0, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running
@@ -94,13 +94,32 @@ tray: **Open VibeType**. On Linux the icon shows on KDE, XFCE, Cinnamon, MATE,
 LXQt and most panels; GNOME needs the *AppIndicator and KStatusNotifierItem
 Support* extension, which Ubuntu includes.)
 
-The sidebar on the left is a column of icons for the pages: **Chords**, **Practice**,
-**Speed test**, **Stats** and **Settings**. Point at an icon to see its name. The page you
-are on is named in the window's title bar, and the light at the bottom shows whether
-VibeType is running.
+The sidebar on the left is a column of icons for the pages: **Home**, **Chords**,
+**Practice**, **Speed test**, **Stats** and **Settings**. Point at an icon to see its name.
+The page you are on is named in the window's title bar, and the light at the bottom
+shows whether VibeType is running.
 
-A fresh install has no chords yet. Go to **Practice** and press
-**Start with English basics**. This switches on the built-in `english-core`
+**Home** is where the window opens. Until everything is set up it shows a short
+**Get started** checklist (keyboard access, some chords, a first practice), each step
+with a button that does it. Then it shows:
+- your next lesson, with **Practise now**;
+- your chords today and your streak (days in a row with chords);
+- your last and best speed test, with **Take a test**;
+- your most used chords.
+
+![Home](images/home.png)
+
+**Search anything** with **Cmd+K** (macOS) or **Ctrl+K**, or the magnifier at the bottom
+of the sidebar:
+- type part of a page, an action (new speed test, record a chord, key sounds on or
+  off, reload or open the chord file) or a chord's text or keys;
+- **Up** and **Down** choose, **Enter** runs, **Esc** closes;
+- picking a chord shows it in the Chords list.
+
+![Search](images/palette.png)
+
+A fresh install has no chords yet. Press **Switch on** in the checklist on Home (or go
+to **Practice** and press **Start with English basics**). This switches on the built-in `english-core`
 pack: 100 of the most common English words, each with its own chord.
 
 ![Practice page on a fresh install](images/practice-start.png)
@@ -243,7 +262,16 @@ other (like `t+h+e` in "the"), fast typing could trigger it.
 A good trick is to add `;` or `,` to a chord: those rarely appear next to letters
 in normal words.
 
-To add a chord, fill in the form at the top and press **Add**:
+To add a chord, fill in the form at the top and press **Add**. The easiest way to enter
+the keys is to **record** them:
+1. Press the round button left of the keys field.
+2. Press your chord the way you will use it; the keys fill in, and a small keyboard
+   lights them up.
+3. Let go: the chord is recorded.
+
+For a sequence, press the keys one after another and then **Enter**. **Esc** cancels. As
+soon as there are keys in the field, the form shows their **typing risk**, so you can try
+other keys before you add the chord.
 
 ![Adding a chord](images/add-chord.png)
 

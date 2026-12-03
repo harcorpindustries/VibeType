@@ -248,6 +248,15 @@ int main(int argc, char **argv) {
   a->screen = VT_SCREEN_SETTINGS;
   shot(a, out, "settings", -100.0f, -100.0f);
 
+  /* 7. home, and the command palette over it */
+  a->screen = VT_SCREEN_HOME;
+  shot(a, out, "home", -100.0f, -100.0f);
+  a->palette_open = 1;
+  snprintf(a->palette_q, sizeof(a->palette_q), "th");
+  a->palette_sel = 0;
+  shot(a, out, "palette", -100.0f, -100.0f);
+  a->palette_open = 0;
+
   vt_app_shutdown(a);
   free(a);
   free(g_img);

@@ -162,6 +162,22 @@ static void emit(vt_canvas *c, float x0, float y0, float x1, float y1, float cx,
   c->cmds[c->ncmd - 1].count += 6;
 }
 
+void cv_rect_grad(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t a,
+                  uint32_t b) {
+  uint32_t n0;
+  if (w <= 0.0f || h <= 0.0f) return;
+  n0 = c->nv;
+  cv_rect(c, x, y, w, h, radius, a);
+  if (c->nv == n0 + 6) {
+    /* recolour the right-hand corners (the quad's vertices 1 and 2) */
+    uint32_t i, bb = b;
+    if (c->alpha < 1.0f)
+      bb = (b & 0x00FFFFFFu) | ((uint32_t)((float)(b >> 24) * c->alpha + 0.5f) << 24);
+    for (i = n0; i < n0 + 6; i++)
+      if (c->v[i].lx > 0.0f) c->v[i].color = bb;
+  }
+}
+
 static void quad(vt_canvas *c, float x0, float y0, float x1, float y1, float u0, float v0,
                  float u1, float v1, float radius, float kind, uint32_t color) {
   emit(c, x0, y0, x1, y1, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (x1 - x0) * 0.5f,

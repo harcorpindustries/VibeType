@@ -135,6 +135,7 @@ if(VT_BUILD_UI)
   target_link_libraries(test_speed PRIVATE vt_ui_core)
   vt_set_warnings(test_speed)
   add_test(NAME test_speed COMMAND test_speed)
+  set_tests_properties(test_speed PROPERTIES TIMEOUT 60)
 
   add_executable(test_lessons test_lessons.c)
   target_link_libraries(test_lessons PRIVATE vt_ui_core)

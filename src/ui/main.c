@@ -200,8 +200,16 @@ static uint8_t glfw_to_hid(int key) {
 static void on_key(GLFWwindow *w, int key, int scancode, int action, int mods) {
   (void)w;
   (void)scancode;
-  (void)mods;
   g_redraw = 1;
+  /* Cmd+K (macOS) / Ctrl+K: the command palette, from any page */
+#if defined(__APPLE__)
+  if (key == GLFW_KEY_K && action == GLFW_PRESS && (mods & GLFW_MOD_SUPER)) {
+#else
+  if (key == GLFW_KEY_K && action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL)) {
+#endif
+    g_in.keys |= UI_KEY_PALETTE;
+    return;
+  }
   if (vt_app_captures_keys(&g_app)) {
     vt_app_key(&g_app, glfw_to_hid(key), action != GLFW_RELEASE, glfwGetTime());
     if (key != GLFW_KEY_TAB) return; /* the practice engine owns the keyboard */
@@ -218,6 +226,8 @@ static void on_key(GLFWwindow *w, int key, int scancode, int action, int mods) {
     case GLFW_KEY_DELETE: g_in.keys |= UI_KEY_DELETE; break;
     case GLFW_KEY_HOME: g_in.keys |= UI_KEY_HOME; break;
     case GLFW_KEY_END: g_in.keys |= UI_KEY_END; break;
+    case GLFW_KEY_UP: g_in.keys |= UI_KEY_UP; break;
+    case GLFW_KEY_DOWN: g_in.keys |= UI_KEY_DOWN; break;
     default: break;
   }
 }

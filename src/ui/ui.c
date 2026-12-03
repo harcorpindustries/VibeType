@@ -38,6 +38,8 @@ void ui_theme_dark(vt_theme *t) {
   t->key_down = VT_RGBA(56, 189, 248, 255); /* sky-400 */
   t->glass = VT_RGBA(39, 39, 42, 140);     /* zinc-800 at 55% */
   t->glass_hi = VT_RGBA(82, 82, 91, 153);  /* zinc-600 at 60% (hover) */
+  t->vivid_a = VT_RGBA(34, 211, 238, 255); /* cyan-400 */
+  t->vivid_b = VT_RGBA(167, 139, 250, 255); /* violet-400 */
 }
 
 void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in) {
@@ -523,6 +525,10 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
   uint64_t max = 0;
   int r;
   float gap = unit * 0.08f;
+  /* small keyboards (a preview): rounder corners would make circles, and
+   * labels on every key would run together */
+  float kr = unit < 30.0f ? unit * 0.18f : VT_R_SM;
+  int small = unit < 26.0f;
   if (heat) {
     int k;
     for (k = 0; k < 256; k++)
@@ -558,11 +564,11 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
         prev_layer = u->cv->layer;
         cv_layer(u->cv, 1);
         cv_shadow(u->cv, px + gap, py + gap + unit * 0.06f, w - 2.0f * gap, unit - 2.0f * gap,
-                  VT_R_SM, unit * 0.12f, VT_RGBA(0, 0, 0, 150));
+                  kr, unit * 0.12f, VT_RGBA(0, 0, 0, 150));
         cv_glass_ex(u->cv, px + gap, py + gap - unit * 0.03f, w - 2.0f * gap, unit - 2.0f * gap,
-                    VT_R_SM, (bg & 0x00FFFFFFu) | (205u << 24), 0.15f);
+                    kr, (bg & 0x00FFFFFFu) | (205u << 24), 0.15f);
       } else {
-        cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, VT_R_SM, bg);
+        cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, kr, bg);
       }
       if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 34.0f) {
         /* The key, and below it the finger that presses it. */
@@ -582,13 +588,28 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
                     w - 2.0f * gap - unit * 0.36f, unit * 0.05f, VT_R_NONE,
                     ui_mix(u->th.key, ui_finger_color(hf), 0.7f));
         }
-        cv_text_center(u->cv,
-                       (k->width > 1.0f || unit < 34.0f) ? VT_FONT_SMALL
-                       : unit >= 54.0f                   ? VT_FONT_HEAD
-                                                         : VT_FONT_BODY,
-                       px, py, w, unit, k->label, fg);
+        if (!small || t || d)
+          cv_text_center(u->cv,
+                         (k->width > 1.0f || unit < 34.0f) ? VT_FONT_SMALL
+                         : unit >= 54.0f                   ? VT_FONT_HEAD
+                                                           : VT_FONT_BODY,
+                         px, py, w, unit, k->label, fg);
       }
       if (glassy) cv_layer(u->cv, prev_layer);
+      if (bit(u->burst, k->key) && u->in.time - u->burst_t < 0.6) {
+        /* a chord just fired: the key flashes and a ring spreads out */
+        float age = (float)(u->in.time - u->burst_t) / 0.6f, fade = 1.0f - age;
+        float kcx = px + w * 0.5f, kcy = py + unit * 0.5f, rr = unit * (0.45f + 0.9f * age);
+        uint32_t c = (fingers && fingers[k->key] != VT_FINGER_NONE) ? ui_finger_color(fingers[k->key])
+                                                                     : u->th.good;
+        int pl = u->cv->layer;
+        cv_layer(u->cv, 1);
+        cv_glow(u->cv, kcx, kcy, unit * 1.3f, ui_fade(c, 0.55f * fade));
+        cv_frame(u->cv, kcx - rr, kcy - rr, 2.0f * rr, 2.0f * rr, rr, 2.5f * fade + 0.5f,
+                 ui_fade(c, 0.9f * fade));
+        cv_layer(u->cv, pl);
+        u->moving = 1;
+      }
       px += w;
     }
   }
