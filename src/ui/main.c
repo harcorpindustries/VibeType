@@ -197,6 +197,13 @@ static uint8_t glfw_to_hid(int key) {
   }
 }
 
+/* A file dropped on the window: its chords are imported. */
+static void on_drop(GLFWwindow *w, int count, const char **paths) {
+  (void)w;
+  if (count > 0 && paths[0]) vt_app_drop(&g_app, paths[0]);
+  g_redraw = 1;
+}
+
 static void on_key(GLFWwindow *w, int key, int scancode, int action, int mods) {
   (void)w;
   (void)scancode;
@@ -208,6 +215,17 @@ static void on_key(GLFWwindow *w, int key, int scancode, int action, int mods) {
   if (key == GLFW_KEY_K && action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL)) {
 #endif
     g_in.keys |= UI_KEY_PALETTE;
+    return;
+  }
+  /* Cmd+Z (macOS) / Ctrl+Z: undo the last delete or import */
+#if defined(__APPLE__)
+  if (key == GLFW_KEY_Z && action == GLFW_PRESS && (mods & GLFW_MOD_SUPER) &&
+      !(mods & GLFW_MOD_SHIFT)) {
+#else
+  if (key == GLFW_KEY_Z && action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL) &&
+      !(mods & GLFW_MOD_SHIFT)) {
+#endif
+    g_in.keys |= UI_KEY_UNDO;
     return;
   }
   if (vt_app_captures_keys(&g_app)) {
@@ -355,6 +373,7 @@ int main(int argc, char **argv) {
   glfwSetMouseButtonCallback(win, on_mouse);
   glfwSetCursorPosCallback(win, on_cursor);
   glfwSetScrollCallback(win, on_scroll);
+  glfwSetDropCallback(win, on_drop);
   glfwSetWindowFocusCallback(win, on_focus);
 
   {

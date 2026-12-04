@@ -65,6 +65,17 @@ vibetype check                      # how likely each of your chords fires by ac
 
 Your own chords always take precedence over a pack's chord with the same keys.
 
+### Import and export
+
+```sh
+vibetype export my-chords.csv        # or .toml; your chords, not the packs'
+vibetype import team-chords.csv      # CSV, a chord file, or a Plover .json dictionary
+vibetype import main.json --dry-run  # see what would be added first
+```
+
+Imported chords never replace yours. In the window, drop a file on it to import,
+and **Undo** (⌘Z / Ctrl+Z) takes back an import or a removed chord.
+
 ## Chord file
 
 Chords live in `~/.config/vibetype/chords.toml` on every system (Windows:

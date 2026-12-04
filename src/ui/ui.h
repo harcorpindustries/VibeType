@@ -26,7 +26,7 @@ typedef struct vt_theme {
 enum { UI_KEY_BACKSPACE = 1, UI_KEY_ENTER = 2, UI_KEY_TAB = 4, UI_KEY_ESCAPE = 8,
        UI_KEY_LEFT = 16, UI_KEY_RIGHT = 32, UI_KEY_DELETE = 64, UI_KEY_HOME = 128,
        UI_KEY_END = 256, UI_KEY_UP = 512, UI_KEY_DOWN = 1024,
-       UI_KEY_PALETTE = 2048 /* Cmd+K / Ctrl+K */ };
+       UI_KEY_PALETTE = 2048 /* Cmd+K / Ctrl+K */, UI_KEY_UNDO = 4096 /* Cmd+Z / Ctrl+Z */ };
 
 typedef struct vt_ui_input {
   float mx, my;
