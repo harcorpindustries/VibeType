@@ -1,4 +1,7 @@
 #if !defined(_WIN32)
+#if defined(__linux__)
+#define _GNU_SOURCE /* struct ucred */
+#endif
 #define _POSIX_C_SOURCE 200809L
 #if defined(__APPLE__)
 #define _DARWIN_C_SOURCE
@@ -24,6 +27,7 @@ struct vt_ipc_server {
   char *resp;
 #if defined(_WIN32)
   void *first_pipe;
+  void *sd; /* only this user may open the pipe */
 #else
   int listen_fd;
   int stop_pipe[2];
@@ -34,6 +38,8 @@ struct vt_ipc_server {
 /* ===================================================================== */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <sddl.h>
+#include <wchar.h>
 
 static WCHAR *wide(const char *s) {
   int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
@@ -44,12 +50,72 @@ static WCHAR *wide(const char *s) {
   return w;
 }
 
-static HANDLE make_pipe(const WCHAR *name, int first) {
+/* The user a process runs as (malloc'd), or NULL. */
+static TOKEN_USER *token_user(HANDLE process) {
+  HANDLE tok;
+  DWORD n = 0;
+  TOKEN_USER *u = NULL;
+  if (!OpenProcessToken(process, TOKEN_QUERY, &tok)) return NULL;
+  GetTokenInformation(tok, TokenUser, NULL, 0, &n);
+  if (n) u = (TOKEN_USER *)malloc(n);
+  if (u && !GetTokenInformation(tok, TokenUser, u, n, &n)) {
+    free(u);
+    u = NULL;
+  }
+  CloseHandle(tok);
+  return u;
+}
+
+/* The process on the other end runs as you: another account on this PC
+ * that took the pipe name first is never talked to. */
+static int process_is_me(ULONG pid) {
+  HANDLE p;
+  TOKEN_USER *me, *them;
+  int ok;
+  if (pid == GetCurrentProcessId()) return 1;
+  p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!p) return 0;
+  them = token_user(p);
+  CloseHandle(p);
+  me = token_user(GetCurrentProcess());
+  ok = me && them && EqualSid(me->User.Sid, them->User.Sid);
+  free(me);
+  free(them);
+  return ok;
+}
+
+/* A security descriptor that lets only this user open the pipe. */
+static PSECURITY_DESCRIPTOR owner_only_sd(void) {
+  TOKEN_USER *me = token_user(GetCurrentProcess());
+  LPWSTR sid = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  WCHAR sddl[256];
+  if (me && ConvertSidToStringSidW(me->User.Sid, &sid)) {
+    if (swprintf(sddl, sizeof(sddl) / sizeof(sddl[0]), L"D:P(A;;GA;;;%ls)", sid) > 0 &&
+        !ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, &sd, NULL))
+      sd = NULL;
+    LocalFree(sid);
+  }
+  free(me);
+  return sd;
+}
+
+static HANDLE make_pipe(const WCHAR *name, int first, void *sd) {
+  SECURITY_ATTRIBUTES sa;
+  sa.nLength = sizeof(sa);
+  sa.lpSecurityDescriptor = sd;
+  sa.bInheritHandle = FALSE;
   return CreateNamedPipeW(
       name,
       PIPE_ACCESS_DUPLEX | (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0u),
       PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-      PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, NULL);
+      PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, &sa);
+}
+
+/* Opens the pipe without lending the server your identity. */
+static HANDLE open_pipe(const WCHAR *name) {
+  return CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
+                     SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, NULL);
 }
 
 static void serve(void *arg) {
@@ -62,7 +128,7 @@ static void serve(void *arg) {
     BOOL connected;
     HANDLE next;
     if (pipe == INVALID_HANDLE_VALUE || !pipe) {
-      pipe = make_pipe(name, 0);
+      pipe = make_pipe(name, 0, s->sd);
       if (pipe == INVALID_HANDLE_VALUE) {
         vt_sleep_ms(100);
         continue;
@@ -71,7 +137,11 @@ static void serve(void *arg) {
     connected = ConnectNamedPipe(pipe, NULL) ? TRUE : (GetLastError() == ERROR_PIPE_CONNECTED);
     /* Keep an instance listening at all times, so clients never find the
      * name missing and a second service cannot claim it. */
-    next = make_pipe(name, 0);
+    next = make_pipe(name, 0, s->sd);
+    if (connected && !s->stop) {
+      ULONG pid = 0;
+      if (!GetNamedPipeClientProcessId(pipe, &pid) || !process_is_me(pid)) connected = FALSE;
+    }
     if (connected && !s->stop) {
       while (got + 1 < sizeof(req)) {
         if (!ReadFile(pipe, req + got, (DWORD)(sizeof(req) - 1 - got), &n, NULL) || n == 0)
@@ -111,11 +181,20 @@ int vt_ipc_server_start(vt_ipc_server **out, const char *path, vt_ipc_handler h,
   s->ud = ud;
   snprintf(s->path, sizeof(s->path), "%s", path);
   s->resp = (char *)malloc(VT_IPC_MAX_RESPONSE);
+  s->sd = owner_only_sd();
+  if (!s->sd) {
+    snprintf(err, errlen, "cannot limit control pipe %s to this user", path);
+    free(s->resp);
+    free(s);
+    return -1;
+  }
   name = wide(path);
-  first = name ? make_pipe(name, 1) : INVALID_HANDLE_VALUE;
+  first = name ? make_pipe(name, 1, s->sd) : INVALID_HANDLE_VALUE;
   free(name);
   if (!s->resp || first == INVALID_HANDLE_VALUE) {
-    snprintf(err, errlen, "cannot create control pipe %s (already running?)", path);
+    snprintf(err, errlen, "cannot create control pipe %s (already running, or another "
+                          "account on this PC has taken the name)", path);
+    LocalFree(s->sd);
     free(s->resp);
     free(s);
     return -1;
@@ -124,6 +203,7 @@ int vt_ipc_server_start(vt_ipc_server **out, const char *path, vt_ipc_handler h,
   s->thread = vt_thread_start(serve, s);
   if (!s->thread) {
     CloseHandle(first);
+    LocalFree(s->sd);
     free(s->resp);
     free(s);
     snprintf(err, errlen, "cannot start control thread");
@@ -141,8 +221,7 @@ void vt_ipc_server_stop(vt_ipc_server *s) {
   /* Unblock ConnectNamedPipe by connecting once. */
   name = wide(s->path);
   for (i = 0; name && i < 20; i++) {
-    HANDLE c = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL,
-                           OPEN_EXISTING, 0, NULL);
+    HANDLE c = open_pipe(name);
     if (c != INVALID_HANDLE_VALUE) {
       CloseHandle(c);
       break;
@@ -151,6 +230,7 @@ void vt_ipc_server_stop(vt_ipc_server *s) {
   }
   free(name);
   vt_thread_join(s->thread);
+  LocalFree(s->sd);
   free(s->resp);
   free(s);
 }
@@ -164,7 +244,7 @@ char *vt_ipc_request(const char *path, const char *cmd, int timeout_ms) {
   uint64_t start = vt_mono_ms();
   if (!name) return NULL;
   for (;;) {
-    h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+    h = open_pipe(name);
     if (h != INVALID_HANDLE_VALUE) break;
     if (GetLastError() != ERROR_PIPE_BUSY ||
         vt_mono_ms() - start > (uint64_t)timeout_ms) {
@@ -174,6 +254,13 @@ char *vt_ipc_request(const char *path, const char *cmd, int timeout_ms) {
     WaitNamedPipeW(name, 100);
   }
   free(name);
+  {
+    ULONG pid = 0;
+    if (!GetNamedPipeServerProcessId(h, &pid) || !process_is_me(pid)) {
+      CloseHandle(h);
+      return NULL;
+    }
+  }
   {
     size_t cl = strlen(cmd);
     char *line = (char *)malloc(cl + 2);
@@ -229,6 +316,25 @@ static void no_sigpipe(int fd) {
 #define VT_SEND_FLAGS 0
 #endif
 
+/* The process on the other end runs as you (or is root): a socket someone
+ * else put there is never talked to, and they cannot talk to yours. */
+static int peer_is_me(int fd, int allow_root) {
+  uid_t uid;
+#if defined(__linux__)
+  struct ucred cr;
+  socklen_t n = sizeof(cr);
+  if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cr, &n) != 0) return 0;
+  uid = cr.uid;
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+  gid_t gid;
+  if (getpeereid(fd, &uid, &gid) != 0) return 0;
+#else
+  (void)fd;
+  uid = getuid();
+#endif
+  return uid == getuid() || (allow_root && uid == 0);
+}
+
 static int connect_unix(const char *path) {
   struct sockaddr_un a;
   int fd;
@@ -239,7 +345,7 @@ static int connect_unix(const char *path) {
   memset(&a, 0, sizeof(a));
   a.sun_family = AF_UNIX;
   memcpy(a.sun_path, path, strlen(path) + 1);
-  if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+  if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0 || !peer_is_me(fd, 0)) {
     close(fd);
     return -1;
   }
@@ -304,7 +410,7 @@ static void serve(void *arg) {
       int c = accept(s->listen_fd, NULL, NULL);
       if (c >= 0) {
         no_sigpipe(c);
-        handle_client(s, c);
+        if (peer_is_me(c, 1)) handle_client(s, c);
         close(c);
       }
     }
@@ -350,7 +456,8 @@ int vt_ipc_server_start(vt_ipc_server **out, const char *path, vt_ipc_handler h,
     int r = bind(s->listen_fd, (struct sockaddr *)&a, sizeof(a));
     umask(old);
     if (r != 0) {
-      snprintf(err, errlen, "cannot bind %s: %s", path, strerror(errno));
+      snprintf(err, errlen, "cannot bind %s: %s%s", path, strerror(errno),
+               errno == EADDRINUSE ? " (a file someone else owns is in the way)" : "");
       goto fail;
     }
   }

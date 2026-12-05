@@ -123,6 +123,7 @@ static void usage(void) {
       "  packs [enable|disable NAME]  built-in chord packs (english-core, python, ...)\n"
       "  import FILE [--format csv|toml|plover] [--limit N] [--dry-run]\n"
       "                         add chords from a CSV, a chord file or a Plover dictionary\n"
+      "                         (chords that run things need --allow-commands)\n"
       "  export FILE [--format csv|toml]\n"
       "                         save your chords to share or back up (FILE - : print them)\n"
       "  sound [on|off|test]    mechanical key sounds (settings: sound_volume, sound_profile)\n"
@@ -406,16 +407,34 @@ static int cmd_packs(const char *config, const char *sock, int argc, char **argv
   return 0;
 }
 
-/* vibetype import FILE [--format F] [--limit N] [--dry-run] */
+/* What each chord that runs something does, indented under a heading. */
+static void print_commands(const vt_import_result *r) {
+  const char *p = r->command_list;
+  while (p && *p) {
+    const char *nl = strchr(p, '\n');
+    int n = nl ? (int)(nl - p) : (int)strlen(p);
+    char line[512];
+    int k;
+    snprintf(line, sizeof(line), "%.*s", n, p);
+    for (k = 0; line[k]; k++)
+      if (line[k] == '\t') line[k] = ' ';
+    printf("    %s\n", line);
+    p = nl ? nl + 1 : p + n;
+  }
+}
+
+/* vibetype import FILE [--format F] [--limit N] [--dry-run] [--allow-commands] */
 static int cmd_import(const char *config, const char *sock, int argc, char **argv) {
   vt_format fmt = VT_FORMAT_AUTO;
   vt_import_result r;
   const char *f = opt_value(argc, argv, "--format"), *lim = opt_value(argc, argv, "--limit");
   int dry = has_flag(argc, argv, "--dry-run");
+  int allow = has_flag(argc, argv, "--allow-commands");
   size_t limit = VT_IMPORT_LIMIT;
   char err[600], backup[1100];
   if (argc < 3 || argv[2][0] == '-') {
-    fprintf(stderr, "usage: vibetype import FILE [--format csv|toml|plover] [--limit N] [--dry-run]\n");
+    fprintf(stderr, "usage: vibetype import FILE [--format csv|toml|plover] [--limit N] [--dry-run] "
+                    "[--allow-commands]\n");
     return 1;
   }
   if (f && vt_format_parse(f, &fmt) != 0) {
@@ -437,7 +456,9 @@ static int cmd_import(const char *config, const char *sock, int argc, char **arg
     }
     free(old);
   }
-  if (vt_cfg_import(config, argv[2], fmt, limit, dry, &r, err, sizeof(err)) != 0) {
+  if (vt_cfg_import(config, argv[2], fmt, limit,
+                    (dry ? VT_IMPORT_DRY_RUN : 0u) | (allow ? VT_IMPORT_ALLOW_COMMANDS : 0u), &r,
+                    err, sizeof(err)) != 0) {
     fprintf(stderr, "not imported: %s\n", err);
     return 1;
   }
@@ -446,11 +467,22 @@ static int cmd_import(const char *config, const char *sock, int argc, char **arg
   if (r.existing) printf("  %zu skipped: you already use those keys\n", r.existing);
   if (r.bad) printf("  %zu skipped: not something a chord can do here\n", r.bad);
   if (r.over) printf("  %zu left out by the limit of %zu (use --limit N, 0 for all)\n", r.over, limit);
+  if (r.commands) {
+    printf("  %zu left out: they start programs, open things, run commands or press shortcuts.\n"
+           "  Only if you trust where the file came from, import again with --allow-commands:\n",
+           r.commands);
+    print_commands(&r);
+  } else if (r.n_command_list) {
+    printf("  %s %zu that start%s programs, open things, run commands or press shortcuts:\n",
+           dry ? "would include" : "including", r.n_command_list, r.n_command_list == 1 ? "s" : "");
+    print_commands(&r);
+  }
   if (!dry && r.added) {
     char *resp = vt_ipc_request(sock, "reload", 3000);
     free(resp);
     printf("Your chord file as it was before: %s\n", backup);
   }
+  vt_import_result_free(&r);
   return 0;
 }
 

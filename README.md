@@ -71,9 +71,11 @@ Your own chords always take precedence over a pack's chord with the same keys.
 vibetype export my-chords.csv        # or .toml; your chords, not the packs'
 vibetype import team-chords.csv      # CSV, a chord file, or a Plover .json dictionary
 vibetype import main.json --dry-run  # see what would be added first
+vibetype import shared.toml --allow-commands  # also chords that run programs or commands
 ```
 
-Imported chords never replace yours. In the window, drop a file on it to import,
+Imported chords never replace yours. Chords that start programs, open things,
+run commands or press shortcuts come in only once you say yes. In the window, drop a file on it to import,
 and **Undo** (⌘Z / Ctrl+Z) takes back an import or a removed chord.
 
 ## Chord file

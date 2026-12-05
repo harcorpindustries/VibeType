@@ -143,6 +143,24 @@ int main(int argc, char **argv) {
   shot(a, out, "import", -100.0f, -100.0f);
   a->import_open = 0;
   a->f_import[0] = '\0';
+  /* chords in an import that run things, waiting for a yes */
+  {
+    static const char cmds[] = "j+k\tshell\t~/bin/deploy.sh --prod\n"
+                               "t+m\tlaunch\tTerminal\n"
+                               "d+o+c\topen\thttps://docs.example.com\n";
+    a->import_cmds = (char *)malloc(sizeof(cmds));
+    if (a->import_cmds) {
+      memcpy(a->import_cmds, cmds, sizeof(cmds));
+      a->n_import_cmds = 3;
+      snprintf(a->import_cmds_path, sizeof(a->import_cmds_path), "team-chords.csv");
+      a->import_open = 1;
+      shot(a, out, "import-commands", -100.0f, -100.0f);
+      a->import_open = 0;
+      free(a->import_cmds);
+      a->import_cmds = NULL;
+      a->n_import_cmds = 0;
+    }
+  }
   a->ui.focus = 0;
 
   /* 2c. Undo, after an import or a delete */

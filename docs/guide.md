@@ -60,7 +60,7 @@ VibeType has to see every key you press, so each system asks for permission once
 
 | System | What to do |
 |--------|------------|
-| **Linux** | The installer adds a small udev rule and adds you to the `input` group (it asks before using `sudo`). **Log out and back in once** so the group change applies. |
+| **Linux** | The installer adds a small udev rule and adds you to the `input` group (it asks before using `sudo`). **Log out and back in once** so the group change applies. Being in that group lets *any* program you run read your keyboards and type as a virtual keyboard, not only VibeType. That is how Linux input tools work. Only run programs you trust, and remove yourself from the group (`sudo gpasswd -d $USER input`) if you stop using VibeType. |
 | **macOS** | Open **System Settings → Privacy & Security** and enable `vibetype` under both **Accessibility** and **Input Monitoring**. |
 | **Windows** | Nothing to do. Note that VibeType cannot type into apps that run as administrator unless it runs as administrator too. |
 
@@ -93,7 +93,7 @@ for its own permissions and only checks your terminal when the service is not ru
 
 ```text
 $ vibetype doctor
-VibeType 0.19.0, input backend linux-evdev, simd avx2
+VibeType 0.19.1, input backend linux-evdev, simd avx2
 
 [  ok  ] chord file /home/you/.config/vibetype/chords.toml (101 entries)
 [  ok  ] service is running and reading the keyboard
@@ -377,16 +377,25 @@ them as a chord file (`.toml`), search for **Export chords as a chord file** (Cm
 **drop the file on the VibeType window**, on any page. Where you already use the same
 keys, your chord stays and theirs is skipped. Undo takes the whole import back out.
 
+**Chords that run things wait for your yes.** A chord that starts a program, opens a
+link or file, runs a command or presses shortcuts could do anything on your computer.
+So those are never imported straight away, wherever the file came from. VibeType
+shows you what each one runs, and adds them only when you click **Import them too**.
+Do that only if you trust where the file came from. From the command line, they come
+in only with `--allow-commands`.
+
+![Chords that run things wait for your yes](images/import-commands.png)
+
 ![Importing chords](images/import.png)
 
 | File | What it holds |
 |------|---------------|
-| CSV (`.csv`, or tab-separated `.tsv`) | One chord per row: `keys,output`, then optionally `action` and `app`. A first row naming the columns (`keys`, `output`, `action`, `app`, `kind`) lets them come in any order. Keys with spaces and no `+` are a sequence. Spreadsheets save this format. |
+| CSV (`.csv`, or tab-separated `.tsv`) | One chord per row: `keys,output`, then optionally `action` and `app`. A first row naming the columns (`keys`, `output`, `action`, `app`, `kind`, `window_ms`) lets them come in any order. Keys with spaces and no `+` are a sequence. Spreadsheets save this format. An export puts an apostrophe in front of text a spreadsheet would treat as a formula (starting with `=`, `+`, `-` or `@`), and an import takes it off again. |
 | Chord file (`.toml`) | One you exported, or someone else's: chords, sequences, actions and per-chord timing. Their settings are not imported, and neither are chords that control VibeType itself. |
 | Plover dictionary (`.json`) | Steno entries that are one stroke and plain text. They go on the keys Plover's keyboard mode uses (`S-` on A, `T-` on W, `K-` on S, ...). Entries with Plover formatting such as `{^ing}`, several strokes or the number bar are skipped. Steno chords use many keys that are next to each other, so check their typing risk. |
 
-At most 2000 chords come in with one import. From the command line you can set
-the limit with `--limit N`, or remove it with `--limit 0`.
+At most 2000 chords come in with one import, from a file of at most 16 MB. From the
+command line you can set the limit with `--limit N`, or remove it with `--limit 0`.
 
 ## 8. Settings
 
@@ -552,7 +561,7 @@ they only see apps running through XWayland (`vibetype doctor` tells you which).
 | `vibetype list` | All chords and how often each was used since the service started |
 | `vibetype check` | Typing risk of every chord |
 | `vibetype packs` / `packs enable NAME` / `packs disable NAME` | Built-in chord packs |
-| `vibetype import FILE [--format csv\|toml\|plover] [--limit N] [--dry-run]` | Add chords from a CSV, a chord file or a Plover dictionary. It keeps a copy of your chord file first, as `chords.toml.before-import`. `--dry-run` only tells you what it would add. |
+| `vibetype import FILE [--format csv\|toml\|plover] [--limit N] [--dry-run] [--allow-commands]` | Add chords from a CSV, a chord file or a Plover dictionary. It keeps a copy of your chord file first, as `chords.toml.before-import`. `--dry-run` only tells you what it would add. Chords that run programs or commands are listed and left out unless you add `--allow-commands`. |
 | `vibetype export FILE [--format csv\|toml]` | Save your chords. The format comes from the file name; `-` prints them. |
 | `vibetype reload` | Reload the chord file now |
 | `vibetype sound on` / `off` / `test` | Key sounds on or off, or play a sample |

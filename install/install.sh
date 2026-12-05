@@ -9,6 +9,8 @@
 #   VIBETYPE_PREFIX=dir       install prefix (default: ~/.local)
 #   VIBETYPE_NO_SERVICE=1     do not register/start the background service
 #   VIBETYPE_YES=1            do not ask before using sudo (Linux)
+#   VIBETYPE_SKIP_VERIFY=1    install even if the download cannot be checked
+#                             against its published SHA-256 (not recommended)
 #
 # Uninstall: vibetype uninstall   (or: sh install.sh --uninstall)
 set -eu
@@ -100,16 +102,27 @@ else
   say "Downloading $ASSET"
   curl -fL --proto '=https' --tlsv1.2 -o "$TMP/$ASSET" "$URL" ||
     die "download failed: $URL"
-  if curl -fsSL --proto '=https' -o "$TMP/$ASSET.sha256" "$URL.sha256" 2>/dev/null; then
-    expected="$(cut -d' ' -f1 < "$TMP/$ASSET.sha256")"
+  # Every release publishes a SHA-256 next to each archive: without a match
+  # nothing is installed.
+  if [ "${VIBETYPE_SKIP_VERIFY:-0}" = "1" ]; then
+    warn "VIBETYPE_SKIP_VERIFY=1: installing without checking the download"
+  else
+    curl -fsSL --proto '=https' --tlsv1.2 -o "$TMP/$ASSET.sha256" "$URL.sha256" ||
+      die "cannot download the checksum for $ASSET, so the download cannot be checked (set VIBETYPE_SKIP_VERIFY=1 to install anyway)"
+    expected="$(cut -d' ' -f1 < "$TMP/$ASSET.sha256" | tr 'A-F' 'a-f')"
+    case "$expected" in
+      *[!0-9a-f]* | "") die "the checksum file for $ASSET is not a SHA-256" ;;
+    esac
+    [ "${#expected}" -eq 64 ] || die "the checksum file for $ASSET is not a SHA-256"
     if command -v sha256sum >/dev/null 2>&1; then
       actual="$(sha256sum "$TMP/$ASSET" | cut -d' ' -f1)"
-    else
+    elif command -v shasum >/dev/null 2>&1; then
       actual="$(shasum -a 256 "$TMP/$ASSET" | cut -d' ' -f1)"
+    else
+      die "need sha256sum or shasum to check the download"
     fi
     [ "$expected" = "$actual" ] || die "checksum mismatch for $ASSET"
-  else
-    warn "no checksum published; skipping verification"
+    say "Checksum OK"
   fi
 fi
 

@@ -244,6 +244,55 @@ int main(void) {
   VT_CHECK_EQ_INT(vt_app_undo(a), 0);
   VT_CHECK(same_file(path, orig));
 
+  /* ---- A dropped file with chords that run things: those wait for a yes */
+  {
+    char risky[1200];
+    static const char *rcsv = "keys,output,action\nj+k,echo dropped,shell\nw+e,we,text\n";
+#if defined(_WIN32)
+    snprintf(risky, sizeof(risky), "%s\\risky.csv", dir);
+#else
+    snprintf(risky, sizeof(risky), "%s/risky.csv", dir);
+#endif
+    VT_CHECK_EQ_INT(vt_write_file(risky, rcsv, strlen(rcsv)), 0);
+    vt_app_drop(a, risky);
+    VT_CHECK_EQ_INT(a->dict.n_entries, 4); /* only "we" */
+    VT_CHECK(a->import_open && a->import_cmds != NULL);
+    VT_CHECK_EQ_INT(a->n_import_cmds, 1);
+    VT_CHECK(a->import_cmds && strstr(a->import_cmds, "echo dropped") != NULL);
+    {
+      char *txt = vt_read_file(path, NULL);
+      VT_CHECK(txt && !strstr(txt, "echo dropped"));
+      free(txt);
+    }
+    frame(a, t); /* the panel shows them */
+    VT_CHECK(a->import_open);
+    frame_with(a, t, UI_KEY_ESCAPE, NULL); /* leave them out */
+    VT_CHECK(!a->import_open && a->import_cmds == NULL);
+    VT_CHECK(a->undo_before != NULL); /* the import can still be undone */
+    /* dropped again, and this time yes */
+    vt_app_drop(a, risky);
+    VT_CHECK(a->import_open && a->import_cmds != NULL);
+    frame(a, t);
+    VT_CHECK_EQ_INT(vt_app_import_commands(a), 1);
+    VT_CHECK(!a->import_open && a->import_cmds == NULL);
+    VT_CHECK_EQ_INT(a->dict.n_entries, 5);
+    {
+      char *txt = vt_read_file(path, NULL);
+      VT_CHECK(txt && strstr(txt, "echo dropped"));
+      free(txt);
+    }
+    /* opening the panel yourself never shows an old list */
+    vt_app_drop(a, risky); /* nothing new now */
+    VT_CHECK(a->import_cmds == NULL);
+    /* a folder is not a chord list */
+    vt_app_drop(a, dir);
+    VT_CHECK(strstr(a->flash, "not a file") != NULL);
+    VT_CHECK_EQ_INT(vt_write_file(path, orig, strlen(orig)), 0);
+    reload(a, t);
+    VT_CHECK_EQ_INT(a->dict.n_entries, 3);
+    remove(risky);
+  }
+
   /* ---- Export from the palette */
   remove(out);
   frame_with(a, t, UI_KEY_PALETTE, NULL);

@@ -197,8 +197,39 @@ char *vt_entry_toml(const vt_entry *e) {
   return sb_take(&b, NULL);
 }
 
+/* A cell a spreadsheet would read as a formula (=, +, -, @, tab or CR
+ * first), after any apostrophes. Export puts one more apostrophe in front,
+ * which spreadsheets show as text; import takes it off again, so every
+ * text comes back as it was. */
+static int csv_formula_like(const char *s) {
+  while (*s == '\'') s++;
+  return *s == '=' || *s == '+' || *s == '-' || *s == '@' || *s == '\t' || *s == '\r';
+}
+
 /* A CSV field: quoted when it holds a comma, a quote or a line break. */
 static void csv_field(sbuf *b, const char *s) {
+  if (*s && csv_formula_like(s)) {
+    size_t n = strlen(s);
+    char *g = (char *)malloc(n + 2);
+    if (!g) {
+      b->fail = 1;
+      return;
+    }
+    g[0] = '\'';
+    memcpy(g + 1, s, n + 1);
+    if (!strpbrk(g, ",\"\r\n") && g[n] != ' ') sb_str(b, g);
+    else {
+      const char *t;
+      sb_ch(b, '"');
+      for (t = g; *t; t++) {
+        if (*t == '"') sb_ch(b, '"');
+        sb_ch(b, *t);
+      }
+      sb_ch(b, '"');
+    }
+    free(g);
+    return;
+  }
   if (!strpbrk(s, ",\"\r\n") && s[0] != ' ' && (!*s || s[strlen(s) - 1] != ' ')) {
     sb_str(b, s);
     return;
@@ -223,7 +254,7 @@ char *vt_export_text(const vt_dict *d, vt_format f, size_t *len, size_t *count) 
              "# VibeType chords (%zu). Add them to yours with:  vibetype import FILE\n", n);
     sb_str(&b, head);
   } else {
-    sb_str(&b, "keys,output,action,app,kind\r\n");
+    sb_str(&b, "keys,output,action,app,kind,window_ms\r\n");
   }
   for (i = 0; i < d->n_entries; i++) {
     const vt_entry *e = &d->entries[i];
@@ -242,7 +273,13 @@ char *vt_export_text(const vt_dict *d, vt_format f, size_t *len, size_t *count) 
       sb_str(&b, vt_action_name(e->action));
       sb_ch(&b, ',');
       csv_field(&b, e->app ? e->app : "");
-      sb_str(&b, e->kind == VT_ENTRY_SEQUENCE ? ",sequence\r\n" : ",chord\r\n");
+      sb_str(&b, e->kind == VT_ENTRY_SEQUENCE ? ",sequence," : ",chord,");
+      if (e->window_ms) {
+        char wbuf[16];
+        snprintf(wbuf, sizeof(wbuf), "%u", (unsigned)e->window_ms);
+        sb_str(&b, wbuf);
+      }
+      sb_str(&b, "\r\n");
     }
   }
   if (count) *count = n;
@@ -253,7 +290,7 @@ char *vt_export_text(const vt_dict *d, vt_format f, size_t *len, size_t *count) 
 
 /* Adds a parsed entry; one that cannot be a chord counts as bad. */
 static void add_entry(vt_dict *out, vt_entry_kind kind, const char *keys, const char *payload,
-                      const char *action, const char *app, size_t *bad) {
+                      const char *action, const char *app, const char *window, size_t *bad) {
   vt_entry e;
   char lower[64];
   int n;
@@ -296,6 +333,17 @@ static void add_entry(vt_dict *out, vt_entry_kind kind, const char *keys, const 
       if (lower[i] >= 'A' && lower[i] <= 'Z') lower[i] = (char)(lower[i] + 32);
     e.app = lower;
   }
+  if (window && *window) {
+    unsigned long ms = 0;
+    const char *q;
+    for (q = window; *q >= '0' && *q <= '9' && ms <= 60000; q++)
+      ms = ms * 10 + (unsigned long)(*q - '0');
+    if (*q || ms > 60000) {
+      (*bad)++;
+      return;
+    }
+    e.window_ms = (uint32_t)ms;
+  }
   e.keys_spec = (char *)keys;
   e.payload = (char *)payload;
   if (vt_dict_add(out, &e) != 0) (*bad)++;
@@ -333,7 +381,7 @@ static int is_header(const char **v, int ncol) {
 
 static int import_csv(vt_dict *out, const char *text, size_t len, size_t *bad) {
   sbuf cell[CSV_MAX_COLS];
-  int col_keys = 0, col_out = 1, col_action = 2, col_app = 3, col_kind = -1;
+  int col_keys = 0, col_out = 1, col_action = 2, col_app = 3, col_kind = -1, col_win = -1;
   int row = 0, ncol = 0, c;
   size_t i = 0;
   char sep = ',';
@@ -402,7 +450,7 @@ static int import_csv(vt_dict *out, const char *text, size_t len, size_t *bad) {
         continue;
       }
       if (row == 0 && is_header(v, ncol)) {
-        col_keys = col_out = col_action = col_app = col_kind = -1;
+        col_keys = col_out = col_action = col_app = col_kind = col_win = -1;
         for (k = 0; k < ncol && k < CSV_MAX_COLS; k++) {
           if (ieq(v[k], "keys") || ieq(v[k], "chord") || ieq(v[k], "input")) col_keys = k;
           else if (ieq(v[k], "output") || ieq(v[k], "text") || ieq(v[k], "expansion") ||
@@ -411,6 +459,7 @@ static int import_csv(vt_dict *out, const char *text, size_t len, size_t *bad) {
           else if (ieq(v[k], "action")) col_action = k;
           else if (ieq(v[k], "app")) col_app = k;
           else if (ieq(v[k], "kind") || ieq(v[k], "type")) col_kind = k;
+          else if (ieq(v[k], "window_ms")) col_win = k;
         }
         row++;
         ncol = 0;
@@ -424,6 +473,8 @@ static int import_csv(vt_dict *out, const char *text, size_t len, size_t *bad) {
         ncol = 0;
         continue;
       }
+      for (k = 0; k < CSV_MAX_COLS; k++) /* a cell export kept from formulas */
+        if (v[k][0] == '\'' && csv_formula_like(v[k] + 1)) v[k]++;
       {
         const char *keys = v[col_keys];
         vt_entry_kind kind = VT_ENTRY_CHORD;
@@ -431,7 +482,7 @@ static int import_csv(vt_dict *out, const char *text, size_t len, size_t *bad) {
         else if (col_kind < 0 && strchr(keys, ' ') && !strchr(keys, '+'))
           kind = VT_ENTRY_SEQUENCE;
         add_entry(out, kind, keys, v[col_out], col_action >= 0 ? v[col_action] : NULL,
-                  col_app >= 0 ? v[col_app] : NULL, bad);
+                  col_app >= 0 ? v[col_app] : NULL, col_win >= 0 ? v[col_win] : NULL, bad);
       }
       row++;
       ncol = 0;
@@ -534,6 +585,7 @@ static int json_string(const char *text, size_t len, size_t *i, sbuf *b) {
             *i = j;
           }
         }
+        if (cp >= 0xD800 && cp <= 0xDFFF) cp = 0xFFFD; /* half a pair: not a character */
         if (cp < 0x80) {
           sb_ch(b, (char)cp);
         } else if (cp < 0x800) {
