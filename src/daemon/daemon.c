@@ -724,6 +724,30 @@ static void ipc_handler(void *ud, const char *cmd, char *resp, size_t cap) {
 
 /* ---- tray ------------------------------------------------------------- */
 
+#if !defined(_WIN32)
+/* `s` in single quotes for /bin/sh, a quote in it written as '\''.
+ * Returns 0, or -1 if it does not fit. */
+static int sh_quote(char *out, size_t cap, const char *s) {
+  size_t k = 0;
+  if (cap < 3) return -1;
+  out[k++] = '\'';
+  for (; *s; s++) {
+    if (*s == '\'') {
+      if (k + 4 >= cap) return -1;
+      memcpy(out + k, "'\\''", 4);
+      k += 4;
+    } else {
+      if (k + 1 >= cap) return -1;
+      out[k++] = *s;
+    }
+  }
+  if (k + 2 > cap) return -1;
+  out[k++] = '\'';
+  out[k] = '\0';
+  return 0;
+}
+#endif
+
 static void tray_open_ui(void *ud) {
   char exe[1024], line[1200];
   (void)ud;
@@ -732,7 +756,14 @@ static void tray_open_ui(void *ud) {
 #if defined(_WIN32)
   snprintf(line, sizeof(line), "start \"\" \"%s\\vibetype-ui.exe\"", exe);
 #else
-  snprintf(line, sizeof(line), "'%s/vibetype-ui'", exe);
+  {
+    char ui[1100];
+    snprintf(ui, sizeof(ui), "%s/vibetype-ui", exe);
+    if (sh_quote(line, sizeof(line), ui) != 0) {
+      vt_log("cannot open the VibeType window: its folder name is too long");
+      return;
+    }
+  }
 #endif
   if (vt_platform_shell(line) != 0) vt_log("cannot open the VibeType window");
 }

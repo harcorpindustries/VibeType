@@ -145,6 +145,11 @@ typedef struct vt_app {
   int import_open;
   char f_import[1024];
   char export_dir[1024]; /* where Export saves (Downloads, else home) */
+  /* Chords in the last import that run things: left out until you say so.
+   * One per line, "KEYS<tab>ACTION<tab>WHAT IT RUNS". */
+  char *import_cmds;
+  size_t n_import_cmds;
+  char import_cmds_path[1024];
   /* Undo the last change to the chord file (a delete or an import) */
   char *undo_before, *undo_after; /* the file before and right after it */
   char undo_msg[160];
@@ -273,9 +278,15 @@ void vt_app_record(vt_app *a);
 /* Starts a speed test of your own text (tests use it to know the words). */
 int vt_app_speed_custom(vt_app *a, const char *text);
 /* Adds the chords in a file (CSV, chord file or Plover dictionary) to
- * yours; Undo takes them out again. Returns how many were added, or -1. */
+ * yours; Undo takes them out again. Chords that run things are left out
+ * and shown for you to decide (import_cmds). Returns how many were added,
+ * or -1. */
 int vt_app_import(vt_app *a, const char *path);
-/* A file dropped on the window: imported. */
+/* Brings in the chords that run things which the last import left out
+ * (after you have seen them). Returns how many were added, or -1. */
+int vt_app_import_commands(vt_app *a);
+/* A file dropped on the window: imported (chords that run things only
+ * after you have seen them and said yes). */
 void vt_app_drop(vt_app *a, const char *path);
 /* Saves your chords in export_dir as CSV (csv=1) or a chord file. Returns 0
  * or -1; the path goes in out. */

@@ -807,6 +807,7 @@ void vt_app_shutdown(vt_app *a) {
   vt_tt_free(&a->tt);
   free(a->chord_word_store);
   free((void *)a->chord_words);
+  free(a->import_cmds);
   free(a->undo_before);
   free(a->undo_after);
   a->undo_before = a->undo_after = NULL;
@@ -1402,23 +1403,40 @@ static const char *file_part(const char *p) {
   return b;
 }
 
-int vt_app_import(vt_app *a, const char *path) {
+static void import_cmds_clear(vt_app *a) {
+  free(a->import_cmds);
+  a->import_cmds = NULL;
+  a->n_import_cmds = 0;
+  a->import_cmds_path[0] = '\0';
+}
+
+static int import_file(vt_app *a, const char *path, int allow) {
   vt_import_result r;
   char err[600], msg[400], more[200], *before;
   size_t n = 0;
   vt_ensure_config(a->config_path);
   before = vt_read_file(a->config_path, NULL);
   a->screen = VT_SCREEN_CHORDS;
-  if (!before || vt_cfg_import(a->config_path, path, VT_FORMAT_AUTO, VT_IMPORT_LIMIT, 0, &r, err,
-                               sizeof(err)) != 0) {
+  if (!before || vt_cfg_import(a->config_path, path, VT_FORMAT_AUTO, VT_IMPORT_LIMIT,
+                               allow ? VT_IMPORT_ALLOW_COMMANDS : 0u, &r, err, sizeof(err)) != 0) {
     if (!before) snprintf(err, sizeof(err), "cannot read %.500s", a->config_path);
     free(before);
     snprintf(msg, sizeof(msg), "Not imported: %.300s", err);
     flash(a, 0, msg);
     return -1;
   }
+  import_cmds_clear(a);
   a->import_open = 0;
   a->ui.focus = 0;
+  if (r.commands && r.command_list) {
+    /* left out: shown in the import panel for you to decide */
+    a->import_cmds = r.command_list;
+    a->n_import_cmds = r.commands;
+    r.command_list = NULL;
+    snprintf(a->import_cmds_path, sizeof(a->import_cmds_path), "%s", path);
+    a->import_open = 1;
+  }
+  vt_import_result_free(&r);
   more[0] = '\0';
   if (r.existing)
     n += (size_t)snprintf(more + n, sizeof(more) - n, "%zu already yours", r.existing);
@@ -1430,9 +1448,11 @@ int vt_app_import(vt_app *a, const char *path) {
              VT_IMPORT_LIMIT);
   if (r.added == 0) {
     free(before);
-    snprintf(msg, sizeof(msg), "Nothing new in %.120s%s%s%s", file_part(path), more[0] ? " (" : "",
-             more, more[0] ? ")" : "");
-    flash(a, 0, msg);
+    if (!a->import_cmds) {
+      snprintf(msg, sizeof(msg), "Nothing new in %.120s%s%s%s", file_part(path),
+               more[0] ? " (" : "", more, more[0] ? ")" : "");
+      flash(a, 0, msg);
+    }
     return 0;
   }
   snprintf(msg, sizeof(msg), "Imported %zu chord%s from %.60s", r.added, r.added == 1 ? "" : "s",
@@ -1445,6 +1465,24 @@ int vt_app_import(vt_app *a, const char *path) {
   service_cmd(a, "reload");
   load_dict(a);
   return (int)r.added;
+}
+
+int vt_app_import(vt_app *a, const char *path) { return import_file(a, path, 0); }
+
+int vt_app_import_commands(vt_app *a) {
+  char path[1024];
+  if (!a->import_cmds) return -1;
+  snprintf(path, sizeof(path), "%s", a->import_cmds_path);
+  import_cmds_clear(a);
+  return import_file(a, path, 1);
+}
+
+/* Closes the panel that shows chords that run things: they stay out. */
+static void import_cmds_leave_out(vt_app *a) {
+  import_cmds_clear(a);
+  a->import_open = 0;
+  a->ui.focus = 0;
+  if (a->undo_before) a->undo_until = a->now + 10.0; /* Undo was hidden meanwhile */
 }
 
 void vt_app_drop(vt_app *a, const char *path) {
@@ -1481,6 +1519,7 @@ int vt_app_export(vt_app *a, int csv, char *out, size_t cap) {
 
 static void import_open(vt_app *a) {
   if (a->recording) rec_finish(a, 0);
+  import_cmds_clear(a);
   a->import_open = 1;
   a->ui.focus = ui_id("import_path", 0);
 }
@@ -1507,6 +1546,83 @@ static void clean_path(const char *in, char *out, size_t cap) {
     snprintf(out, cap, "%.*s", (int)n, in);
 }
 
+/* After an import: the chords in it that run things, left out until you
+ * say yes. A file from someone else must not run anything just because it
+ * was dropped on the window. */
+static void import_review(vt_app *a, float w, float h) {
+  vt_ui *u = &a->ui;
+  vt_canvas *cv = u->cv;
+  enum { SHOW = 6 };
+  float pw = w - 120.0f > 680.0f ? 680.0f : w - 120.0f, px = (w - pw) * 0.5f, py = 80.0f;
+  size_t rows = a->n_import_cmds < SHOW ? a->n_import_cmds : SHOW, i;
+  float ph = 150.0f + (float)rows * 28.0f + (a->n_import_cmds > SHOW ? 26.0f : 0.0f) + 60.0f;
+  float fy;
+  char line[300];
+  const char *p = a->import_cmds;
+  int yes = 0;
+  if ((u->in.keys & UI_KEY_ESCAPE) ||
+      (u->in.mouse_pressed && !ui_hover(u, px, py, pw, ph))) {
+    import_cmds_leave_out(a);
+    return;
+  }
+  u->focus = 0;
+  cv_layer(cv, 1);
+  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
+  cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
+  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 225));
+  cv_rect(cv, px, py, pw, ph, VT_R, VT_RGBA(32, 32, 36, 242));
+  snprintf(line, sizeof(line), "%zu chord%s that run%s things", a->n_import_cmds,
+           a->n_import_cmds == 1 ? "" : "s", a->n_import_cmds == 1 ? "s" : "");
+  label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, line, u->th.text);
+  snprintf(line, sizeof(line),
+           "%.120s also has chords that start programs, open things, run commands or press "
+           "shortcuts.", file_part(a->import_cmds_path));
+  cv_clip_push(cv, px + 24.0f, py + 46.0f, pw - 48.0f, 24.0f);
+  label(a, VT_FONT_SMALL, px + 24.0f, py + 50.0f, line, u->th.text_dim);
+  cv_clip_pop(cv);
+  label(a, VT_FONT_SMALL, px + 24.0f, py + 72.0f,
+        "They were left out. Bring them in only if you trust where the file came from.",
+        u->th.bad);
+  fy = py + 108.0f;
+  for (i = 0; i < rows && p && *p; i++) {
+    const char *t1 = strchr(p, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
+    const char *nl = strchr(p, '\n');
+    if (!t1 || !t2 || !nl) break;
+    snprintf(line, sizeof(line), "%.*s", (int)(t1 - p) > 120 ? 120 : (int)(t1 - p), p);
+    cv_clip_push(cv, px + 24.0f, fy - 4.0f, 150.0f, 26.0f);
+    label(a, VT_FONT_BODY, px + 24.0f, fy, line, u->th.text);
+    cv_clip_pop(cv);
+    snprintf(line, sizeof(line), "%.*s", (int)(t2 - t1 - 1) > 20 ? 20 : (int)(t2 - t1 - 1),
+             t1 + 1);
+    label(a, VT_FONT_SMALL, px + 184.0f, fy + 2.0f, line, u->th.text_dim);
+    snprintf(line, sizeof(line), "%.*s", (int)(nl - t2 - 1) > 250 ? 250 : (int)(nl - t2 - 1),
+             t2 + 1);
+    cv_clip_push(cv, px + 254.0f, fy - 4.0f, pw - 278.0f, 26.0f);
+    label(a, VT_FONT_SMALL, px + 254.0f, fy + 2.0f, line, u->th.text);
+    cv_clip_pop(cv);
+    fy += 28.0f;
+    p = nl + 1;
+  }
+  if (a->n_import_cmds > SHOW) {
+    snprintf(line, sizeof(line), "and %zu more", a->n_import_cmds - SHOW);
+    label(a, VT_FONT_SMALL, px + 24.0f, fy + 2.0f, line, u->th.text_dim);
+    fy += 26.0f;
+  }
+  fy = py + ph - 60.0f;
+  if (ui_button(u, ui_id("import_leave", 0), px + pw - 24.0f - 300.0f, fy, 130.0f, 36.0f,
+                "Leave them out", 0)) {
+    import_cmds_leave_out(a);
+    cv_layer(cv, 0);
+    return;
+  }
+  cv_layer(cv, 1); /* a button leaves the layer at 0 */
+  if (ui_button(u, ui_id("import_cmds", 0), px + pw - 24.0f - 160.0f, fy, 160.0f, 36.0f,
+                "Import them too", 1))
+    yes = 1;
+  cv_layer(cv, 0);
+  if (yes) vt_app_import_commands(a);
+}
+
 /* Import chords: a path (or a file dropped on the window) and what files work. */
 static void import_panel(vt_app *a, float w, float h) {
   vt_ui *u = &a->ui;
@@ -1520,6 +1636,10 @@ static void import_panel(vt_app *a, float w, float h) {
   uint32_t fid = ui_id("import_path", 0);
   int go, k;
   if (!a->import_open) return;
+  if (a->import_cmds) {
+    import_review(a, w, h);
+    return;
+  }
   if (u->in.keys & UI_KEY_ESCAPE) {
     a->import_open = 0;
     u->focus = 0;

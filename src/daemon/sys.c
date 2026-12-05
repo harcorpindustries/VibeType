@@ -2,11 +2,14 @@
 #define _POSIX_C_SOURCE 200809L
 #if defined(__APPLE__)
 #define _DARWIN_C_SOURCE
+#else
+#define _XOPEN_SOURCE 700 /* realpath */
 #endif
 #endif
 
 #include "sys.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -14,6 +17,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shlobj.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 #else
 #include <errno.h>
 #include <pthread.h>
@@ -281,29 +286,108 @@ char *vt_read_file(const char *path, size_t *len) {
   return buf;
 }
 
+int vt_read_regular_file(const char *path, size_t max, char **out, size_t *len) {
+  FILE *f;
+  char *buf;
+  size_t n = 0;
+  *out = NULL;
+  if (len) *len = 0;
+#if defined(_WIN32)
+  {
+    /* a folder cannot even be opened here: tell it apart from a missing file */
+    WCHAR *wp = wide(path);
+    DWORD at = wp ? GetFileAttributesW(wp) : INVALID_FILE_ATTRIBUTES;
+    free(wp);
+    if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_DIRECTORY)) return VT_READ_NOT_FILE;
+  }
+#endif
+  f = vt_fopen(path, "rb");
+  if (!f) return VT_READ_MISSING;
+  {
+#if defined(_WIN32)
+    struct _stat64 st;
+    if (_fstat64(_fileno(f), &st) != 0 || (st.st_mode & _S_IFMT) != _S_IFREG) {
+#else
+    struct stat st;
+    if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode)) {
+#endif
+      fclose(f);
+      return VT_READ_NOT_FILE;
+    }
+    if ((uint64_t)st.st_size > (uint64_t)max) {
+      fclose(f);
+      return VT_READ_TOO_BIG;
+    }
+  }
+  buf = (char *)malloc(max + 2);
+  if (!buf) {
+    fclose(f);
+    return VT_READ_MISSING;
+  }
+  /* reads one byte past the limit: a file that grew since is refused too */
+  for (;;) {
+    size_t got = fread(buf + n, 1, max + 1 - n, f);
+    n += got;
+    if (got == 0 || n > max) break;
+  }
+  fclose(f);
+  if (n > max) {
+    free(buf);
+    return VT_READ_TOO_BIG;
+  }
+  buf[n] = '\0';
+  if (len) *len = n;
+  *out = buf;
+  return 0;
+}
+
 int vt_write_file(const char *path, const char *data, size_t len) {
   char tmp[1100];
   FILE *f;
   int ok;
-  snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+#if defined(_WIN32)
+  const char *target = path;
+#else
+  /* A chord file that is a link (into a dotfiles folder, say) stays one:
+   * the file it points to is replaced, with the permissions it had. */
+  char *real = realpath(path, NULL);
+  const char *target = real ? real : path;
+  struct stat st;
+  int had = stat(target, &st) == 0;
+#endif
+  snprintf(tmp, sizeof(tmp), "%s.tmp", target);
   f = vt_fopen(tmp, "wb");
-  if (!f) return -1;
+  if (!f) {
+#if !defined(_WIN32)
+    free(real);
+#endif
+    return -1;
+  }
+#if !defined(_WIN32)
+  if (had) (void)fchmod(fileno(f), (mode_t)(st.st_mode & 0777));
+#endif
   ok = fwrite(data, 1, len, f) == len;
   ok = (fclose(f) == 0) && ok;
   if (!ok) {
     remove(tmp);
+#if !defined(_WIN32)
+    free(real);
+#endif
     return -1;
   }
 #if defined(_WIN32)
   {
-    WCHAR *a = wide(tmp), *b = wide(path);
+    WCHAR *a = wide(tmp), *b = wide(target);
     BOOL r = (a && b) ? MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) : FALSE;
     free(a);
     free(b);
     return r ? 0 : -1;
   }
 #else
-  return rename(tmp, path) == 0 ? 0 : -1;
+  ok = rename(tmp, target) == 0;
+  if (!ok) remove(tmp);
+  free(real);
+  return ok ? 0 : -1;
 #endif
 }
 
@@ -367,6 +451,7 @@ int vt_legacy_config_dir(char *buf, size_t cap) {
 
 int vt_default_socket_path(char *buf, size_t cap) {
   const char *override = getenv("VIBETYPE_SOCKET");
+  if (cap) buf[0] = '\0';
   if (override && *override) {
     snprintf(buf, cap, "%s", override);
     return 0;
@@ -390,9 +475,27 @@ int vt_default_socket_path(char *buf, size_t cap) {
   }
 #else
   {
-    const char *run = getenv("XDG_RUNTIME_DIR");
-    if (run && *run) snprintf(buf, cap, "%s/vibetype.sock", run);
-    else snprintf(buf, cap, "/tmp/vibetype-%lu.sock", (unsigned long)getuid());
+    /* Never a name in a shared folder that someone else could take first:
+     * the session's runtime folder, else a folder of your own. */
+    const char *run = getenv("XDG_RUNTIME_DIR"), *home = getenv("HOME");
+    char dir[512];
+    if (run && *run && strlen(run) + 15 < 100) {
+      snprintf(buf, cap, "%s/vibetype.sock", run);
+      return 0;
+    }
+    if (home && *home && strlen(home) + 30 < 100) {
+      snprintf(dir, sizeof(dir), "%s/.cache/vibetype", home);
+    } else {
+      struct stat st;
+      snprintf(dir, sizeof(dir), "/tmp/vibetype-%lu", (unsigned long)getuid());
+      if (mkdir(dir, 0700) != 0 && errno != EEXIST) return -1;
+      /* someone else's folder (or a link) there: do not use it */
+      if (lstat(dir, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid() ||
+          (st.st_mode & 077))
+        return -1;
+    }
+    vt_mkdirs(dir);
+    snprintf(buf, cap, "%s/vibetype.sock", dir);
   }
 #endif
   return 0;

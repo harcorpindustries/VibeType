@@ -29,7 +29,13 @@ int vt_file_exists(const char *path);
 int vt_mkdirs(const char *dir);
 /* Whole file, NUL-terminated, malloc'd; NULL on error. */
 char *vt_read_file(const char *path, size_t *len);
-/* Atomically replace (write temp + rename). */
+/* A regular file of at most `max` bytes, NUL-terminated, malloc'd into
+ * *out. Returns 0, or VT_READ_MISSING (cannot open), VT_READ_NOT_FILE (a
+ * folder, device or pipe) or VT_READ_TOO_BIG. */
+enum { VT_READ_MISSING = -1, VT_READ_NOT_FILE = -2, VT_READ_TOO_BIG = -3 };
+int vt_read_regular_file(const char *path, size_t max, char **out, size_t *len);
+/* Atomically replace (write temp + rename). A link keeps pointing at the
+ * file, which is replaced with the permissions it had. */
 int vt_write_file(const char *path, const char *data, size_t len);
 int vt_append_file(const char *path, const char *data, size_t len);
 

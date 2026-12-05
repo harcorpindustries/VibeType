@@ -226,9 +226,51 @@ static const char *base_name(const char *p) {
   return b;
 }
 
+int vt_action_runs_things(int action) {
+  return action == VT_ACTION_LAUNCH || action == VT_ACTION_OPEN || action == VT_ACTION_SHELL ||
+         action == VT_ACTION_KEYS;
+}
+
+void vt_import_result_free(vt_import_result *r) {
+  if (!r) return;
+  free(r->command_list);
+  r->command_list = NULL;
+  r->n_command_list = 0;
+}
+
+/* One line of the list of chords that run things. */
+static void note_command(vt_import_result *r, const vt_entry *e) {
+  char line[400], keys[120];
+  const char *ks = e->keys_spec ? e->keys_spec : "";
+  size_t k = 0, have = r->command_list ? strlen(r->command_list) : 0, add;
+  const char *p;
+  char *nl;
+  snprintf(keys, sizeof(keys), "%s", ks);
+  k = (size_t)snprintf(line, sizeof(line), "%s\t%s\t", keys, vt_action_name(e->action));
+  for (p = e->payload ? e->payload : ""; *p && k + 5 < sizeof(line); p++) {
+    unsigned char c = (unsigned char)*p;
+    if (c == '\n' || c == '\t' || c == '\r') line[k++] = ' ';
+    else if (c >= 0x20 && c != 0x7F) line[k++] = (char)c;
+  }
+  if (*p) {
+    memcpy(line + k, "...", 3);
+    k += 3;
+  }
+  line[k++] = '\n';
+  line[k] = '\0';
+  add = strlen(line);
+  nl = (char *)realloc(r->command_list, have + add + 1);
+  if (!nl) return;
+  memcpy(nl + have, line, add + 1);
+  r->command_list = nl;
+  r->n_command_list++;
+}
+
 int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format fmt,
-                       const char *name, size_t limit, int dry_run, vt_import_result *r,
+                       const char *name, size_t limit, unsigned flags, vt_import_result *r,
                        char *err, size_t errlen) {
+  int dry_run = (flags & VT_IMPORT_DRY_RUN) != 0;
+  int allow = (flags & VT_IMPORT_ALLOW_COMMANDS) != 0;
   vt_dict cur, in;
   char *old = NULL, *combined = NULL;
   size_t old_len = 0, i, add_len = 0;
@@ -269,6 +311,13 @@ int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format
       r->existing++;
       continue;
     }
+    if (vt_action_runs_things((int)e->action)) {
+      note_command(r, e);
+      if (!allow) {
+        r->commands++;
+        continue;
+      }
+    }
     blocks[r->added] = vt_entry_toml(e);
     if (!blocks[r->added]) {
       snprintf(err, errlen, "out of memory");
@@ -307,6 +356,7 @@ int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format
     combined = NULL;
   }
 done:
+  if (rc != 0) vt_import_result_free(r);
   if (blocks) {
     for (i = 0; i < in.n_entries; i++) free(blocks[i]);
     free(blocks);
@@ -318,17 +368,21 @@ done:
   return rc;
 }
 
-int vt_cfg_import(const char *path, const char *file, vt_format fmt, size_t limit, int dry_run,
+int vt_cfg_import(const char *path, const char *file, vt_format fmt, size_t limit, unsigned flags,
                   vt_import_result *r, char *err, size_t errlen) {
   size_t len = 0;
-  char *text = vt_read_file(file, &len);
-  int rc;
+  char *text = NULL;
+  int rc = vt_read_regular_file(file, VT_IMPORT_MAX_BYTES, &text, &len);
   memset(r, 0, sizeof(*r));
-  if (!text) {
-    snprintf(err, errlen, "cannot read %s", file);
+  if (rc != 0) {
+    if (rc == VT_READ_NOT_FILE) snprintf(err, errlen, "%s is not a file", file);
+    else if (rc == VT_READ_TOO_BIG)
+      snprintf(err, errlen, "%s is too big for a chord list (over %u MB)", file,
+               VT_IMPORT_MAX_BYTES / (1024u * 1024u));
+    else snprintf(err, errlen, "cannot read %s", file);
     return -1;
   }
-  rc = vt_cfg_import_text(path, text, len, fmt, file, limit, dry_run, r, err, errlen);
+  rc = vt_cfg_import_text(path, text, len, fmt, file, limit, flags, r, err, errlen);
   free(text);
   return rc;
 }

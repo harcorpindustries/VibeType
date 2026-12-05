@@ -7,6 +7,8 @@
 #   VIBETYPE_ARCHIVE=path     install from a local release zip
 #   VIBETYPE_NO_SERVICE=1     do not register/start the background task
 #   VIBETYPE_UNINSTALL=1      remove VibeType (same as: vibetype uninstall)
+#   VIBETYPE_SKIP_VERIFY=1    install even if the download cannot be checked
+#                             against its published SHA-256 (not recommended)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -67,14 +69,22 @@ try {
            else { "https://github.com/$Repo/releases/download/$version/$Asset" }
     Say "Downloading $Asset"
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
-    try {
-      $sum = (Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256").Content
+    # Every release publishes a SHA-256 next to each archive: without a
+    # match nothing is installed.
+    if ($env:VIBETYPE_SKIP_VERIFY -eq '1') {
+      Write-Warning 'VIBETYPE_SKIP_VERIFY=1: installing without checking the download'
+    } else {
+      try {
+        $sum = (Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256").Content
+      } catch {
+        throw "cannot download the checksum for $Asset, so the download cannot be checked (set VIBETYPE_SKIP_VERIFY=1 to install anyway)"
+      }
       if ($sum -is [byte[]]) { $sum = [Text.Encoding]::ASCII.GetString($sum) }
-      $expected = $sum.Split(' ')[0].Trim().ToLower()
+      $expected = $sum.Trim().Split(' ')[0].Trim().ToLower()
+      if ($expected -notmatch '^[0-9a-f]{64}$') { throw "the checksum file for $Asset is not a SHA-256" }
       $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
       if ($expected -ne $actual) { throw "checksum mismatch for $Asset" }
-    } catch [System.Net.WebException] {
-      Write-Warning 'no checksum published; skipping verification'
+      Say 'Checksum OK'
     }
   }
   $x = Join-Path $tmp 'x'
