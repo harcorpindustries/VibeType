@@ -2,13 +2,20 @@
  * person would (a chord added, chords pressed in practice, a speed test).
  * Writes raw RGBA frames to stdout for ffmpeg:
  *   ui_demo | ffmpeg -f rawvideo -pix_fmt rgba -s 2360x1560 -r 15 -i - ... */
+#if !defined(_WIN32) && !defined(__APPLE__)
+#define _POSIX_C_SOURCE 200809L /* chdir */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #ifdef _WIN32
+#include <direct.h>
 #include <fcntl.h>
 #include <io.h>
+#define chdir _chdir
+#else
+#include <unistd.h>
 #endif
 
 #include "app.h"
@@ -197,7 +204,7 @@ static void demo_stats(vt_app *a) {
 int main(int argc, char **argv) {
   static const char *demo =
       "[settings]\n"
-      "window_ms = 50\nmin_overlap_ms = 30\nauto_space = true\nauto_capitalize = true\n"
+      "window_ms = 50\nmin_overlap_ms = 30\nauto_space = true\nauto_capitalize = true\nstats = true\n"
       "packs = [\"english-core\", \"python\"]\n\n"
       "[[chord]]\nkeys = \"t+h+e\"\noutput = \"the\"\n\n"
       "[[chord]]\nkeys = \"m+y+;\"\noutput = \"My name is Alex, nice to meet you!\"\n\n"
@@ -222,8 +229,15 @@ int main(int argc, char **argv) {
   if (!g_img || vt_fonts_build(&g_fonts, SCALE) != 0) return 1;
   vt_gpu_set_atlas(&g_gpu, g_fonts.atlas, g_fonts.aw, g_fonts.ah);
   g_cv.fonts = &g_fonts;
+  /* Work inside OUT, with the chord file at a folder literally named "~",
+   * so the window shows the usual path and adding a chord saves for real. */
   vt_mkdirs(out);
-  snprintf(path, sizeof(path), "%s/chords.toml", out);
+  if (chdir(out) != 0) {
+    fprintf(stderr, "cannot enter %s\n", out);
+    return 1;
+  }
+  vt_mkdirs("~/.config/vibetype");
+  snprintf(path, sizeof(path), "~/.config/vibetype/chords.toml");
   if (vt_write_file(path, demo, strlen(demo)) != 0) {
     fprintf(stderr, "cannot write %s\n", path);
     return 1;
@@ -234,7 +248,6 @@ int main(int argc, char **argv) {
   fake_service(a);
   vt_app_focus(a, 1);
   a->now = g_t;
-  snprintf(a->config_path, sizeof(a->config_path), "~/.config/vibetype/chords.toml");
   demo_stats(a);
   a->dict.settings.stats_enabled = 1;
 
@@ -253,7 +266,10 @@ int main(int argc, char **argv) {
   g_my = 94.0f;
   hold(a, 0.5);
   g_click = 1;
-  hold(a, 1.4);
+  frame_text(a, NULL);
+  frame_text(a, NULL); /* released: the chord is added */
+  fake_service(a);     /* the reload found no service; keep the demo status */
+  hold(a, 1.3);
   g_mx = g_my = -100.0f;
 
   /* Practice: press the chords it asks for */
@@ -269,7 +285,7 @@ int main(int argc, char **argv) {
   a->ui.focus = 0;
   vt_app_speed_custom(a, "the quick brown fox jumps over the lazy dog");
   hold(a, 0.8);
-  type_text(a, "the quick brown fox jumps over the lazy dog", 11.0);
+  type_text(a, "the quick brown fox jumps over the lazy dog", 7.0);
   hold(a, 3.0);
 
   /* Stats */
