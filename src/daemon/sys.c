@@ -2,6 +2,8 @@
 #define _POSIX_C_SOURCE 200809L
 #if defined(__APPLE__)
 #define _DARWIN_C_SOURCE
+#else
+#define _XOPEN_SOURCE 700 /* realpath */
 #endif
 #endif
 
@@ -285,11 +287,21 @@ char *vt_read_file(const char *path, size_t *len) {
 }
 
 int vt_read_regular_file(const char *path, size_t max, char **out, size_t *len) {
-  FILE *f = vt_fopen(path, "rb");
+  FILE *f;
   char *buf;
   size_t n = 0;
   *out = NULL;
   if (len) *len = 0;
+#if defined(_WIN32)
+  {
+    /* a folder cannot even be opened here: tell it apart from a missing file */
+    WCHAR *wp = wide(path);
+    DWORD at = wp ? GetFileAttributesW(wp) : INVALID_FILE_ATTRIBUTES;
+    free(wp);
+    if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_DIRECTORY)) return VT_READ_NOT_FILE;
+  }
+#endif
+  f = vt_fopen(path, "rb");
   if (!f) return VT_READ_MISSING;
   {
 #if defined(_WIN32)
