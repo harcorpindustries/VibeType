@@ -94,20 +94,32 @@ static void type_into(vt_app *a, char *field, size_t cap, const char *s, double 
   }
 }
 
-/* Types into the speed test: the window's text input, at about cps. */
+/* Types into the speed test like a person: each character's key goes down
+ * and up, about cps a second, with a little unevenness. */
 static void type_text(vt_app *a, const char *s, double cps) {
-  size_t n = strlen(s), sent = 0;
-  double start = g_t;
+  typedef struct { double t; uint8_t key, down; } ev;
+  ev evs[512];
+  int n = 0, i = 0, j;
+  double t = g_t + 0.05;
   unsigned jitter = 7;
-  while (sent < n) {
-    char buf[8];
-    size_t want = (size_t)((g_t - start) * cps), k = 0;
-    if (want > n) want = n;
-    while (sent < want && k < sizeof(buf) - 1) buf[k++] = s[sent++];
-    buf[k] = '\0';
-    frame_text(a, buf);
+  const char *p;
+  for (p = s; *p && n + 4 <= (int)(sizeof(evs) / sizeof(evs[0])); p++) {
+    uint8_t key = 0;
+    int shift = 0;
+    if (vt_ascii_to_key(*p, &key, &shift) != 0) continue;
+    evs[n].t = t;
+    evs[n].key = key;
+    evs[n++].down = 1;
+    evs[n].t = t + 0.035;
+    evs[n].key = key;
+    evs[n++].down = 0;
     jitter = jitter * 1103515245u + 12345u;
-    if ((jitter >> 16) % 7 == 0) frame_text(a, NULL); /* a little hesitation */
+    t += (1.0 / cps) * (0.75 + 0.5 * (double)((jitter >> 16) % 100) / 100.0);
+  }
+  while (i < n) {
+    for (j = i; j < n && evs[j].t <= g_t; j++) vt_app_key(a, evs[j].key, evs[j].down, evs[j].t);
+    i = j;
+    frame_text(a, NULL);
   }
 }
 
@@ -189,7 +201,7 @@ int main(int argc, char **argv) {
       "packs = [\"english-core\", \"python\"]\n\n"
       "[[chord]]\nkeys = \"t+h+e\"\noutput = \"the\"\n\n"
       "[[chord]]\nkeys = \"m+y+;\"\noutput = \"My name is Alex, nice to meet you!\"\n\n"
-      "[[chord]]\nkeys = \"f+n+;\"\napp = \"code\"\noutput = '''\nfunction $1() {\n  $0\n}'''\n\n"
+      "[[chord]]\nkeys = \"b+t+w\"\noutput = \"by the way\"\n\n"
       "[[chord]]\nkeys = \"b+r+;\"\naction = \"launch\"\ntarget = \"firefox\"\n\n"
       "[[chord]]\nkeys = \"m+,\"\naction = \"media\"\ntarget = \"playpause\"\n\n"
       "[[chord]]\nkeys = \"d+t+;\"\noutput = \"${date}\"\n\n"
@@ -237,8 +249,8 @@ int main(int argc, char **argv) {
   type_into(a, a->f_keys, sizeof(a->f_keys), "c+l+;", 9.0);
   hold(a, 0.2);
   type_into(a, a->f_output, sizeof(a->f_output), "Can I call you back later?", 22.0);
-  g_mx = 1040.0f;
-  g_my = 189.0f;
+  g_mx = 1080.0f; /* the Add button */
+  g_my = 94.0f;
   hold(a, 0.5);
   g_click = 1;
   hold(a, 1.4);

@@ -1,14 +1,51 @@
+<div align="center">
+
 # VibeType
 
-*A [Harcorp Industries](https://github.com/harcorpindustries) project.*
+**Press a few keys at once. Get a whole word, a snippet, an app or a shortcut.**
 
-A fast, cross-platform **keyboard chording engine** for Linux, Windows and macOS.
+A fast keyboard chording engine for Linux, Windows and macOS, with a practice mode
+and a speed test to help you learn it.
 
-Press several keys at once to type whole words, expand code snippets, launch apps,
-control media or fire shortcuts. VibeType runs quietly in the background, starts when
-you log in, and comes with a practice mode and a speed test to help you learn chording.
+[![CI](https://github.com/harcorpindustries/VibeType/actions/workflows/ci.yml/badge.svg)](https://github.com/harcorpindustries/VibeType/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/harcorpindustries/VibeType)](https://github.com/harcorpindustries/VibeType/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-555)
 
-> **Status:** v0.1 in development. Works on all three platforms; expect rough edges.
+<img src="docs/images/demo.gif" alt="VibeType: adding a chord, practising chords and taking a speed test" width="860">
+
+*powered by Harcorp Industries*
+
+</div>
+
+## What it does
+
+Hold <kbd>T</kbd>+<kbd>H</kbd>+<kbd>E</kbd> together and VibeType types **the**. Ordinary
+typing keeps working: a chord only fires when its keys go down together, and quick
+roll-overs from normal typing pass straight through.
+
+- **Words and phrases** — common English words ready to go in a built-in pack.
+- **Code snippets** — whole functions, with `$1` / `$0` cursor stops, dates, the clipboard
+  or the selected text, and per-app chords (only in VS Code, say).
+- **Actions** — launch apps, open URLs and folders, run shell commands, control media,
+  or press shortcuts like <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>.
+- **Sequences** — tap keys one after another (<kbd>;</kbd> <kbd>g</kbd> <kbd>c</kbd>) instead of together.
+- **Practice** — lessons with stars, spaced review, mistakes explained (wrong key, too far
+  apart, too slow) and drills for the chords that trip you up.
+- **Speed test** — words, time or your own text, with or without chords.
+- **Statistics** — chords a day, keystrokes saved, a key heatmap, and suggestions for
+  words worth a chord, all kept on your computer.
+- **Always on** — starts at login, restarts itself if it stops, works on X11, Wayland,
+  the Linux console, Windows and macOS, with any keyboard layout.
+- **Plain-text chord file** — edit `chords.toml` and it reloads instantly; import CSV or
+  Plover dictionaries and export to share.
+
+| | |
+|:-:|:-:|
+| ![Your chords](docs/images/chords.png) | ![Practice](docs/images/practice.png) |
+| **Your chords** — add, edit, test and check how risky each one is | **Practice** — the keyboard shows what to press |
+| ![Speed test](docs/images/speed-results.png) | ![Statistics](docs/images/stats.png) |
+| **Speed test** — words per minute, accuracy and chords used | **Statistics** — what you chord most and what to chord next |
 
 ## Install
 
@@ -35,7 +72,7 @@ The installer puts `vibetype` in your user folder, registers it to start at logi
 Check everything with `vibetype doctor`. Remove it with `vibetype uninstall`
 (your chords in `~/.config/vibetype` are kept).
 
-**New here? Read the [user guide](docs/guide.md)** — with screenshots of every page.
+**New here? Read the [user guide](docs/guide.md)** — every page, with screenshots.
 
 ## Use
 
@@ -53,13 +90,14 @@ VibeType is always on: there is nothing to pause. To keep chords out of one app
 
 ### Chord packs
 
-Built-in packs give you a head start. Each chord was chosen so that VibeType's
+Built-in packs give you a head start: `english-core` (100 common words), `python`,
+`javascript` and `c`. Each chord was chosen so that VibeType's
 typing-risk check rates it safe to leave on while typing normally.
 
 ```sh
 vibetype packs                      # list them
-vibetype packs enable english-core  # 100 common words
-vibetype packs enable python        # also: javascript, c
+vibetype packs enable english-core
+vibetype packs enable python
 vibetype check                      # how likely each of your chords fires by accident
 ```
 
@@ -160,10 +198,17 @@ and the Noto fonts at configure time (pinned by SHA-256); on Linux it also needs
 and Wayland development packages (see `.github/scripts/linux-deps.sh`).
 Configure with `-DVT_BUILD_UI=OFF` to build only the engine, service and CLI.
 
+## Privacy
+
+VibeType has no telemetry: nothing you type leaves your computer. Statistics are off until you turn them on, and
+then only counts are kept (chords a day, keys pressed, words you might chord), never
+what you typed. The window and `vibetype` talk to the background service over a socket
+or pipe only your account can open.
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Third-party components: [third_party/THIRD_PARTY_NOTICES.md](third_party/THIRD_PARTY_NOTICES.md).
 
 ---
 
-VibeType is built and maintained by **Harcorp Industries**.
+<div align="center">VibeType is built and maintained by <b>Harcorp Industries</b>.</div>
