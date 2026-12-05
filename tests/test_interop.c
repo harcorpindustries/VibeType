@@ -317,7 +317,6 @@ int main(void) {
                                  "c+t,ctrl+shift+t,keys\n"
                                  "p+l,play,media\n"
                                  "h+i,hi there,text\n";
-      char *after;
       VT_CHECK_EQ_INT(vt_write_file(cfg, "# fresh\n", 8), 0);
       VT_CHECK_EQ_INT(vt_cfg_import_text(cfg, risky, strlen(risky), VT_FORMAT_CSV, "risky.csv", 0, 0,
                                          &r, err, sizeof(err)),
