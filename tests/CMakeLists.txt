@@ -133,6 +133,10 @@ if(VT_BUILD_UI)
   target_include_directories(ui_docs_shots PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
   target_link_libraries(ui_docs_shots PRIVATE vt_ui_core)
   vt_set_warnings(ui_docs_shots)
+  # The README demo animation (not a test): raw frames for ffmpeg.
+  add_executable(ui_demo ${PROJECT_SOURCE_DIR}/tools/ui_demo.c)
+  target_link_libraries(ui_demo PRIVATE vt_ui_core)
+  vt_set_warnings(ui_demo)
 
   add_executable(test_ui_anim test_ui_anim.c)
   target_link_libraries(test_ui_anim PRIVATE vt_ui_core)

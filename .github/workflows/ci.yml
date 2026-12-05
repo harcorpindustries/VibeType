@@ -56,6 +56,17 @@ jobs:
         if: matrix.name == 'linux-gcc'
         run: ./build/tests/ui_docs_shots build/docs-shots
 
+      - name: README demo animation
+        if: matrix.name == 'linux-gcc'
+        shell: bash
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq ffmpeg; }
+          ./build/tests/ui_demo build/demo-work |
+            ffmpeg -hide_banner -loglevel error -f rawvideo -pix_fmt rgba -s 2360x1560 -r 15 -i - \
+              -vf "scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" \
+              -loop 0 build/docs-shots/demo.gif
+          ls -l build/docs-shots/demo.gif
+
       - name: Key sound samples
         if: always() && matrix.name == 'linux-gcc'
         run: mkdir -p build/key-sounds && ./build/tests/keysound_demo build/key-sounds
@@ -72,7 +83,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: guide-screenshots
-          path: build/docs-shots/*.png
+          path: |
+            build/docs-shots/*.png
+            build/docs-shots/demo.gif
 
       - name: UI screenshots
         if: always()
