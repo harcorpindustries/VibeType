@@ -1,7 +1,10 @@
-/* Renders the README demo: the real UI through wgpu, offscreen, driven like a
+/* Renders the demos: the real UI through wgpu, offscreen, driven like a
  * person would (a chord added, chords pressed in practice, a speed test).
  * Writes raw RGBA frames to stdout for ffmpeg:
- *   ui_demo | ffmpeg -f rawvideo -pix_fmt rgba -s 2360x1560 -r 15 -i - ... */
+ *   ui_demo WORKDIR        the README animation, 15 frames a second
+ *   ui_demo WORKDIR video  the longer feature tour, 30 frames a second, with
+ *                          its captions written to WORKDIR/captions.ass
+ *   ui_demo ... | ffmpeg -f rawvideo -pix_fmt rgba -s 2360x1560 -r 15 -i - ... */
 #if !defined(_WIN32) && !defined(__APPLE__)
 #define _POSIX_C_SOURCE 200809L /* chdir */
 #endif
@@ -30,7 +33,6 @@
 #define LW 1180.0f
 #define LH 780.0f
 #define SCALE 2.0f
-#define FPS 15.0
 
 static vt_gpu g_gpu;
 static vt_fonts g_fonts;
@@ -40,6 +42,53 @@ static double g_t = 100.0;
 static int g_frames;
 static float g_mx = -100.0f, g_my = -100.0f;
 static int g_click;
+static double g_fps = 15.0;
+
+/* Captions for the video: each starts at a frame and lasts until the next. */
+#define MAX_CAPTIONS 32
+static struct {
+  int frame;
+  const char *text;
+} g_caps[MAX_CAPTIONS];
+static int g_ncaps;
+
+static void caption(const char *text) {
+  if (g_ncaps < MAX_CAPTIONS) {
+    g_caps[g_ncaps].frame = g_frames;
+    g_caps[g_ncaps++].text = text;
+  }
+}
+
+static void ass_time(FILE *f, int frame) {
+  long cs = (long)((double)frame * 100.0 / g_fps);
+  fprintf(f, "%ld:%02ld:%02ld.%02ld", cs / 360000, cs / 6000 % 60, cs / 100 % 60, cs % 100);
+}
+
+/* An ASS subtitle file laid out for a 1920x1080 video, captions centred
+ * under the window. */
+static int write_captions(const char *path) {
+  FILE *f = fopen(path, "w");
+  int i;
+  if (!f) return -1;
+  fputs("[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\nWrapStyle: 0\n\n"
+        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
+        "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, "
+        "Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Default,Noto Sans SemiBold,44,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,"
+        "0,0,0,0,100,100,0,0,1,0,0,2,90,90,56,1\n\n"
+        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+        f);
+  for (i = 0; i < g_ncaps; i++) {
+    int end = i + 1 < g_ncaps ? g_caps[i + 1].frame : g_frames;
+    if (!g_caps[i].text || !g_caps[i].text[0] || end <= g_caps[i].frame) continue;
+    fputs("Dialogue: 0,", f);
+    ass_time(f, g_caps[i].frame);
+    fputc(',', f);
+    ass_time(f, end);
+    fprintf(f, ",Default,,0,0,0,,{\\fad(180,180)}%s\n", g_caps[i].text);
+  }
+  return fclose(f);
+}
 
 static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint32_t n,
                          vt_conflict *out) {
@@ -78,7 +127,7 @@ static void frame_text(vt_app *a, const char *text) {
     exit(1);
   }
   g_frames++;
-  g_t += 1.0 / FPS;
+  g_t += 1.0 / g_fps;
 }
 
 static void hold(vt_app *a, double seconds) {
@@ -151,6 +200,25 @@ static void press_target(vt_app *a) {
   hold(a, 0.85);
 }
 
+/* Presses the target chord's first two keys too far apart, so practice
+ * explains the miss. */
+static void press_apart(vt_app *a) {
+  uint8_t keys[16];
+  int nk = 0, k;
+  const vt_keyset *ks;
+  if (a->target < 0) return;
+  ks = &a->dict.entries[a->items[a->target].entry].keys;
+  for (k = 0; k < 256 && nk < 16; k++)
+    if (vt_keyset_has(ks, (uint8_t)k)) keys[nk++] = (uint8_t)k;
+  if (nk < 2) return;
+  vt_app_key(a, keys[0], 1, g_t);
+  hold(a, 0.16);
+  for (k = 1; k < nk; k++) vt_app_key(a, keys[k], 1, g_t + 0.01 * k);
+  hold(a, 0.12);
+  for (k = 0; k < nk; k++) vt_app_key(a, keys[k], 0, g_t + 0.008 * k);
+  g_t += 0.008 * nk;
+}
+
 static void fake_service(vt_app *a) {
   a->service_up = 1;
   snprintf(a->state, sizeof(a->state), "running");
@@ -201,6 +269,111 @@ static void demo_stats(vt_app *a) {
   a->next_stats_load = 1e12;
 }
 
+/* The feature tour for the video: every page, with a caption for each. */
+static void tour(vt_app *a) {
+  int i;
+  a->screen = VT_SCREEN_HOME;
+  vt_app_settle(a);
+  caption("VibeType: press a few keys at once, get a whole word");
+  hold(a, 3.5);
+
+  a->screen = VT_SCREEN_CHORDS;
+  caption("Chords type words, phrases and code, launch apps, control media or run commands");
+  hold(a, 4.0);
+  caption("Add one in seconds: the keys, then what it does");
+  type_into(a, a->f_keys, sizeof(a->f_keys), "c+l+;", 7.0);
+  hold(a, 0.3);
+  type_into(a, a->f_output, sizeof(a->f_output), "Can I call you back later?", 16.0);
+  caption("Every chord gets a typing-risk check, so it won't fire while you type normally");
+  hold(a, 2.6);
+  g_mx = 1080.0f; /* the Add button */
+  g_my = 94.0f;
+  hold(a, 0.6);
+  g_click = 1;
+  frame_text(a, NULL);
+  frame_text(a, NULL); /* released: the chord is added */
+  fake_service(a);     /* the reload found no service; keep the demo status */
+  hold(a, 1.8);
+  g_mx = g_my = -100.0f;
+
+  a->screen = VT_SCREEN_PRACTICE;
+  a->unlocked = 10;
+  vt_app_review(a);
+  caption("Learn them in Practice: the keyboard shows which finger presses what");
+  hold(a, 1.2);
+  for (i = 0; i < 5; i++) press_target(a);
+  caption("Misses are explained: wrong key, keys too far apart, or too slow");
+  hold(a, 0.4);
+  press_apart(a);
+  hold(a, 2.6);
+  press_target(a);
+  a->lesson_picker = 1;
+  caption("Lessons with stars, spaced review, and drills for the chords that trip you up");
+  hold(a, 3.8);
+  a->lesson_picker = 0;
+
+  a->screen = VT_SCREEN_SPEED;
+  a->ui.focus = 0;
+  vt_app_speed_custom(a, "the quick brown fox jumps over the lazy dog while the band plays on");
+  caption("A speed test, with or without chords: words, time, quotes or your own text");
+  hold(a, 1.0);
+  type_text(a, "the quick brown fox jumps over the lazy dog while the band plays on", 7.5);
+  hold(a, 3.5);
+
+  a->screen = VT_SCREEN_STATS;
+  caption("Stats stay on your computer: chords a day, keystrokes saved, a key heatmap");
+  hold(a, 3.5);
+  caption("It even suggests chords for words you type a lot");
+  hold(a, 3.0);
+
+  a->screen = VT_SCREEN_HOME;
+  hold(a, 0.6);
+  a->palette_open = 1;
+  a->palette_sel = 0;
+  caption("Cmd/Ctrl+K finds any chord, page or action");
+  hold(a, 0.5);
+  type_into(a, a->palette_q, sizeof(a->palette_q), "th", 5.0);
+  hold(a, 2.2);
+  a->palette_open = 0;
+  a->palette_q[0] = '\0';
+
+  a->screen = VT_SCREEN_CHORDS;
+  caption("Import CSV, TOML or Plover dictionaries, and export to share");
+  hold(a, 0.4);
+  a->import_open = 1;
+  type_into(a, a->f_import, sizeof(a->f_import), "~/Downloads/team-chords.csv", 20.0);
+  hold(a, 1.6);
+  {
+    static const char cmds[] = "j+k\tshell\t~/bin/deploy.sh --prod\n"
+                               "t+m\tlaunch\tTerminal\n"
+                               "d+o+c\topen\thttps://docs.example.com\n";
+    a->import_cmds = (char *)malloc(sizeof(cmds));
+    if (a->import_cmds) {
+      memcpy(a->import_cmds, cmds, sizeof(cmds));
+      a->n_import_cmds = 3;
+      snprintf(a->import_cmds_path, sizeof(a->import_cmds_path), "team-chords.csv");
+      caption("Chords from someone else that run things wait for your yes");
+      hold(a, 3.5);
+      free(a->import_cmds);
+      a->import_cmds = NULL;
+      a->n_import_cmds = 0;
+    }
+  }
+  a->import_open = 0;
+  a->f_import[0] = '\0';
+  a->ui.focus = 0;
+
+  a->screen = VT_SCREEN_SETTINGS;
+  caption("Tune the timing, key sounds, transparency and apps where chords stay off");
+  hold(a, 3.8);
+
+  a->screen = VT_SCREEN_HOME;
+  caption("Always on, starts at login. Linux, Windows and macOS. Free and open source.");
+  hold(a, 3.5);
+  caption("github.com/harcorpindustries/VibeType");
+  hold(a, 3.5);
+}
+
 int main(int argc, char **argv) {
   static const char *demo =
       "[settings]\n"
@@ -214,10 +387,12 @@ int main(int argc, char **argv) {
       "[[chord]]\nkeys = \"d+t+;\"\noutput = \"${date}\"\n\n"
       "[[sequence]]\nkeys = \"; g c\"\naction = \"shell\"\ncommand = \"git commit\"\n";
   const char *out = argc > 1 ? argv[1] : "demo-work";
+  int video = argc > 2 && strcmp(argv[2], "video") == 0;
   char path[1200], err[512];
   vt_app *a = (vt_app *)calloc(1, sizeof(vt_app));
   int i;
 
+  if (video) g_fps = 30.0;
 #ifdef _WIN32
   (void)_setmode(_fileno(stdout), _O_BINARY);
 #endif
@@ -251,52 +426,61 @@ int main(int argc, char **argv) {
   demo_stats(a);
   a->dict.settings.stats_enabled = 1;
 
-  /* Home */
-  a->screen = VT_SCREEN_HOME;
-  vt_app_settle(a);
-  hold(a, 1.6);
+  if (video) {
+    tour(a);
+    if (write_captions("captions.ass") != 0) {
+      fprintf(stderr, "cannot write captions\n");
+      return 1;
+    }
+  } else {
+    /* Home */
+    a->screen = VT_SCREEN_HOME;
+    vt_app_settle(a);
+    hold(a, 1.6);
 
-  /* Chords: add one */
-  a->screen = VT_SCREEN_CHORDS;
-  hold(a, 0.9);
-  type_into(a, a->f_keys, sizeof(a->f_keys), "c+l+;", 9.0);
-  hold(a, 0.2);
-  type_into(a, a->f_output, sizeof(a->f_output), "Can I call you back later?", 22.0);
-  g_mx = 1080.0f; /* the Add button */
-  g_my = 94.0f;
-  hold(a, 0.5);
-  g_click = 1;
-  frame_text(a, NULL);
-  frame_text(a, NULL); /* released: the chord is added */
-  fake_service(a);     /* the reload found no service; keep the demo status */
-  hold(a, 1.3);
-  g_mx = g_my = -100.0f;
+    /* Chords: add one */
+    a->screen = VT_SCREEN_CHORDS;
+    hold(a, 0.9);
+    type_into(a, a->f_keys, sizeof(a->f_keys), "c+l+;", 9.0);
+    hold(a, 0.2);
+    type_into(a, a->f_output, sizeof(a->f_output), "Can I call you back later?", 22.0);
+    g_mx = 1080.0f; /* the Add button */
+    g_my = 94.0f;
+    hold(a, 0.5);
+    g_click = 1;
+    frame_text(a, NULL);
+    frame_text(a, NULL); /* released: the chord is added */
+    fake_service(a);     /* the reload found no service; keep the demo status */
+    hold(a, 1.3);
+    g_mx = g_my = -100.0f;
 
-  /* Practice: press the chords it asks for */
-  a->screen = VT_SCREEN_PRACTICE;
-  a->unlocked = 10;
-  vt_app_review(a);
-  hold(a, 0.9);
-  for (i = 0; i < 5; i++) press_target(a);
-  hold(a, 0.4);
+    /* Practice: press the chords it asks for */
+    a->screen = VT_SCREEN_PRACTICE;
+    a->unlocked = 10;
+    vt_app_review(a);
+    hold(a, 0.9);
+    for (i = 0; i < 5; i++) press_target(a);
+    hold(a, 0.4);
 
-  /* Speed test */
-  a->screen = VT_SCREEN_SPEED;
-  a->ui.focus = 0;
-  vt_app_speed_custom(a, "the quick brown fox jumps over the lazy dog");
-  hold(a, 0.8);
-  type_text(a, "the quick brown fox jumps over the lazy dog", 7.0);
-  hold(a, 3.0);
+    /* Speed test */
+    a->screen = VT_SCREEN_SPEED;
+    a->ui.focus = 0;
+    vt_app_speed_custom(a, "the quick brown fox jumps over the lazy dog");
+    hold(a, 0.8);
+    type_text(a, "the quick brown fox jumps over the lazy dog", 7.0);
+    hold(a, 3.0);
 
-  /* Stats */
-  a->screen = VT_SCREEN_STATS;
-  hold(a, 2.8);
+    /* Stats */
+    a->screen = VT_SCREEN_STATS;
+    hold(a, 2.8);
 
-  /* back home, so the loop is seamless */
-  a->screen = VT_SCREEN_HOME;
-  hold(a, 0.6);
+    /* back home, so the loop is seamless */
+    a->screen = VT_SCREEN_HOME;
+    hold(a, 0.6);
 
-  fprintf(stderr, "%d frames, %.1f s\n", g_frames, g_frames / FPS);
+  }
+
+  fprintf(stderr, "%d frames, %.1f s\n", g_frames, (double)g_frames / g_fps);
   vt_app_shutdown(a);
   free(a);
   free(g_img);

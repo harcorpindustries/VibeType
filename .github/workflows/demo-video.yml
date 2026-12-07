@@ -1,0 +1,53 @@
+name: Demo video
+
+# Renders the feature tour from the real UI (offscreen, software Vulkan) and
+# encodes a 1080p MP4 with captions, whenever the tour changes or by hand.
+# The video is an artifact.
+on:
+  push:
+    paths:
+      - tools/ui_demo.c
+      - .github/workflows/demo-video.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  video:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install dependencies
+        run: |
+          .github/scripts/linux-deps.sh
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target ui_demo --parallel
+
+      - name: Render the window
+        shell: bash
+        run: |
+          ./build/tests/ui_demo build/video-work video |
+            ffmpeg -hide_banner -loglevel error -f rawvideo -pix_fmt rgba -s 2360x1560 -r 30 -i - \
+              -vf "scale=-2:900:flags=lanczos" -c:v libx264 -preset medium -crf 10 -pix_fmt yuv444p \
+              build/window.mkv
+
+      - name: Compose 1080p video with captions
+        run: |
+          mkdir -p out
+          ffmpeg -hide_banner -loglevel error -i build/window.mkv -filter_complex \
+            "color=c=0x09090b:s=1920x1080:r=30[bg];[bg][0:v]overlay=(W-w)/2:26:shortest=1,subtitles=build/video-work/captions.ass:fontsdir=build/ui_gen" \
+            -c:v libx264 -preset slow -crf 18 -profile:v high -pix_fmt yuv420p -movflags +faststart \
+            out/vibetype-demo.mp4
+          cp build/video-work/captions.ass out/
+          ffprobe -v error -show_entries format=duration,size -of default=nw=1 out/vibetype-demo.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-video
+          path: out/
