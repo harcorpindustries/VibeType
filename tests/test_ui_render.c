@@ -21,7 +21,8 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 
 /* Every page is rendered at the smallest window, the default one and a
  * large one; images are allocated for the largest. */
-static const uint32_t k_sizes[3][2] = {{VT_UI_MIN_WIDTH, VT_UI_MIN_HEIGHT}, {1180, 780},
+static const uint32_t k_sizes[3][2] = {{VT_UI_MIN_WIDTH, VT_UI_MIN_HEIGHT},
+                                       {VT_UI_DEFAULT_WIDTH, VT_UI_DEFAULT_HEIGHT},
                                        {1680, 1050}};
 #define W_MAX 1680u
 #define H_MAX 1050u
@@ -134,7 +135,7 @@ int main(void) {
                                           "settings"};
       static const char *const sizes[] = {"min", "default", "large"};
       uint32_t W = k_sizes[z][0], H = k_sizes[z][1];
-      uint32_t side = 72u, cx = side + (W >= 1360 ? 36u : 28u); /* icon sidebar */
+      uint32_t cx = W >= 1360 ? 36u : 28u; /* the page's left edge */
       g_w = W;
       memset(&in, 0, sizeof(in));
       in.mx = in.my = -100.0f;
@@ -149,7 +150,8 @@ int main(void) {
       fr.backdrop_cmds = cv.backdrop_cmds;
       fr.overlay_cmds = cv.overlay_cmds;
       fr.clear = app->ui.th.bg;
-      VT_CHECK(cv.overlay_cmds > cv.backdrop_cmds);
+      /* the floating layer, when a page has one, comes after the page */
+      VT_CHECK(cv.overlay_cmds == 0 || cv.overlay_cmds > cv.backdrop_cmds);
       VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, W, H, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img),
                       0);
       if (shots && *shots) {
@@ -161,24 +163,27 @@ int main(void) {
           snprintf(file, sizeof(file), "%s/%s-%d-%s.png", shots, sizes[z], s + 1, names[s]);
         write_png(file, img, W, H);
       }
-      /* Dark backdrop at the window edge; the glass sidebar is lighter
-       * than the backdrop beside it. */
+      /* Dark backdrop at the window edge. */
       VT_CHECK((px(img, 3, H / 2) & 0xFF) < 60);
-      VT_CHECK(mean_brightness(img, 30, 300, side - 20, H - 120) >
-               mean_brightness(img, 0, 300, 6, H - 120));
-      /* The selected tab's icon is lit (white on its glass); the others
-       * are dim. */
+      /* Text tabs in the top bar: the chosen one is white with the 3 px
+       * white underline below it; the others are dimmer and have none. */
       {
-        uint32_t ty = 88u + (uint32_t)s * 46u,
-                 oy = 88u + (uint32_t)((s + 1) % VT_SCREEN_COUNT) * 46u;
-        size_t lit = count_close(img, 30, ty + 8u, 54, ty + 32u, VT_RGBA(244, 244, 245, 255), 24);
-        size_t dim = count_close(img, 30, oy + 8u, 54, oy + 32u, VT_RGBA(244, 244, 245, 255), 24);
+        int o = (s + 1) % VT_SCREEN_COUNT;
+        uint32_t ux0 = (uint32_t)app->tab_box[s][0], ux1 = ux0 + (uint32_t)app->tab_box[s][1];
+        uint32_t ox0 = (uint32_t)app->tab_box[o][0], ox1 = ox0 + (uint32_t)app->tab_box[o][1];
+        uint32_t uy = (uint32_t)(VT_UI_BAR_H * 0.5f + 14.0f);
+        size_t line = count_close(img, ux0, uy, ux1, uy + 3u, VT_RGBA(255, 255, 255, 255), 24);
+        size_t none = count_close(img, ox0, uy, ox1, uy + 3u, VT_RGBA(255, 255, 255, 255), 24);
+        size_t lit = count_close(img, ux0, 20, ux1, uy - 2u, VT_RGBA(255, 255, 255, 255), 40);
+        size_t dim = count_close(img, ox0, 20, ox1, uy - 2u, VT_RGBA(255, 255, 255, 255), 40);
+        VT_CHECK(app->tab_box[s][1] > 20.0f && app->tab_box[o][0] > 100.0f);
+        VT_CHECK(line > (size_t)(app->tab_box[s][1] * 2.0f) && none < 4);
         VT_CHECK(lit > 10 && lit > dim + 8);
       }
-      /* the page's name is in the window title; its content starts at
-       * the top (no page header) */
+      /* the page's name is in the window title; its content starts just
+       * under the bar (no page header) */
       VT_CHECK(strstr(app->title, k_names_title[s]) != NULL);
-      VT_CHECK(count_bright(img, cx, 20, W - 30, 140) > 60);
+      VT_CHECK(count_bright(img, cx, (uint32_t)VT_UI_PAGE_TOP, W - 30, (uint32_t)VT_UI_PAGE_TOP + 120u) > 60);
       if (s == VT_SCREEN_PRACTICE) {
         /* The finger guide (on by default) colours the target keys by finger
          * (raised glass keycaps tinted in that colour). */
@@ -189,11 +194,24 @@ int main(void) {
         VT_CHECK(n > 2000);
       }
     }
-  /* The glass tab selection slides to a newly chosen tab and settles. */
+  /* The tab underline springs to a newly chosen tab and settles. */
   {
     int k, settled = -1;
+    float want;
+    memset(&in, 0, sizeof(in));
+    in.mx = in.my = -100.0f;
+    in.time = 19.0;
+    app->screen = VT_SCREEN_STATS;
+    vt_app_settle(app);
+    cv_begin(&cv, 1180.0f, 780.0f, 1.0f);
+    vt_app_frame(app, &cv, &in, 1180.0f, 780.0f);
+    want = app->tab_box[VT_SCREEN_STATS][0];
     app->screen = VT_SCREEN_CHORDS;
     vt_app_settle(app);
+    in.time = 19.5;
+    cv_begin(&cv, 1180.0f, 780.0f, 1.0f);
+    vt_app_frame(app, &cv, &in, 1180.0f, 780.0f);
+    VT_CHECK(app->tab_x < want - 50.0f);
     app->screen = VT_SCREEN_STATS;
     memset(&in, 0, sizeof(in));
     in.mx = in.my = -100.0f;
@@ -206,14 +224,14 @@ int main(void) {
     }
     printf("tab selection settled after %d frames\n", settled);
     VT_CHECK(settled > 0 && settled < 120);
-    VT_CHECK(app->tab_y > 88.0f + (float)VT_SCREEN_STATS * 46.0f - 0.5f &&
-             app->tab_y < 88.0f + (float)VT_SCREEN_STATS * 46.0f + 0.5f);
+    VT_CHECK(app->tab_x > want - 0.5f && app->tab_x < want + 0.5f);
   }
   /* Hover: the Practice tab's label brightens (eased) and the pointer
    * becomes a hand. */
   {
     double t0 = 40.0;
     double off, on;
+    uint32_t tx0, tx1;
     int k, eased = 0, settled = 0;
     app->screen = VT_SCREEN_CHORDS;
     g_w = 1180;
@@ -228,10 +246,13 @@ int main(void) {
     fr.overlay_cmds = cv.overlay_cmds;
     fr.clear = app->ui.th.bg;
     VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
-    off = mean_brightness(img, 24, 186, 60, 214); /* the Practice tab */
+    /* the Practice tab's label */
+    tx0 = (uint32_t)app->tab_box[VT_SCREEN_PRACTICE][0];
+    tx1 = tx0 + (uint32_t)app->tab_box[VT_SCREEN_PRACTICE][1];
+    off = mean_brightness(img, tx0, 20, tx1, 44);
     VT_CHECK_EQ_INT(app->ui.cursor, UI_CURSOR_ARROW);
-    in.mx = 40.0f;
-    in.my = 200.0f;
+    in.mx = ((float)tx0 + (float)tx1) * 0.5f;
+    in.my = VT_UI_BAR_H * 0.5f;
     for (k = 1; k <= 60; k++) {
       in.time = t0 + (double)k / 60.0;
       cv_begin(&cv, 1180.0f, 780.0f, 1.0f);
@@ -245,12 +266,13 @@ int main(void) {
     fr.backdrop_cmds = cv.backdrop_cmds;
     fr.overlay_cmds = cv.overlay_cmds;
     VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
-    on = mean_brightness(img, 24, 186, 60, 214);
+    on = mean_brightness(img, tx0, 20, tx1, 44);
     printf("tab hover: brightness %.1f -> %.1f, settled after %d frames\n", off, on, settled);
     VT_CHECK(on > off + 2.0);
   }
   /* Transparency: the more see-through, the more the window and its glass
-   * let through (lower alpha), while text stays fully drawn. */
+   * (the Chords page's form card) let through (lower alpha), while text
+   * stays fully drawn. */
   {
     static const float levels[3] = {0.0f, 50.0f, 100.0f};
     int a_edge[3], a_glass[3], lv;
@@ -273,7 +295,7 @@ int main(void) {
       fr.clear = 0;
       VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, 1180, 780, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img), 0);
       a_edge[lv] = img[((size_t)390 * 1180 + 3) * 4 + 3];
-      a_glass[lv] = img[((size_t)600 * 1180 + 40) * 4 + 3];
+      a_glass[lv] = img[((size_t)(VT_UI_PAGE_TOP + 100.0f) * 1180 + 34) * 4 + 3];
       VT_CHECK(count_bright(img, 100, 24, 700, 90) > 60);
       if (shots && *shots) {
         char file[1200];
@@ -281,7 +303,7 @@ int main(void) {
         write_png(file, img, 1180, 780);
       }
     }
-    printf("alpha at 0/50/100 %%: edge %d/%d/%d, sidebar glass %d/%d/%d\n", a_edge[0], a_edge[1],
+    printf("alpha at 0/50/100 %%: edge %d/%d/%d, card glass %d/%d/%d\n", a_edge[0], a_edge[1],
            a_edge[2], a_glass[0], a_glass[1], a_glass[2]);
     VT_CHECK(a_edge[0] >= 250 && a_glass[0] >= 250);
     VT_CHECK(a_edge[1] < a_edge[0] && a_edge[2] < a_edge[1]);

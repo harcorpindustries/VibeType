@@ -19,6 +19,14 @@ enum { VT_SCREEN_HOME, VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED,
 /* Smallest window the pages are laid out for, in logical pixels. */
 #define VT_UI_MIN_WIDTH 980
 #define VT_UI_MIN_HEIGHT 640
+/* The default window (Harc Design's 17 px text needs the room). */
+#define VT_UI_DEFAULT_WIDTH 1280
+#define VT_UI_DEFAULT_HEIGHT 840
+/* Harc's top bar, and where the pages start below it. */
+#define VT_UI_BAR_H 64.0f
+#define VT_UI_PAGE_TOP (VT_UI_BAR_H + 8.0f)
+/* The Chords page's add form, closed: 44 px controls, then the sequence row. */
+#define VT_UI_FORM_H 164.0f
 
 #define VT_MAX_PRACTICE 512
 
@@ -78,7 +86,6 @@ typedef struct vt_app {
   double flash_until;
   float scroll;
   float page_scroll[8]; /* per page, for pages taller than the window */
-  float side_col;       /* 1: the sidebar shows icons only (it always does) */
   char title[64];
   /* chord recorder (Add a chord): press the keys instead of typing them */
   int recording;
@@ -94,7 +101,9 @@ typedef struct vt_app {
   double hl_until;
   double tt_burst_t;          /* speed test: a chord just typed a word */       /* for the window's title bar: "VibeType — Chords" */
   /* Animation: the sliding tab selection (position and speed). */
-  float tab_y, tab_v;
+  float tab_x;          /* where the tab underline is (it springs to the chosen tab) */
+  float tab_box[VT_SCREEN_COUNT][2]; /* each tab's label x and width in the top bar */
+  float status_box[4];  /* the status light's x, y, w, h in the top bar (opens Check setup) */
   double anim_time;
   int animating;
   int see_through; /* the window can show the desktop behind it */

@@ -461,25 +461,17 @@ int ui_segmented(vt_ui *u, uint32_t id, float x, float y, float w, float h,
 }
 
 int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
-           int selected, float label_alpha) {
+           int selected) {
   int hover = ui_hover(u, x, y, w, h), clicked = 0;
+  const int font = selected ? VT_FONT_BUTTON : VT_FONT_BODY;
   float hv;
   if (hover && !selected) u->cursor = UI_CURSOR_HAND;
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
-  /* The selected tab's glass is drawn by the caller (it slides between
-   * tabs); here the hover wash and the label fade in. */
+  /* Harc's text tab: the chosen one in the label colour and semibold, the
+   * others tertiary, brightening to secondary under the pointer. */
   hv = ui_hover_anim(u, id, hover && !selected);
-  if (hv > 0.0f) cv_rect(u->cv, x, y, w, h, VT_R_SM, ui_fade(u->th.glass, hv));
-  if (label_alpha > 0.01f) {
-    cv_clip_push(u->cv, x, y, w, h);
-    cv_text(u->cv, VT_FONT_BODY, x + 44.0f,
-            y + (h - u->cv->fonts->f[VT_FONT_BODY].ascent -
-                 u->cv->fonts->f[VT_FONT_BODY].descent) * 0.5f,
-            label,
-            ui_fade(selected ? u->th.text : ui_mix(u->th.text_dim, u->th.text, hv), label_alpha));
-    cv_clip_pop(u->cv);
-  }
+  cv_text_center(u->cv, font, x, y, w, h, label, selected ? u->th.text : ui_mix(u->th.text_3, u->th.text_dim, hv));
   return clicked;
 }
 

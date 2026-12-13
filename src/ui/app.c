@@ -173,7 +173,7 @@ static void want_pause(vt_app *a, int pause) {
   }
 }
 
-/* The sidebar's fix button: start the service, or show how to give it
+/* The top bar's fix button: start the service, or show how to give it
  * keyboard access. */
 static void fix_service(vt_app *a, int waiting) {
   char exe[1024], line[1200];
@@ -1266,8 +1266,6 @@ void vt_app_key(vt_app *a, uint8_t hid, int down, double t) {
 }
 
 void vt_app_settle(vt_app *a) {
-  a->tab_y = 88.0f + (float)a->screen * 46.0f;
-  a->tab_v = 0.0f;
   a->animating = 0;
   a->last_screen = a->screen;
   a->page_since = -1e9;
@@ -1310,6 +1308,17 @@ static void card(vt_app *a, float x, float y, float w, float h) {
   /* a Harc lens: its shadow, then the glass (no rim) */
   ui_lens_shadow(&a->ui, x, y, w, h, VT_R, 1.0f);
   cv_glass(a->ui.cv, x, y, w, h, VT_R, a->ui.th.glass);
+}
+
+/* A Harc overlay (panel, sheet, toast): one lens over the page, with the
+ * overlay tint and a near-solid fill so its text reads over anything. With
+ * scrim the page behind is dimmed too (it takes no clicks). */
+static void overlay(vt_app *a, float w, float h, float x, float y, float pw, float ph, int scrim) {
+  vt_canvas *cv = a->ui.cv;
+  if (scrim) cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, ui_fade(HARC_MATERIAL_LENS_OVERLAY_TINT, 0.7f));
+  ui_lens_shadow(&a->ui, x, y, pw, ph, VT_R, 1.0f);
+  cv_glass(cv, x, y, pw, ph, VT_R, HARC_MATERIAL_LENS_OVERLAY_TINT);
+  cv_rect(cv, x, y, pw, ph, VT_R, ui_fade(a->ui.th.panel2, 0.95f));
 }
 
 /* Where something beside a card heading starts: 16 px after the heading. */
@@ -1584,10 +1593,7 @@ static void import_review(vt_app *a, float w, float h) {
   }
   u->focus = 0;
   cv_layer(cv, 1);
-  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
-  cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
-  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 225));
-  cv_rect(cv, px, py, pw, ph, VT_R, VT_RGBA(32, 32, 36, 242));
+  overlay(a, w, h, px, py, pw, ph, 1);
   (void)snprintf(line, sizeof(line), "%zu chord%s that run%s things", a->n_import_cmds,
            a->n_import_cmds == 1 ? "" : "s", a->n_import_cmds == 1 ? "s" : "");
   label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, line, u->th.text);
@@ -1668,10 +1674,7 @@ static void import_panel(vt_app *a, float w, float h) {
     return;
   }
   cv_layer(cv, 1);
-  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
-  cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
-  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 225));
-  cv_rect(cv, px, py, pw, ph, VT_R, VT_RGBA(32, 32, 36, 242));
+  overlay(a, w, h, px, py, pw, ph, 1);
   label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, "Import chords", u->th.text);
   label(a, VT_FONT_SMALL, px + 24.0f, py + 50.0f,
         "They are added to yours. Where you already use the keys, your chord stays.",
@@ -1741,9 +1744,7 @@ static void undo_bar(vt_app *a, float w, float h) {
   if (bw > w - 80.0f) bw = w - 80.0f;
   bx = (w - bw) * 0.5f;
   cv_layer(cv, 1);
-  cv_shadow(cv, bx, by + 6.0f, bw, bh, VT_R, 18.0f, VT_RGBA(0, 0, 0, 150));
-  cv_glass(cv, bx, by, bw, bh, VT_R, VT_RGBA(39, 39, 42, 225));
-  cv_rect(cv, bx, by, bw, bh, VT_R, VT_RGBA(32, 32, 36, 236));
+  overlay(a, w, 0.0f, bx, by, bw, bh, 0);
   cv_clip_push(cv, bx + 20.0f, by, bw - 140.0f - vt_text_width(cv->fonts, VT_FONT_SMALL, hint), bh);
   label(a, VT_FONT_BODY, bx + 20.0f, by + 14.0f, a->undo_msg, u->th.text);
   cv_clip_pop(cv);
@@ -1775,7 +1776,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                (a->f_keys[0] && (a->f_sequence || vt_parse_chord_keys(a->f_keys, &ks) > 0));
     form_open = ui_anim(u, ui_id("form_kb", 0), 0, show ? 1.0f : 0.0f, 14.0f);
   }
-  form_h = 124.0f + 136.0f * form_open; /* room for a 5-row keyboard of 22 px keys */
+  form_h = VT_UI_FORM_H + 136.0f * form_open; /* room for a 5-row keyboard of 22 px keys */
   card(a, x, fy, w, form_h);
   label(a, VT_FONT_HEAD, x + 20.0f, fy + 14.0f, "Add a chord", u->th.text);
   if (a->dict_error[0])
@@ -1799,9 +1800,9 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
     vt_app_export(a, 1, NULL, 0);
   {
     float fx = x + 20.0f, fw = w - 40.0f, kw = 170.0f, aw = 110.0f, appw = 120.0f;
-    float row_y = fy + 54.0f, ow;
+    float row_y = fy + 56.0f, ow, ch = HARC_SIZE_TAP;
     /* Record: press the keys instead of typing their names */
-    if (ui_button(u, ui_id("f_rec", 0), fx, row_y, 38.0f, 38.0f, "", 0)) {
+    if (ui_button(u, ui_id("f_rec", 0), fx, row_y, ch, ch, "", 0)) {
       if (a->recording) rec_finish(a, a->n_rec > 0);
       else vt_app_record(a);
     }
@@ -1809,37 +1810,37 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       float pulse = a->recording ? 0.6f + 0.4f * sinf((float)a->now * 6.0f) : 1.0f;
       int pl = u->cv->layer;
       cv_layer(u->cv, 1);
-      cv_rect(u->cv, fx + 13.0f, row_y + 13.0f, 12.0f, 12.0f, 6.0f,
+      cv_rect(u->cv, fx + ch * 0.5f - 6.0f, row_y + ch * 0.5f - 6.0f, 12.0f, 12.0f, 6.0f,
               a->recording ? ui_fade(u->th.bad, pulse) : u->th.text);
       cv_layer(u->cv, pl);
       if (a->recording) a->animating = 1;
     }
-    fx += 46.0f;
-    fw -= 46.0f;
+    fx += ch + HARC_SIZE_TAP_GAP;
+    fw -= ch + HARC_SIZE_TAP_GAP;
     ow = fw - kw - aw - appw - 110.0f - 40.0f;
     if (a->recording) {
       /* the field shows what you are pressing */
-      cv_rect(u->cv, fx, row_y, kw, 38.0f, HARC_RADIUS_BTN, ui_fade(u->th.bad, 0.22f));
-      cv_clip_push(u->cv, fx + 6.0f, row_y, kw - 12.0f, 38.0f);
-      label(a, a->f_keys[0] ? VT_FONT_MONO : VT_FONT_BODY, fx + 10.0f, row_y + 9.0f,
+      cv_rect(u->cv, fx, row_y, kw, ch, HARC_RADIUS_BTN, ui_fade(u->th.bad, 0.22f));
+      cv_clip_push(u->cv, fx + 6.0f, row_y, kw - 12.0f, ch);
+      label(a, a->f_keys[0] ? VT_FONT_MONO : VT_FONT_BODY, fx + 12.0f, row_y + 10.0f,
             a->f_keys[0] ? a->f_keys
                          : (a->f_sequence ? "press keys, then Enter" : "press your chord"),
             a->f_keys[0] ? u->th.text : u->th.text_dim);
       cv_clip_pop(u->cv);
     } else {
-      ui_text_field(u, ui_id("f_keys", 0), fx, row_y, kw, 38.0f, a->f_keys, sizeof(a->f_keys),
+      ui_text_field(u, ui_id("f_keys", 0), fx, row_y, kw, ch, a->f_keys, sizeof(a->f_keys),
                     a->f_sequence ? "space j k" : "t+h+e", 1);
     }
-    ui_text_field(u, ui_id("f_out", 0), fx + kw + 10.0f, row_y, ow, 38.0f, a->f_output,
+    ui_text_field(u, ui_id("f_out", 0), fx + kw + 10.0f, row_y, ow, ch, a->f_output,
                   sizeof(a->f_output), "output text, app, URL or command", 0);
-    if (ui_button(u, ui_id("f_action", 0), fx + kw + ow + 20.0f, row_y, aw, 38.0f,
+    if (ui_button(u, ui_id("f_action", 0), fx + kw + ow + 20.0f, row_y, aw, ch,
                   vt_action_name(k_actions[a->f_action]), 0))
       a->f_action = (a->f_action + 1) % N_ACTIONS;
-    ui_text_field(u, ui_id("f_app", 0), fx + kw + ow + aw + 30.0f, row_y, appw, 38.0f, a->f_app,
+    ui_text_field(u, ui_id("f_app", 0), fx + kw + ow + aw + 30.0f, row_y, appw, ch, a->f_app,
                   sizeof(a->f_app), "any app", 0);
-    clicked_add = ui_button(u, ui_id("f_add", 0), fx + fw - 100.0f, row_y, 100.0f, 38.0f,
+    clicked_add = ui_button(u, ui_id("f_add", 0), fx + fw - 100.0f, row_y, 100.0f, ch,
                             "Add", 1);
-    ui_toggle(u, ui_id("f_seq", 0), x + 20.0f, row_y + 46.0f - 4.0f + 0.0f, &a->f_sequence,
+    ui_toggle(u, ui_id("f_seq", 0), x + 20.0f, row_y + ch + 16.0f, &a->f_sequence,
               "sequence (keys one after another)");
     if (a->f_risk >= 0) {
       /* how likely it is to fire while you type normally, as you edit */
@@ -1850,11 +1851,11 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                  vt_conflict_level_name(a->f_risk), a->corpus.words[a->f_risk_example]);
       else
         (void)snprintf(risk, sizeof(risk), "typing risk: %s", vt_conflict_level_name(a->f_risk));
-      ui_badge(u, x + 20.0f + 38.0f + 12.0f +
+      ui_badge(u, x + 20.0f + HARC_COMPONENT_SWITCH_WIDTH + 12.0f +
                       vt_text_width(u->cv->fonts, VT_FONT_BODY, "sequence (keys one after another)") +
                       16.0f,
-               row_y + 43.0f, risk, bg,
-               a->f_risk >= 2 ? VT_RGBA(20, 20, 20, 255) : u->th.text);
+               row_y + ch + 16.0f, risk, bg,
+               a->f_risk >= 2 ? HARC_COLOR_ON_TINT : u->th.text);
     }
     if (form_open > 0.02f) {
       /* the keys, on a small keyboard */
@@ -1879,7 +1880,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       }
       float pa = u->cv->alpha;
       cv_set_alpha(u->cv, pa * form_open);
-      ui_keyboard(u, x + (w - ui_keyboard_width(unit)) * 0.5f, row_y + 88.0f, unit, ks.w,
+      ui_keyboard(u, x + (w - ui_keyboard_width(unit)) * 0.5f, row_y + ch + 54.0f, unit, ks.w,
                   a->recording ? a->rec_held : NULL);
       cv_set_alpha(u->cv, pa);
     }
@@ -1909,7 +1910,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
     float fx2 = x + w - 20.0f - 200.0f - fw2 - 10.0f;
     if (fx2 < x + 20.0f) fx2 = x + 20.0f;
     cv_rect(u->cv, fx2 - 8.0f, fy + 12.0f, x + w - 20.0f - 200.0f - fx2 + 8.0f, 30.0f, VT_R_SM,
-            VT_RGBA(24, 24, 27, 235));
+            ui_fade(u->th.panel2, 0.92f));
     cv_clip_push(u->cv, fx2, fy + 10.0f, x + w - 20.0f - 200.0f - fx2, 30.0f);
     label(a, VT_FONT_SMALL, fx2, fy + 20.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
     cv_clip_pop(u->cv);
@@ -1921,7 +1922,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   card(a, x, ly, w, list_h);
   /* Text-heavy: a little darker the more the window shows through. */
   if (vt_app_transparency(a) > 0.0f)
-    cv_rect(u->cv, x, ly, w, list_h, VT_R, ui_fade(VT_RGBA(0, 0, 0, 255), 0.08f * vt_app_transparency(a)));
+    cv_rect(u->cv, x, ly, w, list_h, VT_R, ui_fade(HARC_COLOR_ON_TINT, 0.08f * vt_app_transparency(a)));
   content_h = (float)a->dict.n_entries * row;
   if (ui_hover(u, x, ly, w, list_h)) a->scroll -= u->in.wheel * 40.0f;
   if (a->scroll > content_h - (list_h - 56.0f)) a->scroll = content_h - (list_h - 56.0f);
@@ -1967,7 +1968,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       else
         (void)snprintf(risk, sizeof(risk), "none");
       ui_badge(u, x + w - 330.0f, ry + 9.0f, risk, bg,
-               lvl >= 2 ? VT_RGBA(20, 20, 20, 255) : u->th.text);
+               lvl >= 2 ? HARC_COLOR_ON_TINT : u->th.text);
     }
     label(a, VT_FONT_BODY, x + w - 170.0f, ry + 10.0f, e->app ? e->app : "any", u->th.text_dim);
     if (e->pack) {
@@ -1995,9 +1996,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
     label(a, VT_FONT_BODY, x + 20.0f, ly + 60.0f, "No chords yet. Add your first one above.",
           u->th.text_dim);
   cv_clip_pop(u->cv);
-  cv_layer(u->cv, 1);
-  cv_shadow(u->cv, x + 8.0f, ly + 11.0f, w - 16.0f, 34.0f, VT_R_SM, 8.0f, VT_RGBA(0, 0, 0, 100));
-  cv_glass(u->cv, x + 8.0f, ly + 8.0f, w - 16.0f, 34.0f, VT_R_SM, u->th.glass);
+  cv_layer(u->cv, 1); /* the column names: type, not a box (no container in a container) */
   label(a, VT_FONT_SMALL, x + 20.0f, ly + 17.0f, "KEYS", u->th.text_dim);
   label(a, VT_FONT_SMALL, x + 250.0f, ly + 17.0f, "ACTION", u->th.text_dim);
   label(a, VT_FONT_SMALL, x + 340.0f, ly + 17.0f, "OUTPUT", u->th.text_dim);
@@ -2165,7 +2164,7 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
   cx0 = x + (w - cw) * 0.5f;
   cy0 = y + (h - chh) * 0.4f;
   if (cy0 < y) cy0 = y;
-  cv_shadow(u->cv, cx0, cy0 + 6.0f, cw, chh, VT_R, 20.0f, VT_RGBA(0, 0, 0, 120));
+  ui_lens_shadow(u, cx0, cy0, cw, chh, VT_R, 1.0f);
   cv_glass(u->cv, cx0, cy0, cw, chh, VT_R, u->th.glass_hi);
   if (drill) (void)snprintf(tmp, sizeof(tmp), "Drill finished");
   else
@@ -2279,9 +2278,7 @@ static void lesson_panel(vt_app *a, float w, float h) {
   if (a->picker_scroll > maxs) a->picker_scroll = maxs;
   if (a->picker_scroll < 0.0f) a->picker_scroll = 0.0f;
   cv_layer(cv, 1);
-  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
-  cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
-  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 210));
+  overlay(a, w, h, px, py, pw, ph, 1);
   label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, "All lessons", u->th.text);
   label(a, VT_FONT_SMALL, px + 24.0f, py + 50.0f,
         "Pick any lesson to start it or go over it again. Two stars pass a lesson and open "
@@ -2502,6 +2499,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
 /* ---- command palette ------------------------------------------------------- */
 
 static void draw_icon(vt_canvas *cv, int which, int filled, float cx, float cy, uint32_t c);
+static int wrap2(vt_app *a, int font, const char *s, float w, char *l1, char *l2, size_t cap);
 
 enum { PAL_GOTO, PAL_NEWTEST, PAL_RECORD, PAL_SOUND_ON, PAL_SOUND_OFF, PAL_RELOAD, PAL_OPENCFG,
        PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_SETUP, PAL_DRILL, PAL_IMPORT,
@@ -2690,9 +2688,7 @@ static void palette(vt_app *a, float w, float h) {
     return;
   }
   cv_layer(cv, 1);
-  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
-  cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
-  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 200));
+  overlay(a, w, h, px, py, pw, ph, 1);
   u->focus = fid; /* typing goes here */
   if (ui_text_field(u, fid, px + 14.0f, py + 14.0f, pw - 28.0f, 38.0f, a->palette_q,
                     sizeof(a->palette_q), "Search pages, actions and chords", 0) && n > 0)
@@ -2736,7 +2732,7 @@ static int tt_opt(vt_app *a, uint32_t id, float *x, float y, const char *text, i
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
   hv = ui_hover_anim(u, id, hover);
   label(a, VT_FONT_BODY, *x, y, text,
-        on ? u->th.text : ui_mix(VT_RGBA(113, 113, 122, 255), u->th.text_dim, hv));
+        on ? u->th.text : ui_mix(u->th.text_3, u->th.text_dim, hv));
   if (on) cv_rect(u->cv, *x, y + 21.0f, tw, 2.0f, VT_R_NONE, u->th.accent);
   *x += tw + 18.0f;
   return clicked;
@@ -2779,7 +2775,7 @@ static void speed_options(vt_app *a, float x, float y, float w) {
   ww = (row1 > row2 ? row1 : row2) + 32.0f;
   if (ww > w) ww = w;
   cv_layer(u->cv, 1);
-  cv_shadow(u->cv, x + (w - ww) * 0.5f, y + 3.0f, ww, 76.0f, VT_R, 10.0f, VT_RGBA(0, 0, 0, 100));
+  ui_lens_shadow(u, x + (w - ww) * 0.5f, y, ww, 76.0f, VT_R, 1.0f);
   cv_glass(u->cv, x + (w - ww) * 0.5f, y, ww, 76.0f, VT_R, u->th.glass);
   /* row 1: mode and length */
   bx = x + (w - row1) * 0.5f + 9.0f;
@@ -2865,7 +2861,7 @@ static void speed_words(vt_app *a, float x, float y, float w) {
   float adv = vt_text_width(u->cv->fonts, VT_FONT_MONO_LG, "m"), lh = (f->ascent + f->descent) * 1.55f;
   float th = f->ascent + f->descent, scroll, cx = x, cy = y;
   int cols = (int)(w / adv), col = 0, line = 0, i, cur_line, first;
-  uint32_t untyped = VT_RGBA(113, 113, 122, 255); /* zinc-500 */
+  uint32_t untyped = u->th.text_3; /* zinc-500 */
   if (cols < 10) cols = 10;
   for (i = 0; i < t->n; i++) {
     int len = (int)strlen(t->w[i].target), yl = (int)strlen(t->w[i].typed);
@@ -2890,7 +2886,7 @@ static void speed_words(vt_app *a, float x, float y, float w) {
     if (wy < y - lh || wy > y + lh * 3.0f) continue;
     if (!passed && yl == 0 && i != t->cur && has_chord_word(a, wd->target))
       cv_rect(u->cv, wx, wy + th + 3.0f, (float)tl * adv, 2.0f, VT_R_NONE,
-              VT_RGBA(255, 255, 255, 36)); /* you have a chord for this */
+              u->th.glass_hi); /* you have a chord for this */
     for (j = 0; j < m; j++) {
       char ch[2];
       uint32_t c;
@@ -2899,7 +2895,7 @@ static void speed_words(vt_app *a, float x, float y, float w) {
         c = wd->typed[j] == wd->target[j] ? u->th.text : u->th.bad;
       } else if (j < yl) {
         ch[0] = wd->typed[j];
-        c = VT_RGBA(153, 27, 27, 255); /* red-800: extra */
+        c = ui_mix(u->th.bad, u->th.bg, 0.45f); /* extra: a darker red */
       } else {
         ch[0] = wd->target[j];
         c = untyped;
@@ -2929,7 +2925,7 @@ static void speed_words(vt_app *a, float x, float y, float w) {
     }
     if (!blink || (int)(a->now * 2.0) % 2 == 0) {
       if (a->tt_caret == 1)
-        cv_rect(u->cv, px, py, adv, th, VT_R_SM, VT_RGBA(255, 255, 255, 70));
+        cv_rect(u->cv, px, py, adv, th, VT_R_SM, ui_fade(u->th.text, 0.27f));
       else if (a->tt_caret == 2)
         cv_rect(u->cv, px, py + th, adv, 2.5f, VT_R_NONE, u->th.accent);
       else
@@ -2956,7 +2952,7 @@ static void speed_chart(vt_app *a, float x, float y, float w, float h) {
   top = ceilf(top * 1.1f / 20.0f) * 20.0f;
   for (g = 0; g <= 4; g++) { /* grid and scale */
     float ly = gy + gh - gh * (float)g / 4.0f;
-    cv_rect(u->cv, gx, ly, gw, 1.0f, VT_R_NONE, VT_RGBA(255, 255, 255, g ? 14 : 30));
+    cv_rect(u->cv, gx, ly, gw, 1.0f, VT_R_NONE, ui_fade(u->th.text, g ? 0.055f : 0.12f));
     (void)snprintf(tmp, sizeof(tmp), "%.0f", (double)(top * (float)g / 4.0f));
     label(a, VT_FONT_SMALL, gx - 10.0f - vt_text_width(u->cv->fonts, VT_FONT_SMALL, tmp),
           ly - 7.0f, tmp, u->th.text_dim);
@@ -2976,7 +2972,7 @@ static void speed_chart(vt_app *a, float x, float y, float w, float h) {
     float upto = rv * (float)(n - 1);
     int pass;
     for (pass = 0; pass < 2; pass++) {
-      uint32_t c = pass ? u->th.accent : VT_RGBA(113, 113, 122, 255);
+      uint32_t c = pass ? u->th.accent : u->th.text_3;
       for (k = 0; k + 1 < n && (float)k < upto; k++) {
         float v0 = pass ? t->s[k].wpm : t->s[k].raw, v1 = pass ? t->s[k + 1].wpm : t->s[k + 1].raw;
         float fr = upto - (float)k > 1.0f ? 1.0f : upto - (float)k;
@@ -2997,14 +2993,14 @@ static void speed_chart(vt_app *a, float x, float y, float w, float h) {
     float tx;
     if (kk < 0) kk = 0;
     if (kk >= n) kk = n - 1;
-    cv_rect(u->cv, PX(kk), gy, 1.0f, gh, VT_R_NONE, VT_RGBA(255, 255, 255, 60));
+    cv_rect(u->cv, PX(kk), gy, 1.0f, gh, VT_R_NONE, ui_fade(u->th.text, 0.24f));
     (void)snprintf(tmp, sizeof(tmp), "%ds   %.0f wpm   raw %.0f   %d error%s", kk + 1,
              (double)t->s[kk].wpm, (double)t->s[kk].raw, t->s[kk].errors,
              t->s[kk].errors == 1 ? "" : "s");
     tx = PX(kk) + 12.0f;
     if (tx + 260.0f > x + w) tx = PX(kk) - 272.0f;
     cv_layer(u->cv, 1);
-    cv_shadow(u->cv, tx, gy + 6.0f, 260.0f, 30.0f, VT_R_SM, 8.0f, VT_RGBA(0, 0, 0, 120));
+    ui_lens_shadow(u, tx, gy + 4.0f, 260.0f, 30.0f, VT_R_SM, 1.0f);
     cv_glass(u->cv, tx, gy + 4.0f, 260.0f, 30.0f, VT_R_SM, u->th.glass_hi);
     label(a, VT_FONT_SMALL, tx + 10.0f, gy + 12.0f, tmp, u->th.text);
     cv_layer(u->cv, 0);
@@ -3043,7 +3039,7 @@ static void speed_results(vt_app *a, float x, float y, float w, float h) {
       float tw2 = vt_text_width(u->cv->fonts, VT_FONT_HUGE, tmp);
       cv_rect(u->cv, x + tw2 + 12.0f, y + 34.0f, bw2, 22.0f, 11.0f, u->th.accent);
       cv_text_center(u->cv, VT_FONT_SMALL, x + tw2 + 12.0f, y + 34.0f, bw2, 22.0f, "new best",
-                     VT_RGBA(9, 9, 11, 255));
+                     u->th.accent_text);
     }
   }
   label(a, VT_FONT_BODY, x, y + 82.0f, "acc", u->th.text_dim);
@@ -3239,16 +3235,21 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
   size_t k;
 
   if (!a->dict.settings.stats_enabled) {
-    card(a, x, cy, w, 170.0f);
+    card(a, x, cy, w, 190.0f);
     label(a, VT_FONT_HEAD, x + 24.0f, cy + 24.0f, "Statistics are off", u->th.text);
-    label(a, VT_FONT_BODY, x + 24.0f, cy + 60.0f,
-          "Turn them on to see keystrokes saved, chords per day, your speed over time, a key "
-          "heatmap and chords suggested for words you type often.",
-          u->th.text_dim);
-    if (ui_button(u, ui_id("stats_on", 0), x + 24.0f, cy + 104.0f, 200.0f, 40.0f,
+    {
+      char l1[256], l2[256];
+      int n = wrap2(a, VT_FONT_BODY,
+                    "Turn them on to see keystrokes saved, chords per day, your speed over time, a "
+                    "key heatmap and chords suggested for words you type often.",
+                    w - 48.0f, l1, l2, sizeof(l1));
+      label(a, VT_FONT_BODY, x + 24.0f, cy + 60.0f, l1, u->th.text_dim);
+      if (n > 1) label(a, VT_FONT_BODY, x + 24.0f, cy + 84.0f, l2, u->th.text_dim);
+    }
+    if (ui_button(u, ui_id("stats_on", 0), x + 24.0f, cy + 116.0f, 200.0f, HARC_SIZE_TAP,
                   "Turn on statistics", 1))
       set_bool_setting(a, "stats", 1);
-    return cy + 170.0f;
+    return cy + 190.0f;
   }
   if (a->now >= a->next_stats_load) load_stats(a);
   today = vt_stats_day_for(&a->stats, time(NULL));
@@ -3521,15 +3522,15 @@ static void setup_status_dot(vt_app *a, float x, float y, int st) {
     cv_rect(u->cv, x, y, 20.0f, 20.0f, 10.0f, ui_fade(c, 0.35f));
   } else {
     cv_rect(u->cv, x, y, 20.0f, 20.0f, 10.0f, c);
-    cv_text_center(u->cv, VT_FONT_BODY, x, y, 20.0f, 20.0f, "!", VT_RGBA(9, 9, 11, 255));
+    cv_text_center(u->cv, VT_FONT_BODY, x, y, 20.0f, 20.0f, "!", u->th.accent_text);
   }
 }
 
 /* Wraps s into at most two lines that fit width w; returns the lines used. */
-static int wrap2(vt_app *a, const char *s, float w, char *l1, char *l2, size_t cap) {
+static int wrap2(vt_app *a, int font, const char *s, float w, char *l1, char *l2, size_t cap) {
   size_t n = strlen(s), cut = n, i;
   l1[0] = l2[0] = '\0';
-  if (vt_text_width(a->ui.cv->fonts, VT_FONT_SMALL, s) <= w) {
+  if (vt_text_width(a->ui.cv->fonts, font, s) <= w) {
     (void)snprintf(l1, cap, "%s", s);
     return 1;
   }
@@ -3537,7 +3538,7 @@ static int wrap2(vt_app *a, const char *s, float w, char *l1, char *l2, size_t c
     char tmp[512];
     if (s[i] != ' ') continue;
     (void)snprintf(tmp, sizeof(tmp), "%.*s", (int)i, s);
-    if (vt_text_width(a->ui.cv->fonts, VT_FONT_SMALL, tmp) > w) break;
+    if (vt_text_width(a->ui.cv->fonts, font, tmp) > w) break;
     cut = i;
   }
   if (cut >= n) cut = n < cap - 1 ? n : cap - 1;
@@ -3578,11 +3579,7 @@ static void setup_panel(vt_app *a, float w, float h) {
     return;
   }
   cv_layer(cv, 1);
-  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f, VT_RGBA(0, 0, 0, 110));
-  cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
-  cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 225));
-  /* glass shows the page behind; a near-solid fill keeps the rows readable */
-  cv_rect(cv, px, py, pw, ph, VT_R, VT_RGBA(32, 32, 36, 242));
+  overlay(a, w, h, px, py, pw, ph, 1);
   label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, "Check setup", u->th.text);
   label(a, VT_FONT_SMALL, px + 24.0f, py + 50.0f,
         "These checks are made by the VibeType service itself, which has its own permissions.",
@@ -3645,7 +3642,7 @@ static void setup_panel(vt_app *a, float w, float h) {
     setup_status_dot(a, px + 24.0f, ry + 4.0f, st);
     label(a, VT_FONT_BODY, px + 60.0f, ry + 4.0f, titles[r],
           st == VT_SETUP_OK ? u->th.text_dim : u->th.text);
-    lines = wrap2(a, detail, tw, l1, l2, sizeof(l1));
+    lines = wrap2(a, VT_FONT_SMALL, detail, tw, l1, l2, sizeof(l1));
     label(a, VT_FONT_SMALL, px + 60.0f, ry + 28.0f, l1,
           st == VT_SETUP_FAIL ? u->th.bad : st == VT_SETUP_WARN ? u->th.warn : u->th.text_dim);
     if (lines > 1) {
@@ -3688,7 +3685,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
   char tmp[256];
   float cy = y, half = (w - 16.0f) * 0.5f;
   int running = !strcmp(a->state, "running") && !a->input_error[0], have = a->n_items > 0;
-  int practised = 0, i;
+  int practised = 0, i, primary_used = 0; /* Harc: one filled button per view */
   (void)h;
   if (a->now >= a->next_stats_load) load_stats(a);
   for (i = 0; i < a->n_items; i++)
@@ -3712,12 +3709,15 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       check_mark(a, x + 20.0f, ry + 8.0f, done[i]);
       label(a, VT_FONT_BODY, x + 54.0f, ry + 9.0f, steps[i], done[i] ? u->th.text_dim : u->th.text);
       if (!done[i]) {
-        int blocked = !strcmp(a->state, "waiting") || (a->service_up && a->input_error[0]);
+        int is_primary = !primary_used, blocked = !strcmp(a->state, "waiting") || (a->service_up && a->input_error[0]);
         const char *act = i == 0 ? (a->service_up ? (blocked ? "Fix it" : "Check setup")
                                                   : "Start VibeType")
                           : i == 1 ? "Switch on"
                                    : "Practise";
-        if (ui_button(u, ui_id("home_step", i), x + w - 160.0f, ry, 140.0f, 34.0f, act, 1)) {
+        /* Harc: one filled button per view, for the first step to do */
+        primary_used = 1;
+        if (ui_button(u, ui_id("home_step", i), x + w - 160.0f, ry, 140.0f, 34.0f, act,
+                      is_primary)) {
           if (i == 0) {
             if (a->service_up) vt_app_setup(a, 1);
             else fix_service(a, 0);
@@ -3743,8 +3743,9 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
                   "All ideas", 0))
       a->screen = VT_SCREEN_STATS;
     if (ui_button(u, ui_id("home_sugg", 0), x + w - 140.0f, cy + 12.0f, 120.0f, 34.0f,
-                  "Chord it", 1))
+                  "Chord it", !primary_used))
       vt_app_use_suggestion(a, 0);
+    primary_used = 1;
     cy += 58.0f + 16.0f;
   }
 
@@ -3772,7 +3773,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       label(a, VT_FONT_SMALL, x + 20.0f, cy + 112.0f, tmp, u->th.text_dim);
       (void)snprintf(btn, sizeof(btn), "Continue lesson %d", lesson + 1);
       if (ui_button(u, ui_id("home_practise", 0), x + 20.0f, cy + lh - 54.0f, 200.0f, 36.0f, btn,
-                    1)) {
+                    !primary_used)) {
         a->screen = VT_SCREEN_PRACTICE;
         vt_app_lesson_start(a, lesson);
       }
@@ -3780,7 +3781,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       label(a, VT_FONT_BODY, x + 20.0f, cy + 54.0f,
             "No chords yet. Start with 100 common English words.", u->th.text_dim);
       if (ui_button(u, ui_id("home_en", 0), x + 20.0f, cy + lh - 54.0f, 240.0f, 36.0f,
-                    "Start with English basics", 1))
+                    "Start with English basics", !primary_used))
         enable_english(a);
     }
     {
@@ -3917,7 +3918,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
                 : !strcmp(a->state, "waiting") ? u->th.warn
                                                                              : u->th.bad;
   ui_badge(u, after_heading(a, x + 20.0f, "Service"), cy + 18.0f, a->state, state_color,
-           VT_RGBA(20, 20, 20, 255));
+           HARC_COLOR_ON_TINT);
   (void)snprintf(tmp, sizeof(tmp), "input %s  \xc2\xb7  simd %s  \xc2\xb7  %lu chords fired%s%.150s",
            a->backend[0] ? a->backend : "-", a->simd[0] ? a->simd : "-", a->fired,
            a->layout[0] ? "  \xc2\xb7  layout " : "", a->layout);
@@ -4203,11 +4204,6 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   return cy + 20.0f;
 }
 
-/* Sidebar tiles: square, centred in the 72 px sidebar (glass from 10 to
- * 72, centre 41). */
-#define TAB_X 21.0f
-#define TAB_W 40.0f
-
 /* Harc's icons (Material Symbols Rounded, icons.h): one per page in page
  * order, 7 attention, 8 search. Filled marks the active one. */
 static void draw_icon(vt_canvas *cv, int which, int filled, float cx, float cy, uint32_t c) {
@@ -4243,17 +4239,124 @@ static void scroll_page(vt_app *a, float x, float w, float h, float content_bott
   if (max > 0.0f) {
     float track = h - 24.0f, bar = track * h / (content + 32.0f);
     float by = 12.0f + (track - bar) * (a->page_scroll[s] / max);
-    cv_rect(u->cv, x + w - 7.0f, by, 4.0f, bar, VT_R_NONE, VT_RGBA(255, 255, 255, 60));
+    cv_rect(u->cv, x + w - 7.0f, by, 4.0f, bar, 2.0f, ui_fade(u->th.text, 0.24f));
   }
+}
+
+/* The short state shown beside the status light. */
+static const char *state_word(const vt_app *a) {
+  if (!strcmp(a->state, "offline")) return "Not running";
+  if (!strcmp(a->state, "waiting")) return "Needs access";
+  if (a->input_error[0] && !strcmp(a->state, "running")) return "Problem";
+  if (a->we_paused) return "Off while practising";
+  if (!strcmp(a->state, "running")) return "Running";
+  return a->state;
+}
+
+/* Harc's top bar: the name, the pages as text tabs (the chosen one in the
+ * label colour over a 3 px tint underline that springs to it), then
+ * search, the status light and, when chords cannot work outside the
+ * window, the button that fixes it. In focus mode it slides away. */
+static void top_bar(vt_app *a, float w, float pad) {
+  vt_ui *u = &a->ui;
+  vt_canvas *cv = u->cv;
+  const vt_font *bf = &cv->fonts->f[VT_FONT_BODY];
+  const float mid = VT_UI_BAR_H * 0.5f, tab_h = HARC_SIZE_TAP;
+  float x, rx, tx[VT_SCREEN_COUNT], tw[VT_SCREEN_COUNT], ix, iw;
+  int i, waiting = !strcmp(a->state, "waiting"), down = waiting || !strcmp(a->state, "offline");
+  /* Whether to draw another frame is decided afresh from here on: anything
+   * still moving (the underline, hovers, the page) sets it again. */
+  a->animating = 0;
+  cv_translate(cv, 0.0f, -VT_UI_BAR_H * (1.0f - a->chrome));
+  /* the name: who makes VibeType shows on hover */
+  cv_rect(cv, pad, mid - 14.0f, 28.0f, 28.0f, HARC_RADIUS_SM, u->th.accent);
+  cv_text_center(cv, VT_FONT_BUTTON, pad, mid - 14.0f, 28.0f, 28.0f, "V", u->th.accent_text);
+  x = pad + 28.0f + HARC_SPACE_3;
+  cv_text(cv, VT_FONT_BUTTON, x, mid - (bf->ascent + bf->descent) * 0.5f, "VibeType", u->th.text);
+  x += vt_text_width(cv->fonts, VT_FONT_BUTTON, "VibeType");
+  if (ui_hover(u, pad, mid - 14.0f, x - pad, 28.0f)) {
+    /* who makes it */
+    static const char tip[] = "VibeType \xc2\xb7 powered by " VT_VENDOR;
+    float tw0 = vt_text_width(cv->fonts, VT_FONT_SMALL, tip) + 2.0f * HARC_SPACE_3;
+    cv_layer(cv, 1);
+    ui_lens_shadow(u, pad, VT_UI_BAR_H - 6.0f, tw0, 30.0f, HARC_RADIUS_BTN_SM, 1.0f);
+    cv_glass(cv, pad, VT_UI_BAR_H - 6.0f, tw0, 30.0f, HARC_RADIUS_BTN_SM, u->th.glass_hi);
+    cv_text_center(cv, VT_FONT_SMALL, pad, VT_UI_BAR_H - 6.0f, tw0, 30.0f, tip, u->th.text);
+    cv_layer(cv, 0);
+  }
+  x += HARC_SPACE_8;
+  /* the tabs */
+  for (i = 0; i < VT_SCREEN_COUNT; i++) {
+    tw[i] = vt_text_width(cv->fonts, a->screen == i ? VT_FONT_BUTTON : VT_FONT_BODY, k_screen_names[i]);
+    tx[i] = x;
+    a->tab_box[i][0] = x;
+    a->tab_box[i][1] = tw[i];
+    if (ui_tab(u, ui_id("tab", i), x - HARC_COMPONENT_TABS_GAP * 0.5f, mid - tab_h * 0.5f,
+               tw[i] + HARC_COMPONENT_TABS_GAP, tab_h, k_screen_names[i], a->screen == i))
+      a->screen = i;
+    x += tw[i] + HARC_COMPONENT_TABS_GAP;
+  }
+  ix = ui_anim(u, ui_id("tab_ind", 0), 0, tx[a->screen], UI_RATE_IN);
+  iw = ui_anim(u, ui_id("tab_ind", 0), 1, tw[a->screen], UI_RATE_IN);
+  a->tab_x = ix;
+  cv_rect(cv, ix, mid + 14.0f, iw, HARC_COMPONENT_TABS_INDICATOR, HARC_COMPONENT_TABS_INDICATOR * 0.5f,
+          u->th.accent);
+  /* the right side, from the edge in: search, the status light, fix it */
+  rx = w - pad - HARC_SIZE_TAP;
+  if (ui_icon_button(u, ui_id("bar_search", 0), rx, mid - tab_h * 0.5f, HARC_SIZE_TAP, tab_h,
+                     VT_ICON_SEARCH, 1.0f, 0)) {
+    a->palette_open = 1;
+    a->palette_q[0] = '\0';
+    a->palette_sel = 0;
+  }
+  {
+    const char *word = state_word(a);
+    uint32_t c = !strcmp(a->state, "running") && !a->input_error[0] ? u->th.good
+                 : (!strcmp(a->state, "offline") ? u->th.bad : u->th.warn);
+    float sw = 10.0f + HARC_SPACE_2 + vt_text_width(cv->fonts, VT_FONT_SMALL, word) + 2.0f * HARC_SPACE_3;
+    uint32_t lid = ui_id("status_light", 0);
+    int hov;
+    float hv;
+    rx -= HARC_SPACE_2 + sw;
+    a->status_box[0] = rx;
+    a->status_box[1] = mid - tab_h * 0.5f;
+    a->status_box[2] = sw;
+    a->status_box[3] = tab_h;
+    hov = ui_hover(u, rx, mid - tab_h * 0.5f, sw, tab_h);
+    hv = ui_hover_anim(u, lid, hov);
+    if (hov) u->cursor = UI_CURSOR_HAND;
+    if (hov && u->in.mouse_pressed) u->active = lid;
+    if (u->active == lid && u->in.mouse_released && hov) vt_app_setup(a, 1);
+    if (hv > 0.0f) cv_rect(cv, rx, mid - tab_h * 0.5f, sw, tab_h, HARC_RADIUS_BTN_SM, ui_fade(u->th.glass, hv));
+    /* the light: colour plus the word, never colour alone */
+    cv_rect(cv, rx + HARC_SPACE_3, mid - 5.0f, 10.0f, 10.0f, 5.0f, c);
+    cv_text(cv, VT_FONT_SMALL, rx + HARC_SPACE_3 + 10.0f + HARC_SPACE_2,
+            mid - (cv->fonts->f[VT_FONT_SMALL].ascent + cv->fonts->f[VT_FONT_SMALL].descent) * 0.5f,
+            word, u->th.text_dim);
+  }
+  if (down) {
+    /* the short label when the bar is narrow */
+    const char *label = waiting ? "Fix it" : "Start VibeType";
+    float bw = vt_text_width(cv->fonts, VT_FONT_BUTTON, label) + 2.0f * HARC_SPACE_4;
+    if (rx - HARC_SPACE_2 - bw <= x) {
+      label = waiting ? "Fix" : "Start";
+      bw = vt_text_width(cv->fonts, VT_FONT_BUTTON, label) + 2.0f * HARC_SPACE_4;
+    }
+    rx -= HARC_SPACE_2 + bw;
+    if (rx > x && ui_button(u, ui_id("fix", 0), rx, mid - HARC_SIZE_TAP_SM * 0.5f, bw,
+                            HARC_SIZE_TAP_SM, label, 0))
+      fix_service(a, waiting);
+  }
+  cv_translate(cv, 0.0f, 0.0f);
 }
 
 void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, float h) {
   vt_ui *u = &a->ui;
   vt_ui_input saved_in;
   /* Roomier on big windows; content stops growing past a readable width. */
-  float side, pad = w >= 1360.0f ? 36.0f : 28.0f;
+  float pad = w >= 1360.0f ? HARC_SPACE_10 - HARC_SPACE_1 : HARC_SPACE_8 - HARC_SPACE_1;
   float cx, cw, ch;
-  int i, prev = a->screen;
+  int prev = a->screen;
 
   a->now = in->time;
   /* The practice clock starts when the page is actually on screen. */
@@ -4302,7 +4405,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   }
   {
     /* Focus mode: while a speed test runs and the pointer rests, the
-     * sidebar and controls slide away; moving the pointer brings them back. */
+     * top bar and controls slide away; moving the pointer brings them back. */
     int focus;
     if (in->mx != a->last_mx || in->my != a->last_my) a->mouse_at = a->now;
     a->last_mx = in->mx;
@@ -4311,148 +4414,11 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
             a->now - a->mouse_at > 0.6;
     a->chrome = ui_anim(u, ui_id("chrome", 0), 0, focus ? 0.0f : 1.0f, focus ? 5.0f : 12.0f);
   }
-  {
-    /* The sidebar folds down to its icons (and back) smoothly. */
-    /* The sidebar is a narrow column of icons; names show on hover. */
-    a->side_col = 1.0f;
-    side = 72.0f;
-  }
-  cv_translate(cv, -(side + 20.0f) * (1.0f - a->chrome), 0.0f);
-
-  /* sidebar: a pane of glass floating over the backdrop */
-  cv_shadow(cv, 10.0f, 14.0f, side - 10.0f, h - 20.0f, VT_R, 14.0f, VT_RGBA(0, 0, 0, 90));
-  cv_glass(cv, 10.0f, 10.0f, side - 10.0f, h - 20.0f, VT_R, u->th.glass);
-  cv_rect(cv, TAB_X + 6.0f, 30.0f, 28.0f, 28.0f, VT_R_SM, u->th.accent);
-  cv_text_center(cv, VT_FONT_HEAD, TAB_X + 6.0f, 30.0f, 28.0f, 28.0f, "V", u->th.accent_text);
-  if (a->side_col < 0.99f)
-    cv_text(cv, VT_FONT_HEAD, 66.0f, 31.0f, "VibeType", ui_fade(u->th.text, 1.0f - a->side_col));
-  for (i = 0; i < VT_SCREEN_COUNT; i++) {
-    float ty = 88.0f + (float)i * 46.0f;
-    int hover = ui_hover(u, TAB_X, ty, TAB_W, 40.0f);
-    if (ui_tab(u, ui_id("tab", i), TAB_X, ty, TAB_W, 40.0f, k_screen_names[i],
-               a->screen == i, 1.0f - a->side_col))
-      a->screen = i;
-    if (a->screen != i)
-      draw_icon(cv, i, 0, TAB_X + TAB_W * 0.5f, ty + 20.0f, hover ? u->th.text : u->th.text_dim);
-  }
-  {
-    /* The selection is a lens that slides to the chosen tab on a spring. */
-    float target = 88.0f + (float)a->screen * 46.0f, dt = (float)(a->now - a->anim_time);
-    const vt_font *bf = &u->cv->fonts->f[VT_FONT_BODY];
-    if (dt <= 0.0f || dt > 0.05f) dt = 1.0f / 60.0f;
-    a->anim_time = a->now;
-    if (a->tab_y <= 0.0f) a->tab_y = target;
-    a->tab_v += (420.0f * (target - a->tab_y) - 2.0f * 0.72f * sqrtf(420.0f) * a->tab_v) * dt;
-    a->tab_y += a->tab_v * dt;
-    a->animating = fabsf(target - a->tab_y) > 0.25f || fabsf(a->tab_v) > 2.0f;
-    if (!a->animating || u->reduce_motion) {
-      a->animating = 0;
-      a->tab_y = target;
-      a->tab_v = 0.0f;
-    }
-    cv_layer(cv, 1);
-    ui_lens_shadow(u, TAB_X, a->tab_y, TAB_W, 40.0f, VT_R_SM, 1.0f);
-    cv_glass(cv, TAB_X, a->tab_y, TAB_W, 40.0f, VT_R_SM, u->th.glass_hi);
-    draw_icon(cv, a->screen, 1, TAB_X + TAB_W * 0.5f, target + 20.0f, u->th.text);
-    if (a->side_col < 0.99f)
-      cv_text(cv, VT_FONT_BODY, 64.0f, target + (40.0f - bf->ascent - bf->descent) * 0.5f,
-              k_screen_names[a->screen], ui_fade(u->th.text, 1.0f - a->side_col));
-    cv_layer(cv, 0);
-  }
-  {
-    /* Names beside the icons on hover: the pages, the logo (who makes
-     * VibeType) and the status light. */
-    const char *tip = NULL;
-    float tip_y = 0.0f, tw;
-    {
-      /* search: the command palette */
-      float sy = h - 102.0f;
-      uint32_t sid = ui_id("side_search", 0);
-      int sh = ui_hover(u, TAB_X, sy, TAB_W, 40.0f);
-      float hv = ui_hover_anim(u, sid, sh);
-      if (sh) u->cursor = UI_CURSOR_HAND;
-      if (sh && u->in.mouse_pressed) u->active = sid;
-      if (u->active == sid && u->in.mouse_released && sh) {
-        a->palette_open = 1;
-        a->palette_q[0] = '\0';
-        a->palette_sel = 0;
-      }
-      if (hv > 0.0f) cv_rect(cv, TAB_X, sy, TAB_W, 40.0f, VT_R_SM, ui_fade(u->th.glass, hv));
-      draw_icon(cv, 8, 0, TAB_X + TAB_W * 0.5f, sy + 20.0f, ui_mix(u->th.text_dim, u->th.text, hv));
-      if (sh) {
-        tip = "Search  " VT_PALETTE_KEYS;
-        tip_y = sy + 5.0f;
-      }
-    }
-    for (i = 0; i < VT_SCREEN_COUNT; i++) {
-      float ty = 88.0f + (float)i * 46.0f;
-      if (ui_hover(u, TAB_X, ty, TAB_W, 40.0f)) {
-        tip = k_screen_names[i];
-        tip_y = ty + 5.0f;
-      }
-    }
-    if (ui_hover(u, TAB_X, 24.0f, TAB_W, 40.0f)) {
-      tip = "VibeType \xc2\xb7 powered by " VT_VENDOR;
-      tip_y = 29.0f;
-    }
-    if (ui_hover(u, TAB_X, h - 40.0f, TAB_W, 28.0f)) {
-      /* the status light opens Check setup */
-      static char light_tip[96];
-      uint32_t lid = ui_id("status_light", 0);
-      (void)snprintf(light_tip, sizeof(light_tip), "%s  \xc2\xb7  click to check setup",
-               a->we_paused ? "chords off while practising"
-               : a->input_error[0] && !strcmp(a->state, "running") ? "running, with a problem"
-                                                                   : a->state);
-      tip = light_tip;
-      tip_y = h - 41.0f;
-      u->cursor = UI_CURSOR_HAND;
-      if (u->in.mouse_pressed) u->active = lid;
-      if (u->active == lid && u->in.mouse_released) vt_app_setup(a, 1);
-    }
-    if (tip) {
-      tw = vt_text_width(cv->fonts, VT_FONT_BODY, tip) + 24.0f;
-      cv_layer(cv, 1);
-      ui_lens_shadow(u, side + 6.0f, tip_y, tw, 30.0f, VT_R_SM, 1.0f);
-      cv_glass(cv, side + 6.0f, tip_y, tw, 30.0f, VT_R_SM, u->th.glass_hi);
-      cv_text(cv, VT_FONT_BODY, side + 18.0f, tip_y + 7.0f, tip, u->th.text);
-      cv_layer(cv, 0);
-    }
-  }
-  {
-    uint32_t c = !strcmp(a->state, "running") && !a->input_error[0] ? u->th.good
-                 : (!strcmp(a->state, "offline") ? u->th.bad : u->th.warn);
-    cv_rect(cv, TAB_X + TAB_W * 0.5f - 4.0f, h - 30.0f, 8.0f, 8.0f, 4.0f, c); /* under the icons */
-  }
-
-  /* When chords cannot work outside this window, say so on every page. */
-  if ((!strcmp(a->state, "waiting") || !strcmp(a->state, "offline")) && a->side_col > 0.5f) {
-    /* collapsed: an attention icon that does the same */
-    float by = 88.0f + (float)VT_SCREEN_COUNT * 46.0f + 16.0f;
-    int waiting = !strcmp(a->state, "waiting");
-    if (ui_button(u, ui_id("fix_small", 0), TAB_X, by, TAB_W, 40.0f, "", 0))
-      fix_service(a, waiting);
-    cv_layer(cv, 1); /* over the button's glass */
-    draw_icon(cv, 7, 1, TAB_X + TAB_W * 0.5f, by + 20.0f, u->th.warn);
-    cv_layer(cv, 0);
-  } else if (!strcmp(a->state, "waiting") || !strcmp(a->state, "offline")) {
-    int waiting = !strcmp(a->state, "waiting");
-    float by = 88.0f + (float)VT_SCREEN_COUNT * 46.0f + 16.0f, bw = side - 30.0f;
-    cv_rect(cv, 20.0f, by, bw, 150.0f, VT_R, ui_fade(u->th.warn, 0.12f));
-    cv_text(cv, VT_FONT_BODY, 34.0f, by + 14.0f, "Chords only work", u->th.warn);
-    cv_text(cv, VT_FONT_BODY, 34.0f, by + 34.0f, "in this window", u->th.warn);
-    cv_text(cv, VT_FONT_SMALL, 34.0f, by + 60.0f,
-            waiting ? "VibeType needs access" : "VibeType is not", u->th.text_dim);
-    cv_text(cv, VT_FONT_SMALL, 34.0f, by + 76.0f,
-            waiting ? "to the keyboard." : "running.", u->th.text_dim);
-    if (ui_button(u, ui_id("fix", 0), 34.0f, by + 102.0f, bw - 28.0f, 34.0f,
-                  waiting ? "Fix it" : "Start VibeType", 1))
-      fix_service(a, waiting);
-  }
-
+  top_bar(a, w, pad);
   cv_translate(cv, 0.0f, 0.0f);
-  cx = side + pad;
-  cw = w - side - 2.0f * pad;
-  ch = h - 2.0f * pad;
+  cx = pad;
+  cw = w - 2.0f * pad;
+  ch = h - VT_UI_PAGE_TOP - pad;
   if (cw > 1560.0f) { /* very wide windows: keep lines readable */
     cx += (cw - 1560.0f) * 0.5f;
     cw = 1560.0f;
@@ -4469,7 +4435,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     pt = 1.0f - (1.0f - pt) * (1.0f - pt) * (1.0f - pt);
     if (pt < 1.0f) a->animating = 1;
     cv_set_alpha(cv, pt);
-    top = pad + 6.0f * (1.0f - pt);
+    top = VT_UI_PAGE_TOP + 6.0f * (1.0f - pt);
   switch (a->screen) {
     case VT_SCREEN_CHORDS: screen_chords(a, cx, top, cw, ch); break;
     case VT_SCREEN_PRACTICE: screen_practice(a, cx, top, cw, ch); break;
@@ -4478,12 +4444,12 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     default: {
       float bottom;
       top -= a->page_scroll[a->screen];
-      cv_clip_push(cv, side, 0.0f, w - side, h);
+      cv_clip_push(cv, 0.0f, VT_UI_BAR_H, w, h - VT_UI_BAR_H);
       bottom = a->screen == VT_SCREEN_STATS      ? screen_stats(a, cx, top, cw, ch)
                : a->screen == VT_SCREEN_SETTINGS ? screen_settings(a, cx, top, cw, ch)
                                                  : screen_home(a, cx, top, cw, ch);
       cv_clip_pop(cv);
-      scroll_page(a, side, w - side, h, bottom);
+      scroll_page(a, 0.0f, w, h, bottom);
       break;
     }
   }

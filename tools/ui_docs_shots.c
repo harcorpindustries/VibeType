@@ -17,8 +17,8 @@
 #include "vibetype/platform.h"
 #include "vt_png.h"
 
-#define LW 1180.0f
-#define LH 780.0f
+#define LW ((float)VT_UI_DEFAULT_WIDTH)
+#define LH ((float)VT_UI_DEFAULT_HEIGHT)
 #define SCALE 2.0f
 
 static vt_gpu g_gpu;
@@ -113,7 +113,7 @@ int main(int argc, char **argv) {
   fake_service(a);
   a->screen = VT_SCREEN_PRACTICE;
   a->now = 100.0;
-  shot(a, out, "practice-start", 300.0f, 207.0f);
+  shot(a, out, "practice-start", 228.0f, VT_UI_PAGE_TOP + 179.0f);
   vt_app_shutdown(a);
 
   /* demo setup */
@@ -135,7 +135,7 @@ int main(int argc, char **argv) {
   /* 2. adding a chord */
   (void)snprintf(a->f_keys, sizeof(a->f_keys), "c+l+;");
   (void)snprintf(a->f_output, sizeof(a->f_output), "Can I call you back later?");
-  shot(a, out, "add-chord", 1040.0f, 189.0f);
+  shot(a, out, "add-chord", LW - 28.0f - 112.0f, VT_UI_PAGE_TOP + 161.0f);
   a->f_keys[0] = a->f_output[0] = '\0';
 
   /* 2b. importing chords from a file */

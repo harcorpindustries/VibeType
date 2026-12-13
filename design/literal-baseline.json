@@ -1,6 +1,0 @@
-{
-  "$description": "Literal colours left in src/ui, per file. Only ever goes down: see tools/check_ui_literals.py.",
-  "files": {
-    "src/ui/app.c": 42
-  }
-}

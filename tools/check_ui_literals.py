@@ -5,8 +5,8 @@ A colour written as numbers (VT_RGBA(24, 24, 27, 255)) instead of a token
 (HARC_COLOR_BG, or a theme field set from one) is counted in every file of
 src/ui. design/literal-baseline.json holds the count each file may have.
 A pull request may lower a count and must then lower the baseline too; it
-may never raise one. When every count is 0 the baseline file is deleted and
-any literal colour fails.
+may never raise one. Every count reached 0, so the baseline file is gone:
+any literal colour fails, and --update will not bring the file back.
 
     python3 tools/check_ui_literals.py            check (CI)
     python3 tools/check_ui_literals.py --update   write the current counts
@@ -46,7 +46,7 @@ def main():
         print(f"FAIL {k}: {is_} literal colours, the baseline allows {was}. Use a token from "
               f"src/ui/harc_tokens.h (design/tokens.json).")
     if "--update" in sys.argv[1:]:
-        if up and os.path.exists(BASELINE):  # the first run creates it
+        if up:
             return 1
         if now:
             with open(BASELINE, "w", encoding="utf-8", newline="\n") as f:

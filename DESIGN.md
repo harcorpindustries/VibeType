@@ -57,7 +57,7 @@ Every pull request that changes the window answers these seven questions in its 
 
 The window uses **Harc Design**, the Harcorp Industries design system: <https://harc-design.vercel.app/>.
 Harc Design is dark, monochrome and deliberately flat. Its shape language is tight and precise, and its surfaces are a clear glass material it calls the lens.
-Its tokens are the only source of colour, size, radius, spacing and timing in the window. They are kept in [design/tokens.json](design/tokens.json), in the W3C Design Tokens Format (2025.10). `tools/gen_tokens.py` checks them (format, aliases, and the WCAG contrast of every colour pair the window uses) and generates `src/ui/harc_tokens.h`. CI fails if the header is out of date, or if the window's code gains a colour typed in as numbers (`tools/check_ui_literals.py`; the colours still typed in are removed in steps 4 to 6).
+Its tokens are the only source of colour, type (size, weight and letter spacing), corner radius, control size and timing in the window; page layouts use its spacing steps. They are kept in [design/tokens.json](design/tokens.json), in the W3C Design Tokens Format (2025.10). `tools/gen_tokens.py` checks them (format, aliases, and the WCAG contrast of every colour pair the window uses) and generates `src/ui/harc_tokens.h`. CI fails if the header is out of date, or if the window's code gains a colour typed in as numbers (`tools/check_ui_literals.py`; there are none left, and none may be added).
 
 ### VibeType's rules on top of Harc Design
 
@@ -117,7 +117,7 @@ These were decided on 2026-12-13.
 | Navigation | Text tabs in a top bar (Home, Chords, Practice, Speed test, Stats, Settings), replacing the icon sidebar | This is Harc Design's navigation pattern, and words say more than icons |
 | Finger colours on the practice keyboard | A categorical colour set, proposed to Harc Design, based on the Okabe–Ito palette (Okabe and Ito, 2008), which stays distinct for common colour blindness. Each key also names its finger in text | The four status colours are too few for five fingers, and red already means a mistake |
 | See-through window | The transparency setting stays, built on the full-page lens. The colourful gradient behind the window is removed | The canvas is flat in Harc Design, and the transparency is still useful |
-| Text size | Harc Design's 17 px body text. The default window grows from 1180 × 780 px to about 1280 × 840 px | Larger text is easier to read, and the layout keeps its proportions |
+| Text size | Harc Design's 17 px body text. The default window grows from 1180 × 780 px to 1280 × 840 px | Larger text is easier to read, and the layout keeps its proportions |
 
 ## Accessibility
 

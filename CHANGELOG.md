@@ -35,6 +35,11 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - Controls follow Harc Design: the white filled button (one per screen) and lens buttons, both shrinking to 96% when pressed; the 51 × 31 px switch with no border; the 6 px slider with a 28 px thumb; the segmented control's sliding thumb; text fields with a lens fill instead of an outline.
 - Icons are Harc Design's Material Symbols Rounded: outlined, and filled for the page you are on.
 - Borders, divider lines and the cyan-to-violet gradient are gone; progress, streaks and bests use the white tint.
+- Pages are text tabs in a top bar, as in Harc Design, in place of the icon sidebar. The chosen page is underlined, and the underline springs to the page you pick. Search, the status light (with a word, not only a colour) and **Fix it** sit at the right of the bar.
+- Text follows Harc Design's type scale: 17 px body text, 13 px footnotes, 20 and 28 px titles, semibold button labels, and Harc's letter spacing.
+- The window opens at 1280 × 840 px.
+- Panels, the palette and the Undo bar are Harc overlays: one lens, with the overlay tint and shadow.
+- Every colour in the window now comes from the design tokens, and CI rejects any colour typed in as numbers.
 - Design tokens live in `design/tokens.json` (W3C Design Tokens Format 2025.10); CI checks their contrast and keeps colours in the window's code coming from them.
 
 ### Fixed
