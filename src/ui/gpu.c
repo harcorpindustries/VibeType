@@ -53,56 +53,27 @@ static const char k_shader_head[] =
     "  if (m.z <= 0.0) { return d; }\n"
     "  return smin(d, box(p - m.xy, m.zw, r), max(k, 0.5));\n"
     "}\n"
-    /* Glass as a slab with a rounded (squircle) edge: the height profile
-     * gives a 3D surface normal; the view ray refracts through it (index
-     * 1.5, a little more for blue than red, so edges fringe); the bent ray
-     * picks what lies beneath. Then tint (stronger over bright content),
-     * Fresnel reflection at grazing angles and a specular highlight from a
-     * soft light at the top left. */
+    /* Harc Design's lens (design/tokens.json, material.lens): what lies
+     * beneath, blurred (frost 0 = sharp, 1 = fully blurred), darkened by
+     * the lens tint (60% black), then the lens's own fill (the tint
+     * argument: 10% white, more on hover). No refraction, no edge light
+     * and no rim: VibeType draws no rim on glass. */
     "";
 static const char k_shader_glass[] =
     "fn glass(snap: texture_2d<f32>, blur: texture_2d<f32>, pos: vec2<f32>, local: vec2<f32>,\n"
     "         b: vec2<f32>, r: f32, tint: vec4<f32>, frost: f32, d: f32, m: vec4<f32>,\n"
     "         mk: f32) -> vec4<f32> {\n"
-    "  let inside = max(-d, 0.0);\n"
-    "  let ex = vec2<f32>(1.0, 0.0);\n"
-    "  let ey = vec2<f32>(0.0, 1.0);\n"
-    "  let gx = shape_d(local + ex, b, r, m, mk) - shape_d(local - ex, b, r, m, mk);\n"
-    "  let gy = shape_d(local + ey, b, r, m, mk) - shape_d(local - ey, b, r, m, mk);\n"
-    "  let n = normalize(vec2<f32>(gx, gy) + vec2<f32>(0.00001, 0.00001));\n"
-    "  let bezel = clamp(min(b.x, b.y) * 0.6, 4.0, 44.0);\n"
-    "  let q = 1.0 - clamp(inside / bezel, 0.0, 1.0);\n"
-    "  let slope = min(q * q * q * pow(max(1.0 - q * q * q * q, 0.0001), -0.75), 6.0);\n"
-    "  let N = normalize(vec3<f32>(n * slope, 1.0));\n"
-    "  let thick = bezel * 1.2;\n"
-    "  let tr = refract(vec3<f32>(0.0, 0.0, -1.0), N, 1.0 / 1.47);\n"
-    "  let tg = refract(vec3<f32>(0.0, 0.0, -1.0), N, 1.0 / 1.50);\n"
-    "  let tb = refract(vec3<f32>(0.0, 0.0, -1.0), N, 1.0 / 1.54);\n"
-    "  let px = vec2<f32>(1.0, 1.0) / u.size;\n"
-    "  let ur = (pos + tr.xy / max(-tr.z, 0.25) * thick) * px;\n"
-    "  let ug = (pos + tg.xy / max(-tg.z, 0.25) * thick) * px;\n"
-    "  let ub = (pos + tb.xy / max(-tb.z, 0.25) * thick) * px;\n"
-    "  let sharp = vec4<f32>(textureSampleLevel(snap, samp, ur, 0.0).r,\n"
-    "                        textureSampleLevel(snap, samp, ug, 0.0).g,\n"
-    "                        textureSampleLevel(snap, samp, ub, 0.0).b,\n"
-    "                        textureSampleLevel(snap, samp, ug, 0.0).a);\n"
-    "  let soft = textureSampleLevel(blur, samp, ug, 0.0);\n"
-    "  var c = mix(sharp, soft, clamp(frost, 0.0, 1.0));\n"
-    "  let lum = dot(soft.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));\n"
-    "  let ta = clamp(tint.a + 0.5 * lum, 0.0, 0.94);\n"
-    "  var rgb = mix(c.rgb, tint.rgb, ta);\n"
-    "  let V = vec3<f32>(0.0, 0.0, 1.0);\n"
-    "  let fres = 0.04 + 0.96 * pow(1.0 - clamp(N.z, 0.0, 1.0), 5.0);\n"
-    "  rgb = rgb + fres * (vec3<f32>(0.55, 0.55, 0.58) + 0.4 * soft.rgb);\n"
-    "  let Lk = normalize(vec3<f32>(-0.45, -0.85, 0.6));\n"
-    "  let spec = pow(max(dot(N, normalize(Lk + V)), 0.0), 40.0) * 0.55;\n"
-    "  rgb = rgb + vec3<f32>(spec);\n"
-    "  let rim = 1.0 - smoothstep(0.0, 1.2, inside);\n"
-    "  rgb = rgb + vec3<f32>(rim * 0.12);\n"
-    /* See-through windows: what lies beneath may be partly transparent
-     * (the desktop shows there). Glass covers a part of the rest (flags.y,
-     * less the more transparent the window), more at its rim. */
-    "  let a = select(1.0, clamp(c.a + (1.0 - c.a) * (u.flags.y + fres), 0.0, 1.0), u.flags.x > 0.5);\n"
+    "  let lens_tint = 0.6;\n" /* material.lens.tint: #00000099 */
+    "  let uv = pos / u.size;\n"
+    "  let sharp = textureSampleLevel(snap, samp, uv, 0.0);\n"
+    "  let soft = textureSampleLevel(blur, samp, uv, 0.0);\n"
+    "  let c = mix(sharp, soft, clamp(frost, 0.0, 1.0));\n"
+    "  var rgb = c.rgb * (1.0 - lens_tint);\n"
+    "  rgb = mix(rgb, tint.rgb, tint.a);\n"
+    /* See-through windows: the lens is blended over what is already drawn
+     * beneath it (which it also sampled), so its own opacity is just how
+     * strongly it shows: flags.y, set by the transparency setting. */
+    "  let a = select(1.0, clamp(u.flags.y, 0.0, 1.0), u.flags.x > 0.5);\n"
     "  return vec4<f32>(min(rgb, vec3<f32>(1.0, 1.0, 1.0)), a);\n"
     "}\n"
     "";

@@ -1,5 +1,6 @@
-/* The eased widget values: they reach their targets, give the same result
- * at any frame rate, and stop asking for frames once settled. */
+/* The eased widget values: they follow Harc's spring curve, reach their
+ * targets in the token durations, give the same result at any frame rate,
+ * follow reduced motion, and stop asking for frames once settled. */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,9 +42,29 @@ static float run(double fps, double seconds, int *moving_at_end) {
 }
 
 int main(void) {
-  int mv;
-  float a30 = run(30.0, 1.0 / 6.0, &mv), a60 = run(60.0, 1.0 / 6.0, &mv),
-        a144 = run(144.0, 1.0 / 6.0, &mv);
+  int mv, i;
+  float a30, a60, a144;
+  /* The spring curve: cubic-bezier(0.32, 0.72, 0, 1), as CSS draws it. */
+  VT_CHECK(ui_ease_spring(0.0f) == 0.0f && ui_ease_spring(1.0f) == 1.0f);
+  VT_CHECK(ui_ease_spring(-1.0f) == 0.0f && ui_ease_spring(2.0f) == 1.0f);
+  VT_CHECK(fabsf(ui_ease_spring(0.1f) - 0.2698f) < 0.002f);
+  VT_CHECK(fabsf(ui_ease_spring(0.25f) - 0.7791f) < 0.002f);
+  VT_CHECK(fabsf(ui_ease_spring(0.5f) - 0.9548f) < 0.002f);
+  VT_CHECK(fabsf(ui_ease_spring(0.75f) - 0.9923f) < 0.002f);
+  {
+    float prev = 0.0f;
+    for (i = 0; i <= 256; i++) { /* never goes back */
+      float v = ui_ease_spring((float)i / 256.0f);
+      VT_CHECK(v >= prev - 1e-5f);
+      prev = v;
+    }
+  }
+  /* Changes take the token durations: 280 ms, 120 ms when pressed. */
+  VT_CHECK(run(60.0, HARC_MOTION_DURATION_BASE_S - 0.02, &mv) < 1.0f && mv);
+  VT_CHECK(run(60.0, HARC_MOTION_DURATION_BASE_S + 0.02, &mv) == 1.0f && !mv);
+  a30 = run(30.0, 1.0 / 6.0, &mv);
+  a60 = run(60.0, 1.0 / 6.0, &mv);
+  a144 = run(144.0, 1.0 / 6.0, &mv);
   VT_CHECK(a30 > 0.5f && a30 < 1.0f); /* eased, not jumped */
   VT_CHECK(fabsf(a30 - a60) < 0.01f);
   VT_CHECK(fabsf(a30 - a144) < 0.01f);

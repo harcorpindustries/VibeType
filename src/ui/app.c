@@ -1279,9 +1279,10 @@ float vt_app_transparency(const vt_app *a) {
 }
 
 float vt_app_glass_floor(const vt_app *a) {
-  /* Glass on a solid window covers everything; the more transparent the
-   * window, the more light from behind comes through the glass too. */
-  return 0.55f - 0.45f * vt_app_transparency(a);
+  /* Glass on a solid window is drawn at full strength; the more
+   * transparent the window, the more the desktop behind comes through the
+   * glass too (a fifth of its strength at 100%). */
+  return 1.0f - 0.8f * vt_app_transparency(a);
 }
 
 double vt_app_next_wakeup(const vt_app *a) {
@@ -1306,8 +1307,8 @@ double vt_app_next_wakeup(const vt_app *a) {
 /* ---- drawing helpers -------------------------------------------------- */
 
 static void card(vt_app *a, float x, float y, float w, float h) {
-  /* glass panels sit a little above the backdrop */
-  cv_shadow(a->ui.cv, x, y + 4.0f, w, h, VT_R, 12.0f, VT_RGBA(0, 0, 0, 80));
+  /* a Harc lens: its shadow, then the glass (no rim) */
+  ui_lens_shadow(&a->ui, x, y, w, h, VT_R, 1.0f);
   cv_glass(a->ui.cv, x, y, w, h, VT_R, a->ui.th.glass);
 }
 
@@ -4270,17 +4271,13 @@ static void draw_icon(vt_canvas *cv, int which, float cx, float cy, uint32_t c) 
   }
 }
 
-/* The backdrop: near black, with one faint, still light from the top
- * left (where the glass highlights come from), so panel edges and shadows
- * read and the glass has a hint of depth. Nothing moves. */
+/* The backdrop: Harc's flat page colour, nothing drawn on it. A
+ * see-through window is Harc's page lens: the desktop, blurred by the
+ * system, under the page tint (solid at 0%, the page tint's 82% at 100%). */
 static void backdrop(vt_app *a, float w, float h) {
-  vt_canvas *cv = a->ui.cv;
-  float m = w > h ? w : h;
-  /* See-through window: the desktop, blurred by the system, shows through
-   * a dark veil (solid zinc-950 at 0 %, 45 % opaque at 100 %). */
-  cv_rect(cv, 0.0f, 0.0f, w, h, 0.0f,
-          ui_fade(a->ui.th.bg, 1.0f - 0.55f * vt_app_transparency(a)));
-  cv_glow(cv, w * 0.12f, h * 0.05f, m * 0.9f, VT_RGBA(255, 255, 255, 14));
+  const float page_tint = (float)(HARC_MATERIAL_LENS_PAGE_TINT >> 24) / 255.0f;
+  cv_rect(a->ui.cv, 0.0f, 0.0f, w, h, 0.0f,
+          ui_fade(a->ui.th.bg, 1.0f - (1.0f - page_tint) * vt_app_transparency(a)));
 }
 
 /* Pages taller than the window scroll; this keeps every page usable at
