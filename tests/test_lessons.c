@@ -58,7 +58,7 @@ int main(void) {
   size_t n = 0;
   int i, j, wrong_target, seen[12];
 
-  VT_CHECK_EQ_INT(vt_fonts_build(&g_fonts, 1.0f), 0);
+  VT_CHECK_EQ_INT(vt_fonts_build_from(&g_fonts, 1.0f, VT_FONTS_BUILTIN), 0);
   g_cv.fonts = &g_fonts;
 #if defined(_WIN32)
   snprintf(dir, sizeof(dir), "%s\\vt-lessons-%u", getenv("TEMP") ? getenv("TEMP") : ".", (unsigned)time(NULL));

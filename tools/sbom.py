@@ -57,8 +57,15 @@ def main():
     glfw_url = one(r"(https://github\.com/glfw/glfw/releases/download/\S+)", ui, "the GLFW URL")
     glfw = one(r"/download/([^/]+)/", glfw_url, "the GLFW version")
     glfw_sha = one(r"glfw-[^\n]*\n\s*URL_HASH SHA256=([0-9a-f]{64})", ui, "the GLFW checksum")
-    stb = one(r"set\(_stb_commit\s+([0-9a-f]{40})\)", ui, "the stb commit")
-    stb_sha = one(r"stb_truetype\.h\n?\s*\S+\s+([0-9a-f]{64})\)", ui, "the stb checksum")
+    ft = one(r"set\(VT_FREETYPE_VERSION\s+(\S+)\)", ui, "the FreeType version")
+    ft_url = one(r"(https://github\.com/freetype/freetype/archive/\S+)", ui, "the FreeType URL")
+    ft_sha = one(r"freetype/archive/[^\n]*\n\s*URL_HASH SHA256=([0-9a-f]{64})", ui,
+                 "the FreeType checksum")
+    hb = one(r"set\(VT_HARFBUZZ_VERSION\s+(\S+)\)", ui, "the HarfBuzz version")
+    hb_url = one(r"(https://github\.com/harfbuzz/harfbuzz/releases/download/\S+)", ui,
+                 "the HarfBuzz URL")
+    hb_sha = one(r"harfbuzz-[^\n]*\.tar\.xz\n\s*URL_HASH SHA256=([0-9a-f]{64})", ui,
+                 "the HarfBuzz checksum")
     noto = one(r"set\(_noto_commit\s+([0-9a-f]{40})\)", ui, "the Noto commit")
     ma = one(r"set\(VT_MINIAUDIO_VERSION\s+(\S+)\)", audio, "the miniaudio version")
     ma_sha = one(r"EXPECTED_HASH SHA256=([0-9a-f]{64})", audio, "the miniaudio checksum")
@@ -68,9 +75,9 @@ def main():
                   f"https://github.com/gfx-rs/wgpu-native/releases/tag/{wgpu}",
                   purl=f"pkg:github/gfx-rs/wgpu-native@{wgpu}"),
         component("glfw", glfw, "Zlib", glfw_url, glfw_sha, f"pkg:github/glfw/glfw@{glfw}"),
-        component("stb_truetype", stb, "MIT OR Unlicense",
-                  f"https://github.com/nothings/stb/blob/{stb}/stb_truetype.h", stb_sha,
-                  f"pkg:github/nothings/stb@{stb}"),
+        component("freetype", ft, "FTL OR GPL-2.0-only", ft_url, ft_sha,
+                  f"pkg:github/freetype/freetype@VER-{ft.replace('.', '-')}"),
+        component("harfbuzz", hb, "MIT", hb_url, hb_sha, f"pkg:github/harfbuzz/harfbuzz@{hb}"),
         component("miniaudio", ma, "Unlicense OR MIT-0",
                   f"https://github.com/mackron/miniaudio/releases/tag/{ma}", ma_sha,
                   f"pkg:github/mackron/miniaudio@{ma}"),

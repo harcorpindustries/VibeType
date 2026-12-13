@@ -21,11 +21,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-gcc,        os: ubuntu-latest,  cc: gcc }
-          - { name: linux-clang,      os: ubuntu-latest,  cc: clang }
-          - { name: windows-msvc,     os: windows-latest, cc: "" }
-          - { name: macos-arm64,      os: macos-latest,   cc: clang }
-          - { name: macos-x86_64,     os: macos-15-intel, cc: clang }
+          - { name: linux-gcc,        os: ubuntu-latest,  cc: gcc,   cxx: g++ }
+          - { name: linux-clang,      os: ubuntu-latest,  cc: clang, cxx: clang++ }
+          - { name: windows-msvc,     os: windows-latest, cc: "",    cxx: "" }
+          - { name: macos-arm64,      os: macos-latest,   cc: clang, cxx: clang++ }
+          - { name: macos-x86_64,     os: macos-15-intel, cc: clang, cxx: clang++ }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -36,7 +36,7 @@ jobs:
       - name: Configure
         shell: bash
         run: |
-          if [ -n "${{ matrix.cc }}" ]; then export CC=${{ matrix.cc }}; fi
+          if [ -n "${{ matrix.cc }}" ]; then export CC=${{ matrix.cc }} CXX=${{ matrix.cxx }}; fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVT_WERROR=ON
 
       - name: Build
@@ -143,7 +143,7 @@ jobs:
           ls -l /dev/uinput
       - name: Build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_WERROR=ON -DVT_SANITIZE=ON -DCMAKE_C_COMPILER=clang
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_WERROR=ON -DVT_SANITIZE=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
           cmake --build build --parallel --target test_linux_e2e
       - name: End-to-end input test
         run: sudo VT_E2E_REQUIRED=1 ./build/tests/test_linux_e2e
@@ -295,13 +295,13 @@ jobs:
           sudo apt-get install -y clang-tidy cppcheck
           clang-tidy --version; cppcheck --version
       - name: Configure
-        run: CC=clang cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+        run: CC=clang CXX=clang++ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Generate sources
         run: cmake --build build --parallel
       - name: SEI CERT C and bug checks (clang-tidy)
         run: |
           # VibeType's own code; vendored single-header libraries are excluded
-          files=$(git ls-files 'src/*.c' 'tools/*.c' | grep -v -e 'stb_impl.c' -e 'miniaudio_impl.c')
+          files=$(git ls-files 'src/*.c' 'tools/*.c' | grep -v -e 'miniaudio_impl.c')
           run-clang-tidy -quiet -p build $files 2>&1 | tee clang-tidy.txt
           n=$(grep -c ': \(warning\|error\): ' clang-tidy.txt || true)
           echo "clang-tidy findings: $n"
@@ -313,7 +313,7 @@ jobs:
           # are reported for review, and accepted ones go in docs/deviations.md.
           cppcheck --project=build/compile_commands.json --addon=misra \
             --enable=warning,style,portability,performance --inline-suppr \
-            -i build -i src/ui/stb_impl.c --suppress='*:*/_deps/*' \
+            -i build --suppress='*:*/_deps/*' \
             --template='{file}:{line}: {severity}: {message} [{id}]' 2> cppcheck.txt || true
           echo "cppcheck findings by rule:"
           sed -n 's/.*\[\(.*\)\]$/\1/p' cppcheck.txt | sort | uniq -c | sort -rn | head -40
@@ -336,7 +336,7 @@ jobs:
         run: .github/scripts/linux-deps.sh
       - name: Configure
         run: |
-          CC=clang cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_BUILD_BENCH=OFF \
+          CC=clang CXX=clang++ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_BUILD_BENCH=OFF \
             -DCMAKE_C_FLAGS="-fprofile-instr-generate -fcoverage-mapping" \
             -DCMAKE_EXE_LINKER_FLAGS="-fprofile-instr-generate"
       - name: Build
@@ -379,7 +379,7 @@ jobs:
       - name: Install UI dependencies
         run: .github/scripts/linux-deps.sh
       - name: Configure
-        run: CC=clang cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_SANITIZE=ON -DVT_WERROR=ON
+        run: CC=clang CXX=clang++ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_SANITIZE=ON -DVT_WERROR=ON
       - name: Build
         run: cmake --build build --parallel
       - name: Test

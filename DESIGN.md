@@ -140,7 +140,7 @@ The move to Harc Design and the standards in the registry is delivered in nine s
 3. Design tokens: Harc Design tokens in the W3C format, a generated C header, and a CI check against typed-in values.
 4. Renderer and text, in two parts:
    - 4a: the lens without a rim, the flat canvas, Harc's lens shadow and focus ring, spring motion, and the system's reduced-motion setting on all three systems.
-   - 4b: system fonts through FreeType and HarfBuzz.
+   - 4b: the system's interface fonts, shaped by HarfBuzz and drawn by FreeType, with the built-in Noto fonts as the fallback.
 5. Components: every control above, and the Material Symbols icons.
 6. Screens: every page rebuilt on the components, with the text rewritten to Harc Design's writing rules.
 7. Accessibility: AccessKit and the accessibility test suite.

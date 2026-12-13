@@ -9,6 +9,8 @@
 #include <stdint.h>
 #include <webgpu/webgpu.h>
 
+#include "font.h"
+
 /* What a vertex draws. For rings, u holds the thickness (pixels); for
  * glass, how frosted it is (0..1). */
 #define VT_KIND_SHAPE 0.0f
@@ -63,6 +65,8 @@ typedef struct vt_gpu {
   uint64_t vbuf_size;
   WGPUTexture atlas;
   WGPUTextureView atlas_view;
+  uint32_t atlas_w, atlas_h;
+  vt_fonts *fonts; /* uploaded before each frame when its atlas changed */
   WGPUSampler sampler;
   /* Glass: snapshots A and B, sharp (full size) and blurred (half size,
    * ping-pong); dummy stands in before the first snapshot. */
@@ -86,8 +90,12 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, int want_tran
                 char *err, size_t errlen);
 void vt_gpu_shutdown(vt_gpu *g);
 
-/* Uploads the 8-bit glyph atlas (creates the texture on first use). */
+/* Uploads the 8-bit glyph atlas (makes the texture on first use, or when
+ * its size changes). */
 int vt_gpu_set_atlas(vt_gpu *g, const uint8_t *pixels, uint32_t w, uint32_t h);
+/* Draws text from these fonts: their atlas is uploaded before each frame
+ * whenever glyphs were added to it. */
+void vt_gpu_use_fonts(vt_gpu *g, vt_fonts *fs);
 
 void vt_gpu_resize(vt_gpu *g, uint32_t width, uint32_t height);
 

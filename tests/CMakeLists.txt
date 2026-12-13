@@ -153,6 +153,11 @@ if(VT_BUILD_UI)
   target_link_libraries(ui_demo PRIVATE vt_ui_core)
   vt_set_warnings(ui_demo)
 
+  add_executable(test_fonts test_fonts.c)
+  target_link_libraries(test_fonts PRIVATE vt_ui_core)
+  vt_set_warnings(test_fonts)
+  add_test(NAME test_fonts COMMAND test_fonts)
+
   add_executable(test_ui_anim test_ui_anim.c)
   target_link_libraries(test_ui_anim PRIVATE vt_ui_core)
   vt_set_warnings(test_ui_anim)

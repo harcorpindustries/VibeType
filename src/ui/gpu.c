@@ -649,10 +649,18 @@ int vt_gpu_set_atlas(vt_gpu *g, const uint8_t *pixels, uint32_t w, uint32_t h) {
   WGPUTexelCopyTextureInfo dst = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
   WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
   WGPUExtent3D size = WGPU_EXTENT_3D_INIT;
+  if (g->atlas && (g->atlas_w != w || g->atlas_h != h)) {
+    wgpuTextureViewRelease(g->atlas_view);
+    wgpuTextureRelease(g->atlas);
+    g->atlas = NULL;
+    g->atlas_view = NULL;
+  }
   if (!g->atlas) {
     g->atlas = make_texture(g, w, h, WGPUTextureFormat_R8Unorm,
                             WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst);
     g->atlas_view = wgpuTextureCreateView(g->atlas, NULL);
+    g->atlas_w = w;
+    g->atlas_h = h;
     rebuild_bind_groups(g);
   }
   dst.texture = g->atlas;
@@ -663,6 +671,22 @@ int vt_gpu_set_atlas(vt_gpu *g, const uint8_t *pixels, uint32_t w, uint32_t h) {
   size.depthOrArrayLayers = 1;
   wgpuQueueWriteTexture(g->queue, &dst, pixels, (size_t)w * h, &layout, &size);
   return 0;
+}
+
+void vt_gpu_use_fonts(vt_gpu *g, vt_fonts *fs) {
+  g->fonts = fs;
+  if (fs && fs->atlas) {
+    (void)vt_gpu_set_atlas(g, fs->atlas, fs->aw, fs->ah);
+    vt_fonts_atlas_clean(fs);
+  }
+}
+
+/* New glyphs were drawn into the atlas since the last frame: upload it. */
+static void sync_atlas(vt_gpu *g) {
+  if (g->fonts && g->fonts->atlas && vt_fonts_atlas_changed(g->fonts)) {
+    (void)vt_gpu_set_atlas(g, g->fonts->atlas, g->fonts->aw, g->fonts->ah);
+    vt_fonts_atlas_clean(g->fonts);
+  }
 }
 
 void vt_gpu_resize(vt_gpu *g, uint32_t width, uint32_t height) {
@@ -785,6 +809,7 @@ int vt_gpu_present(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, const vt_
   WGPUCommandEncoder enc;
   WGPUCommandBuffer cb;
   if (!g->surface || g->width == 0 || g->height == 0) return 1;
+  sync_atlas(g);
   wgpuSurfaceGetCurrentTexture(g->surface, &st);
   if (st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal &&
       st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
@@ -841,6 +866,7 @@ int vt_gpu_render_offscreen(vt_gpu *g, uint32_t width, uint32_t height, const vt
   uint32_t stride = (width * 4 + 255u) & ~255u, y;
   int i, rc = -1;
 
+  sync_atlas(g);
   if (g->format != WGPUTextureFormat_RGBA8Unorm) {
     create_pipeline(g, WGPUTextureFormat_RGBA8Unorm);
     rebuild_bind_groups(g);
