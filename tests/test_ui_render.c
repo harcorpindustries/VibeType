@@ -150,7 +150,8 @@ int main(void) {
       fr.backdrop_cmds = cv.backdrop_cmds;
       fr.overlay_cmds = cv.overlay_cmds;
       fr.clear = app->ui.th.bg;
-      VT_CHECK(cv.overlay_cmds > cv.backdrop_cmds);
+      /* the floating layer, when a page has one, comes after the page */
+      VT_CHECK(cv.overlay_cmds == 0 || cv.overlay_cmds > cv.backdrop_cmds);
       VT_CHECK_EQ_INT(vt_gpu_render_offscreen(&gpu, W, H, cv.v, cv.nv, cv.cmds, cv.ncmd, &fr, img),
                       0);
       if (shots && *shots) {

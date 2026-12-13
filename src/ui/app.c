@@ -4254,6 +4254,9 @@ static void top_bar(vt_app *a, float w, float pad) {
   const float mid = VT_UI_BAR_H * 0.5f, tab_h = HARC_SIZE_TAP;
   float x, rx, tx[VT_SCREEN_COUNT], tw[VT_SCREEN_COUNT], ix, iw;
   int i, waiting = !strcmp(a->state, "waiting"), down = waiting || !strcmp(a->state, "offline");
+  /* Whether to draw another frame is decided afresh from here on: anything
+   * still moving (the underline, hovers, the page) sets it again. */
+  a->animating = 0;
   cv_translate(cv, 0.0f, -VT_UI_BAR_H * (1.0f - a->chrome));
   /* the name: who makes VibeType shows on hover */
   cv_rect(cv, pad, mid - 14.0f, 28.0f, 28.0f, HARC_RADIUS_SM, u->th.accent);
