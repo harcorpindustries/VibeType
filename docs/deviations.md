@@ -30,6 +30,7 @@ Each is marked `NOLINTNEXTLINE(check)` next to a comment that says why.
 | `cert-env33-c` | `src/platform/linux/xkb_map.c` | A fixed `gsettings` query |
 | `cert-env33-c` | `src/platform/posix/spawn.c` | Runs a command from the user's own chord file: that is what a shell action is. Imported chord files cannot add one without the user's consent (T-04) |
 | `clang-analyzer-security.ArrayBound` | Read loops in `ipc.c`, `sys.c`, `actions_linux.c`, `spawn.c` | The analyzer cannot follow the loop invariant `len + 1 <= cap`: the buffer always grows by at least 4097 bytes before 4096 are read |
+| `clang-analyzer-security.ArrayBound` | `dict.c` and `sys.c` (end of a read), `config_edit.c` (import blocks), `app.c` (drill list) | The index was checked just before, or is bounded by how the array was sized; each comment says how |
 | `clang-analyzer-optin.core.EnumCastOutOfRange` | `src/ui/gpu.c` | `webgpu.h`'s own `WGPU_VERTEX_ATTRIBUTE_INIT` leaves the format at 0; VibeType sets every format before use |
 
 ## Ignored return values (CERT ERR33-C)

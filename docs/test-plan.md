@@ -77,7 +77,7 @@ All warnings are errors (`-Werror`, `/WX`). Builds and tests never depend on a d
 
 ## 7. Coverage
 
-From step 2, CI measures statement coverage of `vt_core` and `vt_service` with LLVM's source-based coverage, and publishes the report as a CI artifact. The target is at least 80% of `vt_core` lines. Coverage must not drop in a pull request without a reason in its description.
+The `coverage` CI job measures line, function and branch coverage of `vt_core` and `vt_service` with LLVM's source-based coverage, and publishes the report as a CI artifact. CI fails if less than 85% of `vt_core`'s lines are tested (91.7% when this rule started). The service is reported but not gated, because much of it only runs against a real desktop session. Coverage must not drop in a pull request without a reason in its description.
 
 ## 8. Defects and regressions
 

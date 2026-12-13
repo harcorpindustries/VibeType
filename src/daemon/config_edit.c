@@ -347,6 +347,7 @@ int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format
     n += strlen(head);
     for (i = 0; i < r->added; i++) {
       size_t bl;
+      /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): added <= n_entries, and blocks holds n_entries + 1 */
       if (!blocks[i]) continue;
       bl = strlen(blocks[i]);
       if (i) combined[n++] = '\n';
