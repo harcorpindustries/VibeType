@@ -25,6 +25,8 @@ enum { VT_SCREEN_HOME, VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED,
 /* Harc's top bar, and where the pages start below it. */
 #define VT_UI_BAR_H 64.0f
 #define VT_UI_PAGE_TOP (VT_UI_BAR_H + 8.0f)
+/* The Chords page's add form, closed: 44 px controls, then the sequence row. */
+#define VT_UI_FORM_H 164.0f
 
 #define VT_MAX_PRACTICE 512
 

@@ -264,7 +264,7 @@ int main(int argc, char **argv) {
   hold(a, 0.2);
   type_into(a, a->f_output, sizeof(a->f_output), "Can I call you back later?", 22.0);
   g_mx = LW - 28.0f - 20.0f - 50.0f; /* the Add button: 100 px wide, ending 20 px inside the card */
-  g_my = VT_UI_PAGE_TOP + 66.0f;
+  g_my = VT_UI_PAGE_TOP + 56.0f + 22.0f; /* the middle of the 44 px row */
   hold(a, 0.5);
   g_click = 1;
   frame_text(a, NULL);

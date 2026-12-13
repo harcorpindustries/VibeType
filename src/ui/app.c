@@ -1776,7 +1776,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                (a->f_keys[0] && (a->f_sequence || vt_parse_chord_keys(a->f_keys, &ks) > 0));
     form_open = ui_anim(u, ui_id("form_kb", 0), 0, show ? 1.0f : 0.0f, 14.0f);
   }
-  form_h = 124.0f + 136.0f * form_open; /* room for a 5-row keyboard of 22 px keys */
+  form_h = VT_UI_FORM_H + 136.0f * form_open; /* room for a 5-row keyboard of 22 px keys */
   card(a, x, fy, w, form_h);
   label(a, VT_FONT_HEAD, x + 20.0f, fy + 14.0f, "Add a chord", u->th.text);
   if (a->dict_error[0])
@@ -1800,9 +1800,9 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
     vt_app_export(a, 1, NULL, 0);
   {
     float fx = x + 20.0f, fw = w - 40.0f, kw = 170.0f, aw = 110.0f, appw = 120.0f;
-    float row_y = fy + 54.0f, ow;
+    float row_y = fy + 56.0f, ow, ch = HARC_SIZE_TAP;
     /* Record: press the keys instead of typing their names */
-    if (ui_button(u, ui_id("f_rec", 0), fx, row_y, 38.0f, 38.0f, "", 0)) {
+    if (ui_button(u, ui_id("f_rec", 0), fx, row_y, ch, ch, "", 0)) {
       if (a->recording) rec_finish(a, a->n_rec > 0);
       else vt_app_record(a);
     }
@@ -1810,37 +1810,37 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       float pulse = a->recording ? 0.6f + 0.4f * sinf((float)a->now * 6.0f) : 1.0f;
       int pl = u->cv->layer;
       cv_layer(u->cv, 1);
-      cv_rect(u->cv, fx + 13.0f, row_y + 13.0f, 12.0f, 12.0f, 6.0f,
+      cv_rect(u->cv, fx + ch * 0.5f - 6.0f, row_y + ch * 0.5f - 6.0f, 12.0f, 12.0f, 6.0f,
               a->recording ? ui_fade(u->th.bad, pulse) : u->th.text);
       cv_layer(u->cv, pl);
       if (a->recording) a->animating = 1;
     }
-    fx += 46.0f;
-    fw -= 46.0f;
+    fx += ch + HARC_SIZE_TAP_GAP;
+    fw -= ch + HARC_SIZE_TAP_GAP;
     ow = fw - kw - aw - appw - 110.0f - 40.0f;
     if (a->recording) {
       /* the field shows what you are pressing */
-      cv_rect(u->cv, fx, row_y, kw, 38.0f, HARC_RADIUS_BTN, ui_fade(u->th.bad, 0.22f));
-      cv_clip_push(u->cv, fx + 6.0f, row_y, kw - 12.0f, 38.0f);
-      label(a, a->f_keys[0] ? VT_FONT_MONO : VT_FONT_BODY, fx + 10.0f, row_y + 9.0f,
+      cv_rect(u->cv, fx, row_y, kw, ch, HARC_RADIUS_BTN, ui_fade(u->th.bad, 0.22f));
+      cv_clip_push(u->cv, fx + 6.0f, row_y, kw - 12.0f, ch);
+      label(a, a->f_keys[0] ? VT_FONT_MONO : VT_FONT_BODY, fx + 12.0f, row_y + 10.0f,
             a->f_keys[0] ? a->f_keys
                          : (a->f_sequence ? "press keys, then Enter" : "press your chord"),
             a->f_keys[0] ? u->th.text : u->th.text_dim);
       cv_clip_pop(u->cv);
     } else {
-      ui_text_field(u, ui_id("f_keys", 0), fx, row_y, kw, 38.0f, a->f_keys, sizeof(a->f_keys),
+      ui_text_field(u, ui_id("f_keys", 0), fx, row_y, kw, ch, a->f_keys, sizeof(a->f_keys),
                     a->f_sequence ? "space j k" : "t+h+e", 1);
     }
-    ui_text_field(u, ui_id("f_out", 0), fx + kw + 10.0f, row_y, ow, 38.0f, a->f_output,
+    ui_text_field(u, ui_id("f_out", 0), fx + kw + 10.0f, row_y, ow, ch, a->f_output,
                   sizeof(a->f_output), "output text, app, URL or command", 0);
-    if (ui_button(u, ui_id("f_action", 0), fx + kw + ow + 20.0f, row_y, aw, 38.0f,
+    if (ui_button(u, ui_id("f_action", 0), fx + kw + ow + 20.0f, row_y, aw, ch,
                   vt_action_name(k_actions[a->f_action]), 0))
       a->f_action = (a->f_action + 1) % N_ACTIONS;
-    ui_text_field(u, ui_id("f_app", 0), fx + kw + ow + aw + 30.0f, row_y, appw, 38.0f, a->f_app,
+    ui_text_field(u, ui_id("f_app", 0), fx + kw + ow + aw + 30.0f, row_y, appw, ch, a->f_app,
                   sizeof(a->f_app), "any app", 0);
-    clicked_add = ui_button(u, ui_id("f_add", 0), fx + fw - 100.0f, row_y, 100.0f, 38.0f,
+    clicked_add = ui_button(u, ui_id("f_add", 0), fx + fw - 100.0f, row_y, 100.0f, ch,
                             "Add", 1);
-    ui_toggle(u, ui_id("f_seq", 0), x + 20.0f, row_y + 46.0f - 4.0f + 0.0f, &a->f_sequence,
+    ui_toggle(u, ui_id("f_seq", 0), x + 20.0f, row_y + ch + 16.0f, &a->f_sequence,
               "sequence (keys one after another)");
     if (a->f_risk >= 0) {
       /* how likely it is to fire while you type normally, as you edit */
@@ -1851,10 +1851,10 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                  vt_conflict_level_name(a->f_risk), a->corpus.words[a->f_risk_example]);
       else
         (void)snprintf(risk, sizeof(risk), "typing risk: %s", vt_conflict_level_name(a->f_risk));
-      ui_badge(u, x + 20.0f + 38.0f + 12.0f +
+      ui_badge(u, x + 20.0f + HARC_COMPONENT_SWITCH_WIDTH + 12.0f +
                       vt_text_width(u->cv->fonts, VT_FONT_BODY, "sequence (keys one after another)") +
                       16.0f,
-               row_y + 43.0f, risk, bg,
+               row_y + ch + 16.0f, risk, bg,
                a->f_risk >= 2 ? HARC_COLOR_ON_TINT : u->th.text);
     }
     if (form_open > 0.02f) {
@@ -1880,7 +1880,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       }
       float pa = u->cv->alpha;
       cv_set_alpha(u->cv, pa * form_open);
-      ui_keyboard(u, x + (w - ui_keyboard_width(unit)) * 0.5f, row_y + 88.0f, unit, ks.w,
+      ui_keyboard(u, x + (w - ui_keyboard_width(unit)) * 0.5f, row_y + ch + 54.0f, unit, ks.w,
                   a->recording ? a->rec_held : NULL);
       cv_set_alpha(u->cv, pa);
     }
@@ -3234,16 +3234,21 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
   size_t k;
 
   if (!a->dict.settings.stats_enabled) {
-    card(a, x, cy, w, 170.0f);
+    card(a, x, cy, w, 190.0f);
     label(a, VT_FONT_HEAD, x + 24.0f, cy + 24.0f, "Statistics are off", u->th.text);
-    label(a, VT_FONT_BODY, x + 24.0f, cy + 60.0f,
-          "Turn them on to see keystrokes saved, chords per day, your speed over time, a key "
-          "heatmap and chords suggested for words you type often.",
-          u->th.text_dim);
-    if (ui_button(u, ui_id("stats_on", 0), x + 24.0f, cy + 104.0f, 200.0f, 40.0f,
+    {
+      char l1[256], l2[256];
+      int n = wrap2(a, VT_FONT_BODY,
+                    "Turn them on to see keystrokes saved, chords per day, your speed over time, a "
+                    "key heatmap and chords suggested for words you type often.",
+                    w - 48.0f, l1, l2, sizeof(l1));
+      label(a, VT_FONT_BODY, x + 24.0f, cy + 60.0f, l1, u->th.text_dim);
+      if (n > 1) label(a, VT_FONT_BODY, x + 24.0f, cy + 84.0f, l2, u->th.text_dim);
+    }
+    if (ui_button(u, ui_id("stats_on", 0), x + 24.0f, cy + 116.0f, 200.0f, HARC_SIZE_TAP,
                   "Turn on statistics", 1))
       set_bool_setting(a, "stats", 1);
-    return cy + 170.0f;
+    return cy + 190.0f;
   }
   if (a->now >= a->next_stats_load) load_stats(a);
   today = vt_stats_day_for(&a->stats, time(NULL));
@@ -3521,10 +3526,10 @@ static void setup_status_dot(vt_app *a, float x, float y, int st) {
 }
 
 /* Wraps s into at most two lines that fit width w; returns the lines used. */
-static int wrap2(vt_app *a, const char *s, float w, char *l1, char *l2, size_t cap) {
+static int wrap2(vt_app *a, int font, const char *s, float w, char *l1, char *l2, size_t cap) {
   size_t n = strlen(s), cut = n, i;
   l1[0] = l2[0] = '\0';
-  if (vt_text_width(a->ui.cv->fonts, VT_FONT_SMALL, s) <= w) {
+  if (vt_text_width(a->ui.cv->fonts, font, s) <= w) {
     (void)snprintf(l1, cap, "%s", s);
     return 1;
   }
@@ -3532,7 +3537,7 @@ static int wrap2(vt_app *a, const char *s, float w, char *l1, char *l2, size_t c
     char tmp[512];
     if (s[i] != ' ') continue;
     (void)snprintf(tmp, sizeof(tmp), "%.*s", (int)i, s);
-    if (vt_text_width(a->ui.cv->fonts, VT_FONT_SMALL, tmp) > w) break;
+    if (vt_text_width(a->ui.cv->fonts, font, tmp) > w) break;
     cut = i;
   }
   if (cut >= n) cut = n < cap - 1 ? n : cap - 1;
@@ -3636,7 +3641,7 @@ static void setup_panel(vt_app *a, float w, float h) {
     setup_status_dot(a, px + 24.0f, ry + 4.0f, st);
     label(a, VT_FONT_BODY, px + 60.0f, ry + 4.0f, titles[r],
           st == VT_SETUP_OK ? u->th.text_dim : u->th.text);
-    lines = wrap2(a, detail, tw, l1, l2, sizeof(l1));
+    lines = wrap2(a, VT_FONT_SMALL, detail, tw, l1, l2, sizeof(l1));
     label(a, VT_FONT_SMALL, px + 60.0f, ry + 28.0f, l1,
           st == VT_SETUP_FAIL ? u->th.bad : st == VT_SETUP_WARN ? u->th.warn : u->th.text_dim);
     if (lines > 1) {
@@ -3679,7 +3684,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
   char tmp[256];
   float cy = y, half = (w - 16.0f) * 0.5f;
   int running = !strcmp(a->state, "running") && !a->input_error[0], have = a->n_items > 0;
-  int practised = 0, i;
+  int practised = 0, i, primary_used = 0; /* Harc: one filled button per view */
   (void)h;
   if (a->now >= a->next_stats_load) load_stats(a);
   for (i = 0; i < a->n_items; i++)
@@ -3703,12 +3708,15 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       check_mark(a, x + 20.0f, ry + 8.0f, done[i]);
       label(a, VT_FONT_BODY, x + 54.0f, ry + 9.0f, steps[i], done[i] ? u->th.text_dim : u->th.text);
       if (!done[i]) {
-        int blocked = !strcmp(a->state, "waiting") || (a->service_up && a->input_error[0]);
+        int is_primary = !primary_used, blocked = !strcmp(a->state, "waiting") || (a->service_up && a->input_error[0]);
         const char *act = i == 0 ? (a->service_up ? (blocked ? "Fix it" : "Check setup")
                                                   : "Start VibeType")
                           : i == 1 ? "Switch on"
                                    : "Practise";
-        if (ui_button(u, ui_id("home_step", i), x + w - 160.0f, ry, 140.0f, 34.0f, act, 1)) {
+        /* Harc: one filled button per view, for the first step to do */
+        primary_used = 1;
+        if (ui_button(u, ui_id("home_step", i), x + w - 160.0f, ry, 140.0f, 34.0f, act,
+                      is_primary)) {
           if (i == 0) {
             if (a->service_up) vt_app_setup(a, 1);
             else fix_service(a, 0);
@@ -3734,8 +3742,9 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
                   "All ideas", 0))
       a->screen = VT_SCREEN_STATS;
     if (ui_button(u, ui_id("home_sugg", 0), x + w - 140.0f, cy + 12.0f, 120.0f, 34.0f,
-                  "Chord it", 1))
+                  "Chord it", !primary_used))
       vt_app_use_suggestion(a, 0);
+    primary_used = 1;
     cy += 58.0f + 16.0f;
   }
 
@@ -3763,7 +3772,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       label(a, VT_FONT_SMALL, x + 20.0f, cy + 112.0f, tmp, u->th.text_dim);
       (void)snprintf(btn, sizeof(btn), "Continue lesson %d", lesson + 1);
       if (ui_button(u, ui_id("home_practise", 0), x + 20.0f, cy + lh - 54.0f, 200.0f, 36.0f, btn,
-                    1)) {
+                    !primary_used)) {
         a->screen = VT_SCREEN_PRACTICE;
         vt_app_lesson_start(a, lesson);
       }
@@ -3771,7 +3780,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       label(a, VT_FONT_BODY, x + 20.0f, cy + 54.0f,
             "No chords yet. Start with 100 common English words.", u->th.text_dim);
       if (ui_button(u, ui_id("home_en", 0), x + 20.0f, cy + lh - 54.0f, 240.0f, 36.0f,
-                    "Start with English basics", 1))
+                    "Start with English basics", !primary_used))
         enable_english(a);
     }
     {
@@ -4325,8 +4334,13 @@ static void top_bar(vt_app *a, float w, float pad) {
             word, u->th.text_dim);
   }
   if (down) {
+    /* the short label when the bar is narrow */
     const char *label = waiting ? "Fix it" : "Start VibeType";
     float bw = vt_text_width(cv->fonts, VT_FONT_BUTTON, label) + 2.0f * HARC_SPACE_4;
+    if (rx - HARC_SPACE_2 - bw <= x) {
+      label = waiting ? "Fix" : "Start";
+      bw = vt_text_width(cv->fonts, VT_FONT_BUTTON, label) + 2.0f * HARC_SPACE_4;
+    }
     rx -= HARC_SPACE_2 + bw;
     if (rx > x && ui_button(u, ui_id("fix", 0), rx, mid - HARC_SIZE_TAP_SM * 0.5f, bw,
                             HARC_SIZE_TAP_SM, label, 0))
