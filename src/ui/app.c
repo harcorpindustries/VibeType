@@ -2499,6 +2499,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
 /* ---- command palette ------------------------------------------------------- */
 
 static void draw_icon(vt_canvas *cv, int which, int filled, float cx, float cy, uint32_t c);
+static int wrap2(vt_app *a, int font, const char *s, float w, char *l1, char *l2, size_t cap);
 
 enum { PAL_GOTO, PAL_NEWTEST, PAL_RECORD, PAL_SOUND_ON, PAL_SOUND_OFF, PAL_RELOAD, PAL_OPENCFG,
        PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_SETUP, PAL_DRILL, PAL_IMPORT,
