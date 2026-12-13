@@ -9,6 +9,7 @@ but do not fail the check. IDs must be unique.
 
 Usage: python3 tools/check_trace.py [repo root]
 """
+import glob
 import os
 import re
 import sys
@@ -34,7 +35,14 @@ def ctest_names(root):
 
 
 def ci_jobs(root):
-    text = read(os.path.join(root, ".github/workflows/ci.yml"))
+    """Job IDs of every workflow, so `ci:<job>` may name any of them."""
+    jobs = set()
+    for path in sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.yml"))):
+        jobs |= workflow_jobs(read(path))
+    return jobs
+
+
+def workflow_jobs(text):
     jobs = set()
     in_jobs = False
     for line in text.splitlines():

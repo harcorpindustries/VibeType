@@ -15,7 +15,7 @@ Every requirement has an ID that never changes or gets reused, a "shall" stateme
 **The "Verified by" column**
 
 - `test_name`: a CTest test.
-- `ci:job`: a job in `.github/workflows/ci.yml`.
+- `ci:job`: a job in one of the workflows in `.github/workflows/`.
 - `doc:path`: a document that is inspected.
 - `gap:step N`: verification that is missing today and is scheduled in that delivery step. The checker lists these, so a gap is visible, never hidden.
 
@@ -81,7 +81,7 @@ Every requirement has an ID that never changes or gets reused, a "shall" stateme
 | VT-REQ-UI-003 | Practice shall offer lessons with stars, review and drills of the chords that were missed. | T | test_lessons, test_practice_mistakes |
 | VT-REQ-UI-004 | The speed test shall offer words, time, quote, zen and custom modes, and report words per minute and accuracy. | T | test_typing, test_speed |
 | VT-REQ-UI-005 | While the window is practising, chords shall be off, and they shall come back by themselves when practice stops. | T | test_service, test_setup |
-| VT-REQ-UI-006 | The window shall use Harc Design tokens for every colour, size, radius, spacing and duration. | I | doc:DESIGN.md, gap:step 3 |
+| VT-REQ-UI-006 | The window shall use Harc Design tokens for every colour, size, radius, spacing and duration. | I | doc:DESIGN.md, ci:tokens, gap:step 6 |
 | VT-REQ-UI-007 | Switches shall have no border, and glass surfaces shall have no rim. | I | doc:DESIGN.md, gap:step 4 |
 | VT-REQ-UI-008 | The window shall meet WCAG 2.2 level AA as WCAG2ICT applies it, and EN 301 549 clause 11. | T | gap:step 7 |
 | VT-REQ-UI-009 | Every control in the window shall be reachable and usable with the keyboard alone. | T | test_ui_render, gap:step 7 |

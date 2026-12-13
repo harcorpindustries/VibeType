@@ -50,3 +50,13 @@ jobs:
         run: |
           python3 tools/sbom.py v0.0.0 > sbom.json
           python3 -c "import json; b = json.load(open('sbom.json')); assert b['specVersion'] == '1.6'; assert len(b['components']) == 5; print(*[c['name'] + ' ' + c['version'] for c in b['components']], sep='\n')"
+
+  tokens:
+    name: tokens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Design tokens are valid, meet WCAG contrast, and match the header
+        run: python3 tools/gen_tokens.py --check
+      - name: No new literal colours in the window's code
+        run: python3 tools/check_ui_literals.py

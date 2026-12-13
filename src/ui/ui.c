@@ -17,27 +17,26 @@ uint32_t ui_id(const char *s, int n) {
 }
 
 void ui_theme_dark(vt_theme *t) {
-  /* Tailwind CSS colours: the zinc greys with white as the one accent
-   * (Harcorp Industries); emerald, red and amber for status only. Body
-   * text (zinc-100 on zinc-900) is about 16:1, secondary text (zinc-400)
-   * about 6.5:1. */
-  t->bg = VT_RGBA(24, 24, 27, 255);        /* zinc-900: dark, not black */
-  t->panel = VT_RGBA(39, 39, 42, 255);     /* zinc-800 */
-  t->panel2 = VT_RGBA(52, 52, 58, 255);    /* between zinc-800 and zinc-700 */
-  t->border = VT_RGBA(63, 63, 70, 255);    /* zinc-700 */
-  t->text = VT_RGBA(244, 244, 245, 255);   /* zinc-100 */
-  t->text_dim = VT_RGBA(161, 161, 170, 255); /* zinc-400 */
-  t->accent = VT_RGBA(255, 255, 255, 255); /* white */
-  t->accent_text = VT_RGBA(9, 9, 11, 255); /* zinc-950 */
-  t->good = VT_RGBA(52, 211, 153, 255);    /* emerald-400 */
-  t->bad = VT_RGBA(248, 113, 113, 255);    /* red-400 */
-  t->warn = VT_RGBA(251, 191, 36, 255);    /* amber-400 */
-  t->key = VT_RGBA(39, 39, 42, 255);       /* zinc-800 */
-  t->key_text = VT_RGBA(212, 212, 216, 255); /* zinc-300 */
-  t->key_target = VT_RGBA(255, 255, 255, 255);
-  t->key_down = VT_RGBA(56, 189, 248, 255); /* sky-400 */
-  t->glass = VT_RGBA(39, 39, 42, 140);     /* zinc-800 at 55% */
-  t->glass_hi = VT_RGBA(82, 82, 91, 153);  /* zinc-600 at 60% (hover) */
+  /* Harc Design (design/tokens.json): two surface levels on a near-black
+   * page, white as the one accent, status colours for status only. The
+   * contrast of every pair is checked by tools/gen_tokens.py. */
+  t->bg = HARC_COLOR_BG;
+  t->panel = HARC_COLOR_SURFACE;
+  t->panel2 = HARC_COLOR_SURFACE_2;
+  t->border = HARC_COLOR_SURFACE_2; /* Harc draws no borders: space separates (removed in step 5) */
+  t->text = HARC_COLOR_LABEL;
+  t->text_dim = HARC_COLOR_LABEL_2;
+  t->accent = HARC_COLOR_TINT;
+  t->accent_text = HARC_COLOR_ON_TINT;
+  t->good = HARC_COLOR_GREEN;
+  t->bad = HARC_COLOR_RED;
+  t->warn = HARC_COLOR_ORANGE;
+  t->key = HARC_COLOR_SURFACE_2;
+  t->key_text = HARC_COLOR_LABEL_2;
+  t->key_target = HARC_COLOR_TINT;
+  t->key_down = HARC_COLOR_BLUE;
+  t->glass = HARC_MATERIAL_LENS_FILL;
+  t->glass_hi = HARC_MATERIAL_LENS_FILL_STRONG;
   t->vivid_a = VT_RGBA(34, 211, 238, 255); /* cyan-400 */
   t->vivid_b = VT_RGBA(167, 139, 250, 255); /* violet-400 */
 }
@@ -506,15 +505,11 @@ uint32_t ui_mix(uint32_t a, uint32_t b, float t) {
 }
 
 uint32_t ui_finger_color(int finger) {
-  /* One colour per finger, the same on both hands; all keep white text
-   * readable. */
-  static const uint32_t c[5] = {
-      VT_RGBA(219, 39, 119, 255), /* pinky: pink-600 */
-      VT_RGBA(217, 119, 6, 255),  /* ring: amber-600 */
-      VT_RGBA(22, 163, 74, 255),  /* middle: green-600 */
-      VT_RGBA(37, 99, 235, 255),  /* index: blue-600 */
-      VT_RGBA(13, 148, 136, 255)  /* thumb: teal-600 */
-  };
+  /* One colour per finger, the same on both hands: the Okabe-Ito set,
+   * which stays distinct with colour-vision deficiencies. Text on them is
+   * black (HARC_COLOR_ON_TINT), at least 4.5:1 on each. */
+  static const uint32_t c[5] = {HARC_FINGER_PINKY, HARC_FINGER_RING, HARC_FINGER_MIDDLE,
+                                HARC_FINGER_INDEX, HARC_FINGER_THUMB};
   if (finger < 0 || finger >= VT_FINGER_COUNT) return 0;
   return c[finger < 5 ? finger : 9 - finger];
 }
@@ -554,7 +549,7 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
       }
       if (fingers && t && !d && fingers[k->key] != VT_FINGER_NONE) {
         bg = ui_finger_color(fingers[k->key]);
-        fg = VT_RGBA(255, 255, 255, 255);
+        fg = HARC_COLOR_ON_TINT;
       }
       if (!d && lit > 0.0f) bg = ui_mix(bg, u->th.key_down, lit);
       /* The keys to press float: raised keycaps of glass in their colour,
