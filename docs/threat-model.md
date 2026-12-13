@@ -57,7 +57,7 @@ The weaknesses in the first column are from MITRE's 2025 list. "Not applicable" 
 | 5 | CWE-787 Out-of-bounds write | Yes | Size-checked string functions; `-Werror`; AddressSanitizer on every change; CERT C checks (STR31-C, ARR30-C) by clang-tidy |
 | 6 | CWE-22 Path traversal | Yes | Chord files name only programs and URLs, never paths VibeType writes to; saves go only to the configuration folder (T-07) |
 | 7 | CWE-416 Use after free | Yes | AddressSanitizer on every change; clang-tidy and the Clang static analyzer |
-| 8 | CWE-125 Out-of-bounds read | Yes | As CWE-787; the TOML, CSV and Plover parsers are tested with broken input |
+| 8 | CWE-125 Out-of-bounds read | Yes | As CWE-787; the TOML, CSV and Plover parsers are tested with broken input and fuzzed (`fuzz/`, ClusterFuzzLite) |
 | 9 | CWE-78 OS command injection | Yes | Shell commands run only from the user's own chords (T-04); the update builds its command only from a checked tag (T-09) |
 | 10 | CWE-94 Code injection | Yes | No scripting language is embedded; imported chords cannot run anything without consent (T-04) |
 | 11 | CWE-120 Classic buffer overflow | Yes | As CWE-787 |
