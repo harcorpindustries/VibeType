@@ -347,12 +347,16 @@ jobs:
         run: ctest --test-dir build --output-on-failure -E e2e
       - name: Report
         run: |
-          llvm-profdata merge -sparse prof/*.profraw -o vt.profdata
+          # the LLVM tools that match the compiler (Ubuntu adds a version suffix)
+          v=$(clang --version | sed -n 's/.*clang version \([0-9]*\).*/\1/p' | head -1)
+          pd=$(command -v "llvm-profdata-$v" || command -v llvm-profdata)
+          cov=$(command -v "llvm-cov-$v" || command -v llvm-cov)
+          "$pd" merge -sparse prof/*.profraw -o vt.profdata
           objs=""
           for t in $(find build/tests -maxdepth 1 -type f -perm -u+x -name 'test_*'); do objs="$objs -object $t"; done
-          llvm-cov report $objs -instr-profile=vt.profdata src/core src/daemon | tee coverage.txt
-          llvm-cov show $objs -instr-profile=vt.profdata -format=html -output-dir=coverage-html src/core src/daemon
-          echo "vt_core:"; llvm-cov report $objs -instr-profile=vt.profdata src/core | tail -1
+          "$cov" report $objs -instr-profile=vt.profdata src/core src/daemon | tee coverage.txt
+          "$cov" show $objs -instr-profile=vt.profdata -format=html -output-dir=coverage-html src/core src/daemon
+          echo "vt_core:"; "$cov" report $objs -instr-profile=vt.profdata src/core | tail -1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage

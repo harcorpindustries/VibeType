@@ -70,11 +70,11 @@ static void frame_text(vt_app *a, const char *text) {
   f.overlay_cmds = g_cv.overlay_cmds;
   f.clear = a->ui.th.bg;
   if (vt_gpu_render_offscreen(&g_gpu, w, h, g_cv.v, g_cv.nv, g_cv.cmds, g_cv.ncmd, &f, g_img) != 0) {
-    fprintf(stderr, "render failed at frame %d\n", g_frames);
+    (void)fprintf(stderr, "render failed at frame %d\n", g_frames);
     exit(1);
   }
   if (fwrite(g_img, 1, (size_t)w * h * 4u, stdout) != (size_t)w * h * 4u) {
-    fprintf(stderr, "write failed\n");
+    (void)fprintf(stderr, "write failed\n");
     exit(1);
   }
   g_frames++;
@@ -153,9 +153,9 @@ static void press_target(vt_app *a) {
 
 static void fake_service(vt_app *a) {
   a->service_up = 1;
-  snprintf(a->state, sizeof(a->state), "running");
-  snprintf(a->backend, sizeof(a->backend), "%s", vt_platform_name());
-  snprintf(a->simd, sizeof(a->simd), "avx2");
+  (void)snprintf(a->state, sizeof(a->state), "running");
+  (void)snprintf(a->backend, sizeof(a->backend), "%s", vt_platform_name());
+  (void)snprintf(a->simd, sizeof(a->simd), "avx2");
   a->fired = 1432;
   a->input_error[0] = '\0';
   a->setup_verified = 1;
@@ -175,14 +175,14 @@ static void demo_stats(vt_app *a) {
   a->dict.settings.stats_enabled = 1;
   for (d = 13; d >= 0; d--) {
     vt_stats_day *day = vt_stats_day_for(&a->stats, now - (time_t)d * 86400);
-    day->chords = (uint64_t)(120 + (13 - d) * 22 + (d % 3) * 35);
+    day->chords = 120u + (uint64_t)(13 - d) * 22u + (uint64_t)(d % 3) * 35u;
     day->chars = day->chords * 5u;
     day->saved = day->chords * 3u;
     day->keys = 9000u + (uint64_t)d * 150u;
   }
   for (k = 0; k < 5; k++)
     for (j = 0; j < 400 - k * 70; j++)
-      vt_stats_add_chord(&a->stats, top[k], outs[k], 0, 0, now - 60 * 86400);
+      vt_stats_add_chord(&a->stats, top[k], outs[k], 0, 0, now - (time_t)60 * 86400);
   for (p = text; *p; p++) {
     uint8_t key = 0;
     int shift = 0;
@@ -215,14 +215,15 @@ int main(int argc, char **argv) {
       "[[sequence]]\nkeys = \"; g c\"\naction = \"shell\"\ncommand = \"git commit\"\n";
   const char *out = argc > 1 ? argv[1] : "demo-work";
   char path[1200], err[512];
-  vt_app *a = (vt_app *)calloc(1, sizeof(vt_app));
+  static vt_app app; /* zeroed, and lives as long as the program */
+  vt_app *a = &app;
   int i;
 
 #ifdef _WIN32
   (void)_setmode(_fileno(stdout), _O_BINARY);
 #endif
-  if (!a || vt_gpu_init(&g_gpu, NULL, 0, err, sizeof(err)) != 0) {
-    fprintf(stderr, "no GPU: %s\n", err);
+  if (vt_gpu_init(&g_gpu, NULL, 0, err, sizeof(err)) != 0) {
+    (void)fprintf(stderr, "no GPU: %s\n", err);
     return 1;
   }
   g_img = (uint8_t *)malloc((size_t)(LW * SCALE) * (size_t)(LH * SCALE) * 4u);
@@ -233,13 +234,13 @@ int main(int argc, char **argv) {
    * so the window shows the usual path and adding a chord saves for real. */
   vt_mkdirs(out);
   if (chdir(out) != 0) {
-    fprintf(stderr, "cannot enter %s\n", out);
+    (void)fprintf(stderr, "cannot enter %s\n", out);
     return 1;
   }
   vt_mkdirs("~/.config/vibetype");
-  snprintf(path, sizeof(path), "~/.config/vibetype/chords.toml");
+  (void)snprintf(path, sizeof(path), "~/.config/vibetype/chords.toml");
   if (vt_write_file(path, demo, strlen(demo)) != 0) {
-    fprintf(stderr, "cannot write %s\n", path);
+    (void)fprintf(stderr, "cannot write %s\n", path);
     return 1;
   }
 
@@ -296,9 +297,9 @@ int main(int argc, char **argv) {
   a->screen = VT_SCREEN_HOME;
   hold(a, 0.6);
 
-  fprintf(stderr, "%d frames, %.1f s\n", g_frames, g_frames / FPS);
+  (void)fprintf(stderr, "%d frames, %.1f s\n", g_frames, g_frames / FPS);
   vt_app_shutdown(a);
-  free(a);
+  /* a is static: nothing to free */
   free(g_img);
   cv_free(&g_cv);
   vt_fonts_free(&g_fonts);

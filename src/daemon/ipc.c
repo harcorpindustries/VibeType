@@ -424,13 +424,13 @@ int vt_ipc_server_start(vt_ipc_server **out, const char *path, vt_ipc_handler h,
   int fd;
   *out = NULL;
   if (strlen(path) >= sizeof(a.sun_path)) {
-    snprintf(err, errlen, "socket path too long: %s", path);
+    (void)snprintf(err, errlen, "socket path too long: %s", path);
     return -1;
   }
   fd = connect_unix(path);
   if (fd >= 0) {
     close(fd);
-    snprintf(err, errlen, "VibeType is already running (%s)", path);
+    (void)snprintf(err, errlen, "VibeType is already running (%s)", path);
     return -1;
   }
   unlink(path); /* stale socket from a crash */
@@ -438,11 +438,11 @@ int vt_ipc_server_start(vt_ipc_server **out, const char *path, vt_ipc_handler h,
   if (!s) return -1;
   s->handler = h;
   s->ud = ud;
-  snprintf(s->path, sizeof(s->path), "%s", path);
+  (void)snprintf(s->path, sizeof(s->path), "%s", path);
   s->resp = (char *)malloc(VT_IPC_MAX_RESPONSE);
   s->listen_fd = socket(AF_UNIX, SOCK_STREAM, 0);
   if (!s->resp || s->listen_fd < 0 || pipe(s->stop_pipe) != 0) {
-    snprintf(err, errlen, "cannot create control socket: %s", strerror(errno));
+    (void)snprintf(err, errlen, "cannot create control socket: %s", strerror(errno));
     goto fail;
   }
   fcntl(s->listen_fd, F_SETFD, FD_CLOEXEC);
@@ -456,18 +456,18 @@ int vt_ipc_server_start(vt_ipc_server **out, const char *path, vt_ipc_handler h,
     int r = bind(s->listen_fd, (struct sockaddr *)&a, sizeof(a));
     umask(old);
     if (r != 0) {
-      snprintf(err, errlen, "cannot bind %s: %s%s", path, strerror(errno),
+      (void)snprintf(err, errlen, "cannot bind %s: %s%s", path, strerror(errno),
                errno == EADDRINUSE ? " (a file someone else owns is in the way)" : "");
       goto fail;
     }
   }
   if (listen(s->listen_fd, 8) != 0) {
-    snprintf(err, errlen, "listen: %s", strerror(errno));
+    (void)snprintf(err, errlen, "listen: %s", strerror(errno));
     goto fail;
   }
   s->thread = vt_thread_start(serve, s);
   if (!s->thread) {
-    snprintf(err, errlen, "cannot start control thread");
+    (void)snprintf(err, errlen, "cannot start control thread");
     goto fail;
   }
   *out = s;
@@ -524,6 +524,7 @@ char *vt_ipc_request(const char *path, const char *cmd, int timeout_ms) {
     len += (size_t)n;
   }
   close(fd);
+  /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): the loop keeps len + 1 <= cap */
   if (resp) resp[len] = '\0';
   return resp;
 }

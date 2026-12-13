@@ -130,7 +130,7 @@ static void sb_quoted(sbuf *b, const char *s) {
       default:
         if (c < 0x20 || c == 0x7F) {
           char u[8];
-          snprintf(u, sizeof(u), "\\u%04x", c);
+          (void)snprintf(u, sizeof(u), "\\u%04x", c);
           sb_str(b, u);
         } else {
           sb_ch(b, (char)c);
@@ -183,7 +183,7 @@ static void entry_toml(sbuf *b, const vt_entry *e) {
   }
   if (e->window_ms) {
     char w[40];
-    snprintf(w, sizeof(w), "window_ms = %u\n", (unsigned)e->window_ms);
+    (void)snprintf(w, sizeof(w), "window_ms = %u\n", (unsigned)e->window_ms);
     sb_str(b, w);
   }
   sb_str(b, "output = ");
@@ -250,7 +250,7 @@ char *vt_export_text(const vt_dict *d, vt_format f, size_t *len, size_t *count) 
     if (!d->entries[i].pack) n++;
   if (f == VT_FORMAT_TOML) {
     char head[160];
-    snprintf(head, sizeof(head),
+    (void)snprintf(head, sizeof(head),
              "# VibeType chords (%zu). Add them to yours with:  vibetype import FILE\n", n);
     sb_str(&b, head);
   } else {
@@ -276,7 +276,7 @@ char *vt_export_text(const vt_dict *d, vt_format f, size_t *len, size_t *count) 
       sb_str(&b, e->kind == VT_ENTRY_SEQUENCE ? ",sequence," : ",chord,");
       if (e->window_ms) {
         char wbuf[16];
-        snprintf(wbuf, sizeof(wbuf), "%u", (unsigned)e->window_ms);
+        (void)snprintf(wbuf, sizeof(wbuf), "%u", (unsigned)e->window_ms);
         sb_str(&b, wbuf);
       }
       sb_str(&b, "\r\n");
@@ -328,7 +328,7 @@ static void add_entry(vt_dict *out, vt_entry_kind kind, const char *keys, const 
   }
   if (app && *app) {
     size_t i;
-    snprintf(lower, sizeof(lower), "%s", app);
+    (void)snprintf(lower, sizeof(lower), "%s", app);
     for (i = 0; lower[i]; i++)
       if (lower[i] >= 'A' && lower[i] <= 'Z') lower[i] = (char)(lower[i] + 32);
     e.app = lower;
@@ -627,7 +627,7 @@ static int import_plover(vt_dict *out, const char *text, size_t len, size_t *bad
     i = 3;
   skip_ws(text, len, &i);
   if (i >= len || text[i] != '{') {
-    snprintf(err, errlen, "not a Plover dictionary (it should start with '{')");
+    (void)snprintf(err, errlen, "not a Plover dictionary (it should start with '{')");
     return -1;
   }
   i++;
@@ -685,7 +685,7 @@ static int import_plover(vt_dict *out, const char *text, size_t len, size_t *bad
   }
   free(key.d);
   free(val.d);
-  if (rc) snprintf(err, errlen, "the Plover dictionary could not be read near byte %zu", i);
+  if (rc) (void)snprintf(err, errlen, "the Plover dictionary could not be read near byte %zu", i);
   return rc;
 }
 
@@ -700,7 +700,7 @@ int vt_import_parse(vt_dict *out, const char *text, size_t len, vt_format f, siz
     case VT_FORMAT_CSV:
     default:
       if (import_csv(out, text, len, bad) != 0) {
-        snprintf(err, errlen, "the CSV header needs a 'keys' and an 'output' column");
+        (void)snprintf(err, errlen, "the CSV header needs a 'keys' and an 'output' column");
         return -1;
       }
       return 0;

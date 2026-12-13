@@ -49,7 +49,11 @@ static int write_png(const char *path, const uint8_t *rgba, uint32_t w, uint32_t
   uint8_t *raw = (uint8_t *)malloc(raw_len), *z = (uint8_t *)malloc(z_len), ihdr[13];
   uint32_t a = 1, b = 0, y;
   FILE *f;
-  if (!raw || !z) return -1;
+  if (!raw || !z) {
+    free(raw);
+    free(z);
+    return -1;
+  }
   for (y = 0; y < h; y++) {
     raw[(size_t)y * (w * 4 + 1)] = 0;
     memcpy(raw + (size_t)y * (w * 4 + 1) + 1, rgba + (size_t)y * w * 4, (size_t)w * 4);

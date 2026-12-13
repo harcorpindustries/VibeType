@@ -40,7 +40,7 @@ static int cmp_double(const void *a, const void *b) {
 
 int main(int argc, char **argv) {
   size_t n_events = argc > 1 ? (size_t)strtoul(argv[1], NULL, 10) : 200000;
-  size_t cap = 64 * 1024, len = 0, i, n = 0;
+  size_t cap = 64 * 1024, len = 0, n = 0;
   char *src = (char *)malloc(cap), err[256];
   double *cost = (double *)malloc(n_events * sizeof(double));
   vt_dict dict;

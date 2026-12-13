@@ -271,16 +271,17 @@ char *vt_read_file(const char *path, size_t *len) {
       nb = (char *)realloc(buf, cap);
       if (!nb) {
         free(buf);
-        fclose(f);
+        (void)fclose(f);
         return NULL;
       }
       buf = nb;
     }
     got = fread(buf + n, 1, 4096, f);
     n += got;
-    if (got == 0) break;
+    if (got < 4096) break; /* the end of the file, or an error */
   }
-  fclose(f);
+  (void)fclose(f);
+  /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): the loop keeps n + 1 <= cap */
   buf[n] = '\0';
   if (len) *len = n;
   return buf;
@@ -311,30 +312,31 @@ int vt_read_regular_file(const char *path, size_t max, char **out, size_t *len) 
     struct stat st;
     if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode)) {
 #endif
-      fclose(f);
+      (void)fclose(f);
       return VT_READ_NOT_FILE;
     }
     if ((uint64_t)st.st_size > (uint64_t)max) {
-      fclose(f);
+      (void)fclose(f);
       return VT_READ_TOO_BIG;
     }
   }
   buf = (char *)malloc(max + 2);
   if (!buf) {
-    fclose(f);
+    (void)fclose(f);
     return VT_READ_MISSING;
   }
   /* reads one byte past the limit: a file that grew since is refused too */
   for (;;) {
     size_t got = fread(buf + n, 1, max + 1 - n, f);
     n += got;
-    if (got == 0 || n > max) break;
+    if (got == 0 || n > max || feof(f) || ferror(f)) break;
   }
-  fclose(f);
+  (void)fclose(f);
   if (n > max) {
     free(buf);
     return VT_READ_TOO_BIG;
   }
+  /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): n <= max, and buf holds max + 2 */
   buf[n] = '\0';
   if (len) *len = n;
   *out = buf;
@@ -355,7 +357,7 @@ int vt_write_file(const char *path, const char *data, size_t len) {
   struct stat st;
   int had = stat(target, &st) == 0;
 #endif
-  snprintf(tmp, sizeof(tmp), "%s.tmp", target);
+  (void)snprintf(tmp, sizeof(tmp), "%s.tmp", target);
   f = vt_fopen(tmp, "wb");
   if (!f) {
 #if !defined(_WIN32)
@@ -369,7 +371,7 @@ int vt_write_file(const char *path, const char *data, size_t len) {
   ok = fwrite(data, 1, len, f) == len;
   ok = (fclose(f) == 0) && ok;
   if (!ok) {
-    remove(tmp);
+    (void)remove(tmp);
 #if !defined(_WIN32)
     free(real);
 #endif
@@ -385,7 +387,7 @@ int vt_write_file(const char *path, const char *data, size_t len) {
   }
 #else
   ok = rename(tmp, target) == 0;
-  if (!ok) remove(tmp);
+  if (!ok) (void)remove(tmp);
   free(real);
   return ok ? 0 : -1;
 #endif
@@ -421,11 +423,11 @@ int vt_config_dir(char *buf, size_t cap) {
   const char *sep = "/";
 #endif
   if (override && *override) {
-    snprintf(buf, cap, "%s", override);
+    (void)snprintf(buf, cap, "%s", override);
     return 0;
   }
-  if (xdg && *xdg) snprintf(buf, cap, "%s%svibetype", xdg, sep);
-  else if (home && *home) snprintf(buf, cap, "%s%s.config%svibetype", home, sep, sep);
+  if (xdg && *xdg) (void)snprintf(buf, cap, "%s%svibetype", xdg, sep);
+  else if (home && *home) (void)snprintf(buf, cap, "%s%s.config%svibetype", home, sep, sep);
   else return -1;
   return 0;
 }
@@ -453,7 +455,7 @@ int vt_default_socket_path(char *buf, size_t cap) {
   const char *override = getenv("VIBETYPE_SOCKET");
   if (cap) buf[0] = '\0';
   if (override && *override) {
-    snprintf(buf, cap, "%s", override);
+    (void)snprintf(buf, cap, "%s", override);
     return 0;
   }
 #if defined(_WIN32)
@@ -480,14 +482,14 @@ int vt_default_socket_path(char *buf, size_t cap) {
     const char *run = getenv("XDG_RUNTIME_DIR"), *home = getenv("HOME");
     char dir[512];
     if (run && *run && strlen(run) + 15 < 100) {
-      snprintf(buf, cap, "%s/vibetype.sock", run);
+      (void)snprintf(buf, cap, "%s/vibetype.sock", run);
       return 0;
     }
     if (home && *home && strlen(home) + 30 < 100) {
-      snprintf(dir, sizeof(dir), "%s/.cache/vibetype", home);
+      (void)snprintf(dir, sizeof(dir), "%s/.cache/vibetype", home);
     } else {
       struct stat st;
-      snprintf(dir, sizeof(dir), "/tmp/vibetype-%lu", (unsigned long)getuid());
+      (void)snprintf(dir, sizeof(dir), "/tmp/vibetype-%lu", (unsigned long)getuid());
       if (mkdir(dir, 0700) != 0 && errno != EEXIST) return -1;
       /* someone else's folder (or a link) there: do not use it */
       if (lstat(dir, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid() ||
@@ -495,7 +497,7 @@ int vt_default_socket_path(char *buf, size_t cap) {
         return -1;
     }
     vt_mkdirs(dir);
-    snprintf(buf, cap, "%s/vibetype.sock", dir);
+    (void)snprintf(buf, cap, "%s/vibetype.sock", dir);
   }
 #endif
   return 0;
@@ -505,13 +507,13 @@ int vt_redirect_stderr(const char *path) {
   char dir[1024];
   int64_t size = 0;
   FILE *probe;
-  snprintf(dir, sizeof(dir), "%s", path);
+  (void)snprintf(dir, sizeof(dir), "%s", path);
   vt_path_dirname(dir);
   vt_mkdirs(dir);
   probe = vt_fopen(path, "rb");
   if (probe) {
     if (fseek(probe, 0, SEEK_END) == 0) size = (int64_t)ftell(probe);
-    fclose(probe);
+    (void)fclose(probe);
   }
 #if defined(_WIN32)
   {
@@ -538,7 +540,7 @@ int vt_self_exe(char *buf, size_t cap) {
   return _NSGetExecutablePath(buf, &size) == 0 ? 0 : -1;
 #else
   ssize_t n = readlink("/proc/self/exe", buf, cap - 1);
-  if (n <= 0) return -1;
+  if (n <= 0 || (size_t)n >= cap) return -1;
   buf[n] = '\0';
   return 0;
 #endif

@@ -233,7 +233,7 @@ static void put_pixmap(vt_dbus_iter *it, int state) {
         int inside = dx * dx + dy * dy <= 36.0f && fx >= 2 && fy >= 2 && fx < 30 && fy < 30;
         float a1 = (fx - 16) * 2 - (fy - 24), a2 = (fx - 16) * 2 + (fy - 24);
         int v = fy >= 9 && fy <= 24 && ((a1 < 0 ? -a1 : a1) <= 2.2f || (a2 < 0 ? -a2 : a2) <= 2.2f);
-        uint8_t *o = px + 4 * (y * S + x);
+        uint8_t *o = px + (size_t)4 * (size_t)(y * S + x);
         if (!inside) {
           o[0] = o[1] = o[2] = o[3] = 0;
         } else {
@@ -284,7 +284,7 @@ static int put_sni_prop(vt_dbus_iter *it, const char *name, int state) {
   } else if (!strcmp(name, "ToolTip")) {
     vt_dbus_iter st, arr;
     char text[128];
-    snprintf(text, sizeof(text), "%s \xc2\xb7 %s", state_text(state), VT_VENDOR);
+    (void)snprintf(text, sizeof(text), "%s \xc2\xb7 %s", state_text(state), VT_VENDOR);
     D.open_container(it, 'v', "(sa(iiay)ss)", &v);
     D.open_container(&v, 'r', NULL, &st);
     put_str(&st, "");
@@ -311,7 +311,7 @@ static void menu_item_props(vt_dbus_iter *dict, int id, int state) {
     case ID_ROOT: dict_str(dict, "children-display", "submenu"); break;
     case ID_STATE: {
       char t[96];
-      snprintf(t, sizeof(t), "VibeType %s \xe2\x80\x94 %s", vt_version_string(), state_text(state));
+      (void)snprintf(t, sizeof(t), "VibeType %s \xe2\x80\x94 %s", vt_version_string(), state_text(state));
       dict_str(dict, "label", t);
       dict_bool(dict, "enabled", 0);
       break;
@@ -666,9 +666,9 @@ static int have_session_bus(void) {
   char path[512], value[600];
   if (addr && addr[0]) return 1;
   if (!rt || !rt[0]) return 0;
-  snprintf(path, sizeof(path), "%s/bus", rt);
+  (void)snprintf(path, sizeof(path), "%s/bus", rt);
   if (access(path, F_OK) != 0) return 0;
-  snprintf(value, sizeof(value), "unix:path=%s", path);
+  (void)snprintf(value, sizeof(value), "unix:path=%s", path);
   setenv("DBUS_SESSION_BUS_ADDRESS", value, 0);
   return 1;
 }
@@ -683,7 +683,7 @@ int vt_tray_create(const vt_tray_callbacks *cb) {
   if (D.error_is_set(&err)) D.error_free(&err);
   if (!g_conn) return -1;
   D.set_exit_on_disconnect(g_conn, 0);
-  snprintf(g_name, sizeof(g_name), "org.kde.StatusNotifierItem-%ld-1", (long)getpid());
+  (void)snprintf(g_name, sizeof(g_name), "org.kde.StatusNotifierItem-%ld-1", (long)getpid());
   D.error_init(&err);
   if (D.request_name(g_conn, g_name, 4 /* do not queue */, &err) != 1 /* primary owner */) {
     if (D.error_is_set(&err)) D.error_free(&err);

@@ -4,17 +4,17 @@
 # missing, wrong, not a SHA-256, or right.
 $ErrorActionPreference = 'Stop'
 $installer = Join-Path $PSScriptRoot '..\..\install\install.ps1'
-$real = (Get-FileHash -Algorithm SHA256 $env:ARCHIVE).Hash.ToLower()
-$script:mode = ''
+$global:VtRealSum = (Get-FileHash -Algorithm SHA256 $env:ARCHIVE).Hash.ToLower()
+$global:VtFakeSum = ''
 
 function Invoke-WebRequest {
   param([switch]$UseBasicParsing, [string]$Uri, [string]$OutFile)
   if ($Uri.EndsWith('.sha256')) {
-    switch ($script:mode) {
+    switch ($global:VtFakeSum) {
       'missing' { throw 'The remote server returned an error: (404) Not Found.' }
       'wrong'   { return [pscustomobject]@{ Content = ('0' * 64) + '  x' } }
       'notsha'  { return [pscustomobject]@{ Content = 'not a checksum' } }
-      'right'   { return [pscustomobject]@{ Content = "$real  x" } }
+      'right'   { return [pscustomobject]@{ Content = "$($global:VtRealSum)  x" } }
     }
   }
   Copy-Item $env:ARCHIVE $OutFile
@@ -28,7 +28,7 @@ $fails = 0
 foreach ($case in @(@('missing', 'cannot download the checksum'),
                     @('wrong', 'checksum mismatch'),
                     @('notsha', 'is not a SHA-256'))) {
-  $script:mode = $case[0]
+  $global:VtFakeSum = $case[0]
   $msg = ''
   try { & $installer *>&1 | Out-Null } catch { $msg = "$_" }
   if ($msg -like "*$($case[1])*" -and -not (Test-Path (Join-Path $dir 'vibetype.exe'))) {

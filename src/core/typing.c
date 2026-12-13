@@ -112,7 +112,7 @@ static void gen_word(vt_typing *t, const char *const *list, size_t count) {
     do {
       wd = list[rnd(t, (uint32_t)count)];
     } while (count > 1 && t->n > 0 && !strcmp(wd, t->w[t->n - 1].target));
-    snprintf(buf, sizeof(buf) - 2, "%s", wd);
+    (void)snprintf(buf, sizeof(buf) - 2, "%s", wd);
   }
   len = strlen(buf);
   if (t->opt.punctuation) {
@@ -202,7 +202,7 @@ int vt_tt_start(vt_typing *t, const vt_tt_options *o) {
   t->opt = *o;
   t->rng = o->seed ? o->seed : 0x2545F491u;
   t->sentence_start = 1;
-  if (o->custom) snprintf(t->custom, sizeof(t->custom), "%s", o->custom);
+  if (o->custom) (void)snprintf(t->custom, sizeof(t->custom), "%s", o->custom);
   t->opt.custom = t->custom;
   switch (o->mode) {
     case VT_TT_TIME: more_words(t, 120); break;

@@ -131,7 +131,7 @@ int vt_xkb_map_load(vt_xkb_map **out, const char *layout, const char *variant, c
   *out = NULL;
   if (!lib) lib = dlopen("libxkbcommon.so.0", RTLD_NOW | RTLD_LOCAL);
   if (!lib) {
-    snprintf(err, errlen, "libxkbcommon is not installed");
+    (void)snprintf(err, errlen, "libxkbcommon is not installed");
     return -1;
   }
   *(void **)(&context_new) = dlsym(lib, "xkb_context_new");
@@ -145,12 +145,12 @@ int vt_xkb_map_load(vt_xkb_map **out, const char *layout, const char *variant, c
   *(void **)(&to_utf32) = dlsym(lib, "xkb_keysym_to_utf32");
   if (!context_new || !context_unref || !keymap_new || !keymap_unref || !num_levels ||
       !get_syms || !mod_index || !to_utf32) {
-    snprintf(err, errlen, "libxkbcommon is too old");
+    (void)snprintf(err, errlen, "libxkbcommon is too old");
     return -1;
   }
   ctx = context_new(0);
   if (!ctx) {
-    snprintf(err, errlen, "cannot start libxkbcommon");
+    (void)snprintf(err, errlen, "cannot start libxkbcommon");
     return -1;
   }
   memset(&names, 0, sizeof(names));
@@ -160,7 +160,7 @@ int vt_xkb_map_load(vt_xkb_map **out, const char *layout, const char *variant, c
   km = keymap_new(ctx, &names, 0);
   if (!km) {
     context_unref(ctx);
-    snprintf(err, errlen, "unknown keyboard layout '%.60s%s%.60s%s'", layout,
+    (void)snprintf(err, errlen, "unknown keyboard layout '%.60s%s%.60s%s'", layout,
              names.variant ? "(" : "", names.variant ? names.variant : "",
              names.variant ? ")" : "");
     return -1;
@@ -169,7 +169,7 @@ int vt_xkb_map_load(vt_xkb_map **out, const char *layout, const char *variant, c
   if (!m) {
     keymap_unref(km);
     context_unref(ctx);
-    snprintf(err, errlen, "out of memory");
+    (void)snprintf(err, errlen, "out of memory");
     return -1;
   }
   idx = mod_index(km, "Shift");
@@ -243,7 +243,7 @@ int vt_xkb_map_load(vt_xkb_map **out, const char *layout, const char *variant, c
   context_unref(ctx);
   if (!m->rank[' ']) {
     free(m);
-    snprintf(err, errlen, "layout '%.60s' has no keys we can type with", layout);
+    (void)snprintf(err, errlen, "layout '%.60s' has no keys we can type with", layout);
     return -1;
   }
   *out = m;
@@ -378,14 +378,14 @@ static int shell_var(const char *path, const char *key, char *out, size_t cap) {
     if (strncmp(v, key, kl) == 0 && v[kl] == '=') {
       v += kl + 1;
       if (*v == '"' || *v == '\'') v++;
-      snprintf(out, cap, "%s", v);
+      (void)snprintf(out, cap, "%s", v);
       trim(out);
       if (out[0] && out[strlen(out) - 1] == '\'') out[strlen(out) - 1] = '\0';
       found = out[0] != '\0';
       break;
     }
   }
-  fclose(f);
+  (void)fclose(f);
   return found;
 }
 
@@ -406,11 +406,11 @@ static int xorg_option(const char *path, const char *opt, char *out, size_t cap)
       if (!e) continue;
       *e = '\0';
     }
-    snprintf(out, cap, "%s", p);
+    (void)snprintf(out, cap, "%s", p);
     found = out[0] != '\0';
     break;
   }
-  fclose(f);
+  (void)fclose(f);
   return found;
 }
 
@@ -420,8 +420,8 @@ static int kde_layout(char *layout, size_t lcap, char *variant, size_t vcap) {
   const char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
   FILE *f;
   int in_layout = 0, use = 1;
-  if (xdg && xdg[0]) snprintf(path, sizeof(path), "%s/kxkbrc", xdg);
-  else if (home) snprintf(path, sizeof(path), "%s/.config/kxkbrc", home);
+  if (xdg && xdg[0]) (void)snprintf(path, sizeof(path), "%s/kxkbrc", xdg);
+  else if (home) (void)snprintf(path, sizeof(path), "%s/.config/kxkbrc", home);
   else return 0;
   f = fopen(path, "r");
   if (!f) return 0;
@@ -432,11 +432,11 @@ static int kde_layout(char *layout, size_t lcap, char *variant, size_t vcap) {
       continue;
     }
     if (!in_layout) continue;
-    if (!strncmp(line, "LayoutList=", 11)) snprintf(list, sizeof(list), "%.250s", line + 11);
-    else if (!strncmp(line, "VariantList=", 12)) snprintf(vlist, sizeof(vlist), "%.250s", line + 12);
+    if (!strncmp(line, "LayoutList=", 11)) (void)snprintf(list, sizeof(list), "%.250s", line + 11);
+    else if (!strncmp(line, "VariantList=", 12)) (void)snprintf(vlist, sizeof(vlist), "%.250s", line + 12);
     else if (!strcmp(line, "Use=false")) use = 0;
   }
-  fclose(f);
+  (void)fclose(f);
   if (!use || !list[0]) return 0;
   {
     char dummy[8];
@@ -463,8 +463,9 @@ static int gnome_layout(char *layout, size_t lcap, char *variant, size_t vcap) {
     FILE *p;
     size_t n;
     char *q;
-    snprintf(cmd, sizeof(cmd),
+    (void)snprintf(cmd, sizeof(cmd),
              "gsettings get org.gnome.desktop.input-sources %s 2>/dev/null", keys[k]);
+    /* NOLINTNEXTLINE(cert-env33-c): a fixed gsettings query */
     p = popen(cmd, "r");
     if (!p) return 0;
     n = fread(buf, 1, sizeof(buf) - 1, p);
@@ -491,7 +492,7 @@ int vt_linux_detect_layout(const char *setting, char *layout, size_t lcap, char 
   layout[0] = variant[0] = '\0';
   if (setting && setting[0] && strcmp(setting, "auto") != 0) {
     vt_xkb_split(setting, layout, lcap, variant, vcap);
-    snprintf(source, scap, "setting");
+    (void)snprintf(source, scap, "setting");
     if (layout[0]) return 0;
   }
   env = getenv("XKB_DEFAULT_LAYOUT");
@@ -502,15 +503,15 @@ int vt_linux_detect_layout(const char *setting, char *layout, size_t lcap, char 
       char dummy[64];
       vt_xkb_split(env, variant, vcap, dummy, sizeof(dummy));
     }
-    snprintf(source, scap, "XKB_DEFAULT_LAYOUT");
+    (void)snprintf(source, scap, "XKB_DEFAULT_LAYOUT");
     if (layout[0]) return 0;
   }
   if (kde_layout(layout, lcap, variant, vcap)) {
-    snprintf(source, scap, "KDE");
+    (void)snprintf(source, scap, "KDE");
     return 0;
   }
   if (gnome_layout(layout, lcap, variant, vcap)) {
-    snprintf(source, scap, "GNOME");
+    (void)snprintf(source, scap, "GNOME");
     return 0;
   }
   if (shell_var("/etc/default/keyboard", "XKBLAYOUT", buf, sizeof(buf))) {
@@ -520,7 +521,7 @@ int vt_linux_detect_layout(const char *setting, char *layout, size_t lcap, char 
       char dummy[64];
       vt_xkb_split(v, variant, vcap, dummy, sizeof(dummy));
     }
-    snprintf(source, scap, "/etc/default/keyboard");
+    (void)snprintf(source, scap, "/etc/default/keyboard");
     if (layout[0]) return 0;
   }
   if (shell_var("/etc/vconsole.conf", "XKBLAYOUT", buf, sizeof(buf))) {
@@ -530,7 +531,7 @@ int vt_linux_detect_layout(const char *setting, char *layout, size_t lcap, char 
       char dummy[64];
       vt_xkb_split(v, variant, vcap, dummy, sizeof(dummy));
     }
-    snprintf(source, scap, "/etc/vconsole.conf");
+    (void)snprintf(source, scap, "/etc/vconsole.conf");
     if (layout[0]) return 0;
   }
   if (xorg_option("/etc/X11/xorg.conf.d/00-keyboard.conf", "XkbLayout", buf, sizeof(buf))) {
@@ -540,12 +541,12 @@ int vt_linux_detect_layout(const char *setting, char *layout, size_t lcap, char 
       char dummy[64];
       vt_xkb_split(v, variant, vcap, dummy, sizeof(dummy));
     }
-    snprintf(source, scap, "X11 config");
+    (void)snprintf(source, scap, "X11 config");
     if (layout[0]) return 0;
   }
-  snprintf(layout, lcap, "us");
+  (void)snprintf(layout, lcap, "us");
   variant[0] = '\0';
-  snprintf(source, scap, "default");
+  (void)snprintf(source, scap, "default");
   return -1;
 }
 
@@ -560,14 +561,14 @@ uint64_t vt_linux_layout_stamp(void) {
   const char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
   uint64_t s = file_stamp("/etc/default/keyboard") * 3u + file_stamp("/etc/vconsole.conf") * 5u +
                file_stamp("/etc/X11/xorg.conf.d/00-keyboard.conf") * 7u;
-  if (xdg && xdg[0]) snprintf(path, sizeof(path), "%s", xdg);
-  else if (home) snprintf(path, sizeof(path), "%s/.config", home);
+  if (xdg && xdg[0]) (void)snprintf(path, sizeof(path), "%s", xdg);
+  else if (home) (void)snprintf(path, sizeof(path), "%s/.config", home);
   else return s;
   {
     size_t n = strlen(path);
-    snprintf(path + n, sizeof(path) - n, "/kxkbrc");
+    (void)snprintf(path + n, sizeof(path) - n, "/kxkbrc");
     s += file_stamp(path) * 11u;
-    snprintf(path + n, sizeof(path) - n, "/dconf/user");
+    (void)snprintf(path + n, sizeof(path) - n, "/dconf/user");
     s += file_stamp(path) * 13u; /* GNOME: changes when you switch layout */
   }
   return s;

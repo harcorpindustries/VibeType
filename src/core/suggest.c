@@ -249,7 +249,7 @@ size_t vt_suggest(const vt_corpus *c, const vt_stats *s, const vt_dict *d, uint6
     int len = c->len[r[i].corpus], per;
     memset(&sg, 0, sizeof(sg));
     if (!pick_keys(c, d, c->keys[r[i].corpus], len, out, n, &sg)) continue;
-    snprintf(sg.word, sizeof(sg.word), "%s", w->word);
+    (void)snprintf(sg.word, sizeof(sg.word), "%s", w->word);
     sg.count = w->count;
     per = len + space - sg.n_keys;
     if (per <= 0) continue;

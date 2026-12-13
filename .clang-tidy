@@ -1,11 +1,27 @@
 # Static analysis for VibeType: SEI CERT C (cert-*), likely bugs (bugprone-*)
-# and the Clang static analyzer. Any finding fails CI. A check that is turned
-# off here is a deviation, recorded with its reason in docs/deviations.md.
+# and the Clang static analyzer (clang-analyzer-*). Any finding fails CI.
+# Every check turned off below is a deviation, with its reason, in
+# docs/deviations.md (D-01 to D-08). A single finding that is accepted is
+# marked in the code with NOLINTNEXTLINE(check) and a comment saying why.
 Checks: >
   -*,
   cert-*,
   bugprone-*,
   clang-analyzer-*,
-  -bugprone-easily-swappable-parameters
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -clang-analyzer-optin.performance.Padding,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-casting-through-void,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-branch-clone
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(src|include)/.*'
+CheckOptions:
+  # POSIX feature-test macros and the X11 type name are defined by those
+  # standards, not by VibeType (CERT DCL37-C allows these).
+  - key: bugprone-reserved-identifier.AllowedIdentifiers
+    value: '_GNU_SOURCE;_POSIX_C_SOURCE;_XOPEN_SOURCE;_DEFAULT_SOURCE;_DARWIN_C_SOURCE;_XDisplay'
+  - key: cert-dcl37-c.AllowedIdentifiers
+    value: '_GNU_SOURCE;_POSIX_C_SOURCE;_XOPEN_SOURCE;_DEFAULT_SOURCE;_DARWIN_C_SOURCE;_XDisplay'

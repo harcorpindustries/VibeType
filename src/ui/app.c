@@ -14,6 +14,7 @@
 #include "vibetype/fingers.h"
 #include "vibetype/keys.h"
 #include "vibetype/keysound.h"
+#include "vibetype/num.h"
 #include "vibetype/packs.h"
 #include "vibetype/platform.h"
 #include "vibetype/version.h"
@@ -47,7 +48,7 @@ static unsigned rnd(vt_app *a, unsigned n) {
 }
 
 static void flash(vt_app *a, int ok, const char *msg) {
-  snprintf(a->flash, sizeof(a->flash), "%.500s", msg);
+  (void)snprintf(a->flash, sizeof(a->flash), "%.500s", msg);
   a->flash_ok = ok;
   a->flash_until = a->now + 4.0;
 }
@@ -62,11 +63,11 @@ static void export_dir_default(char *buf, size_t cap) {
   const char *sep = "/";
 #endif
   if (!home || !*home) {
-    snprintf(buf, cap, ".");
+    (void)snprintf(buf, cap, ".");
     return;
   }
-  snprintf(buf, cap, "%s%sDownloads", home, sep);
-  if (!vt_file_exists(buf)) snprintf(buf, cap, "%s", home);
+  (void)snprintf(buf, cap, "%s%sDownloads", home, sep);
+  if (!vt_file_exists(buf)) (void)snprintf(buf, cap, "%s", home);
 }
 
 /* ---- service --------------------------------------------------------- */
@@ -86,22 +87,22 @@ static void parse_status(vt_app *a, const char *r) {
     if (n >= sizeof(line)) n = sizeof(line) - 1;
     memcpy(line, p, n);
     line[n] = '\0';
-    if (!strncmp(line, "state ", 6)) snprintf(a->state, sizeof(a->state), "%.31s", line + 6);
-    else if (!strncmp(line, "backend ", 8)) snprintf(a->backend, sizeof(a->backend), "%.63s", line + 8);
-    else if (!strncmp(line, "simd ", 5)) snprintf(a->simd, sizeof(a->simd), "%.15s", line + 5);
+    if (!strncmp(line, "state ", 6)) (void)snprintf(a->state, sizeof(a->state), "%.31s", line + 6);
+    else if (!strncmp(line, "backend ", 8)) (void)snprintf(a->backend, sizeof(a->backend), "%.63s", line + 8);
+    else if (!strncmp(line, "simd ", 5)) (void)snprintf(a->simd, sizeof(a->simd), "%.15s", line + 5);
     else if (!strncmp(line, "fired ", 6)) a->fired = strtoul(line + 6, NULL, 10);
     else if (!strncmp(line, "keys ", 5)) {
       a->keys = strtoul(line + 5, NULL, 10);
       a->keys_known = 1;
     }
     else if (!strncmp(line, "layout ", 7))
-      snprintf(a->layout, sizeof(a->layout), "%.159s", line + 7);
+      (void)snprintf(a->layout, sizeof(a->layout), "%.159s", line + 7);
     else if (!strncmp(line, "input ", 6))
-      snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 6);
+      (void)snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 6);
     else if (!strncmp(line, "warning ", 8)) /* running, but typing does not reach it */
-      snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 8);
+      (void)snprintf(a->input_error, sizeof(a->input_error), "%.255s", line + 8);
     else if (!strncmp(line, "sound error ", 12))
-      snprintf(a->sound_error, sizeof(a->sound_error), "%.199s", line + 12);
+      (void)snprintf(a->sound_error, sizeof(a->sound_error), "%.199s", line + 12);
     p = nl ? nl + 1 : NULL;
   }
 }
@@ -115,7 +116,7 @@ static void poll_status(vt_app *a) {
   r = vt_ipc_request(a->socket_path, "status", 300);
   a->service_up = r != NULL;
   if (r) parse_status(a, r);
-  else snprintf(a->state, sizeof(a->state), "offline");
+  else (void)snprintf(a->state, sizeof(a->state), "offline");
   free(r);
   /* the Check setup panel follows its tests closely */
   a->next_poll = a->now + (a->setup_open ? 0.3 : 1.0);
@@ -185,7 +186,7 @@ static void fix_service(vt_app *a, int waiting) {
 #if defined(_WIN32)
   snprintf(line, sizeof(line), "\"%s\\vibetype.exe\" start", exe);
 #else
-  snprintf(line, sizeof(line), "'%s/vibetype' start", exe);
+  (void)snprintf(line, sizeof(line), "'%s/vibetype' start", exe);
 #endif
   vt_platform_shell(line);
   a->next_poll = a->now + 1.5;
@@ -226,38 +227,48 @@ static void load_progress(vt_app *a) {
   if (!text) return;
   for (p = text; p && *p;) {
     char *nl = strchr(p, '\n');
-    int box = 0, att = 0, cor = 0, consumed = 0, i;
+    int box = 0, att = 0, cor = 0, i;
+    const char *q;
     if (nl) *nl = '\0';
+    if (nl && nl > p && nl[-1] == '\r') nl[-1] = '\0'; /* written elsewhere with CRLF */
     if (!strncmp(p, "#unlocked\t", 10)) {
-      a->unlocked = atoi(p + 10);
+      int v = 0;
+      q = p + 10;
+      if (vt_read_int(&q, &v)) a->unlocked = v;
     } else if (!strncmp(p, "#trouble\t", 9)) {
       int tr = 0;
-      if (sscanf(p + 9, "%d\t%n", &tr, &consumed) == 1 && consumed > 0) {
-        const char *payload = p + 9 + consumed;
+      q = p + 9;
+      if (vt_read_int(&q, &tr) && *q) {
+        const char *payload = q;
         for (i = 0; i < a->n_items; i++)
           if (!strncmp(a->dict.entries[a->items[i].entry].payload, payload, 200))
             a->items[i].trouble = tr < 0 ? 0 : (tr > 20 ? 20 : tr);
       }
     } else if (!strncmp(p, "#setup\t", 7)) {
-      a->setup_verified = atoi(p + 7) != 0;
+      int v = 0;
+      q = p + 7;
+      if (vt_read_int(&q, &v)) a->setup_verified = v != 0;
     } else if (!strncmp(p, "#mode\t", 6)) {
       int m = 0, l = 0;
-      if (sscanf(p + 6, "%d\t%d", &m, &l) == 2) {
+      q = p + 6;
+      if (vt_read_int(&q, &m) && vt_read_int(&q, &l)) {
         a->pmode = m == VT_PRACTICE_LESSON ? m : VT_PRACTICE_REVIEW;
         a->lesson = l < 0 ? 0 : l;
       }
     } else if (!strncmp(p, "#lesson\t", 8)) {
       int l = -1, st = 0, acc = 0, done = 0;
       double ms = 0.0;
-      if (sscanf(p + 8, "%d\t%d\t%d\t%lf\t%d", &l, &st, &acc, &ms, &done) == 5 && l >= 0 &&
-          l < VT_MAX_LESSONS) {
+      q = p + 8;
+      if (vt_read_int(&q, &l) && vt_read_int(&q, &st) && vt_read_int(&q, &acc) &&
+          vt_read_double(&q, &ms) && vt_read_int(&q, &done) && l >= 0 && l < VT_MAX_LESSONS) {
         a->lessons[l].stars = st < 0 ? 0 : (st > 3 ? 3 : st);
         a->lessons[l].best_acc = acc;
         a->lessons[l].best_ms = (float)ms;
         a->lessons[l].done = done != 0;
       }
-    } else if (sscanf(p, "%d\t%d\t%d\t%n", &box, &att, &cor, &consumed) == 3) {
-      const char *payload = p + consumed;
+    } else if ((q = p, vt_read_int(&q, &box) && vt_read_int(&q, &att) &&
+                           vt_read_int(&q, &cor) && *q)) {
+      const char *payload = q;
       for (i = 0; i < a->n_items; i++) {
         const vt_entry *e = &a->dict.entries[a->items[i].entry];
         if (!strncmp(e->payload, payload, 200)) {
@@ -271,6 +282,10 @@ static void load_progress(vt_app *a) {
   }
   free(text);
 }
+
+/* Grid helpers for two-column lists (whole rows). */
+static int rows_of_two(int n) { return (n + 1) / 2; }
+static int row_in_twos(int i) { return i / 2; }
 
 static void on_engine_output(void *ud, const vt_output *o);
 
@@ -293,7 +308,7 @@ static void compute_conflicts(vt_app *a) {
   if (!a->conflict_fn ||
       a->conflict_fn(a->conflict_ctx, &a->corpus, masks, (uint32_t)n, a->conflicts) != 0) {
     vt_conflict_cpu(&a->corpus, masks, (uint32_t)n, a->conflicts);
-    if (a->conflict_fn) snprintf(a->conflict_engine, sizeof(a->conflict_engine), "CPU (GPU failed)");
+    if (a->conflict_fn) (void)snprintf(a->conflict_engine, sizeof(a->conflict_engine), "CPU (GPU failed)");
   }
   free(masks);
 }
@@ -304,7 +319,7 @@ void vt_app_set_conflict_engine(vt_app *a,
                                 void *ctx, const char *name) {
   a->conflict_fn = fn;
   a->conflict_ctx = ctx;
-  snprintf(a->conflict_engine, sizeof(a->conflict_engine), "%s", name ? name : "CPU");
+  (void)snprintf(a->conflict_engine, sizeof(a->conflict_engine), "%s", name ? name : "CPU");
   compute_conflicts(a);
 }
 
@@ -327,7 +342,7 @@ static void maybe_unlock(vt_app *a) {
   n = (size_t)snprintf(a->unlocked_msg, sizeof(a->unlocked_msg), "New chords:");
   for (i = first; i < a->unlocked && n + 24 < sizeof(a->unlocked_msg); i++) {
     char w[64];
-    snprintf(w, sizeof(w), " %.18s", a->dict.entries[a->items[i].entry].payload);
+    (void)snprintf(w, sizeof(w), " %.18s", a->dict.entries[a->items[i].entry].payload);
     n += (size_t)snprintf(a->unlocked_msg + n, sizeof(a->unlocked_msg) - n, "%s%s",
                           i > first ? "," : "", w);
   }
@@ -639,7 +654,7 @@ static void load_dict(vt_app *a) {
     a->tt_live = st->speed_live;
   }
   build_chord_words(a);
-  snprintf(a->set_layout, sizeof(a->set_layout), "%s", a->dict.settings.keyboard_layout);
+  (void)snprintf(a->set_layout, sizeof(a->set_layout), "%s", a->dict.settings.keyboard_layout);
   memcpy(a->saved_layout, a->set_layout, sizeof(a->saved_layout));
   a->settings_dirty = 0;
   {
@@ -759,23 +774,23 @@ void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
   int c;
   memset(a, 0, sizeof(*a));
   ui_theme_dark(&a->ui.th);
-  snprintf(a->config_path, sizeof(a->config_path), "%s", config_path);
-  snprintf(a->socket_path, sizeof(a->socket_path), "%s", socket_path);
-  snprintf(a->progress_path, sizeof(a->progress_path), "%s", config_path);
+  (void)snprintf(a->config_path, sizeof(a->config_path), "%s", config_path);
+  (void)snprintf(a->socket_path, sizeof(a->socket_path), "%s", socket_path);
+  (void)snprintf(a->progress_path, sizeof(a->progress_path), "%s", config_path);
   vt_path_dirname(a->progress_path);
   {
     size_t n = strlen(a->progress_path);
-    snprintf(a->progress_path + n, sizeof(a->progress_path) - n, "%s", VT_PROGRESS_FILE);
+    (void)snprintf(a->progress_path + n, sizeof(a->progress_path) - n, "%s", VT_PROGRESS_FILE);
   }
   {
     size_t n;
-    snprintf(a->stats_path, sizeof(a->stats_path), "%s", a->progress_path);
+    (void)snprintf(a->stats_path, sizeof(a->stats_path), "%s", a->progress_path);
     vt_path_dirname(a->stats_path);
-    snprintf(a->speed_path, sizeof(a->speed_path), "%s", a->stats_path);
+    (void)snprintf(a->speed_path, sizeof(a->speed_path), "%s", a->stats_path);
     n = strlen(a->stats_path);
-    snprintf(a->stats_path + n, sizeof(a->stats_path) - n, "%s", VT_STATS_FILE);
+    (void)snprintf(a->stats_path + n, sizeof(a->stats_path) - n, "%s", VT_STATS_FILE);
     n = strlen(a->speed_path);
-    snprintf(a->speed_path + n, sizeof(a->speed_path) - n, "%s", VT_SPEED_FILE);
+    (void)snprintf(a->speed_path + n, sizeof(a->speed_path) - n, "%s", VT_SPEED_FILE);
   }
   vt_stats_init(&a->stats);
   a->rng = 0x9E3779B9u;
@@ -786,14 +801,14 @@ void vt_app_init(vt_app *a, const char *config_path, const char *socket_path) {
   }
   vt_dict_init(&a->dict);
   vt_corpus_builtin(&a->corpus);
-  snprintf(a->conflict_engine, sizeof(a->conflict_engine), "CPU");
+  (void)snprintf(a->conflict_engine, sizeof(a->conflict_engine), "CPU");
   vt_ensure_config(a->config_path);
   export_dir_default(a->export_dir, sizeof(a->export_dir));
   load_dict(a);
   tt_new(a, 0);
   a->focused = 1;
   a->last_frame_screen = -1;
-  snprintf(a->state, sizeof(a->state), "offline");
+  (void)snprintf(a->state, sizeof(a->state), "offline");
 }
 
 void vt_app_shutdown(vt_app *a) {
@@ -954,12 +969,12 @@ static void roll_feedback(vt_app *a) {
   if (n >= 2 && kl != kf && (last - first) * 1000.0 > (double)win) {
     char b1[16], b2[16];
     vt_keyset_add(&late, (uint8_t)kl);
-    snprintf(a->result, sizeof(a->result), "Too far apart: %s came %.0f ms after %s (needs under %u ms)",
+    (void)snprintf(a->result, sizeof(a->result), "Too far apart: %s came %.0f ms after %s (needs under %u ms)",
              key_label((uint8_t)kl, b1), (last - first) * 1000.0, key_label((uint8_t)kf, b2), win);
   } else if (n >= 2 && vt_keyset_is_empty(&late)) {
-    snprintf(a->result, sizeof(a->result), "Hold the keys down together a moment longer");
+    (void)snprintf(a->result, sizeof(a->result), "Hold the keys down together a moment longer");
   } else {
-    snprintf(a->result, sizeof(a->result), "Not a chord: press the keys together");
+    (void)snprintf(a->result, sizeof(a->result), "Not a chord: press the keys together");
   }
   memcpy(a->ui.mark_late, late.w, sizeof(a->ui.mark_late));
   a->ui.mark_t = a->now;
@@ -990,12 +1005,12 @@ static void practice_result(vt_app *a, uint32_t entry) {
     a->total_correct++;
     a->total_ms += ms;
     if (avg > 0.0 && ms > 900.0 && ms > avg * 2.0) {
-      snprintf(a->result, sizeof(a->result), "Correct  %.0f ms: slow for you (average %.0f ms)",
+      (void)snprintf(a->result, sizeof(a->result), "Correct  %.0f ms: slow for you (average %.0f ms)",
                ms, avg);
       a->result_ok = 2;
       trouble_add(t, 1);
     } else {
-      snprintf(a->result, sizeof(a->result), "Correct  %.0f ms", ms);
+      (void)snprintf(a->result, sizeof(a->result), "Correct  %.0f ms", ms);
       a->result_ok = 1;
       if (!a->prompt_missed) trouble_add(t, -1);
     }
@@ -1025,15 +1040,15 @@ static void practice_result(vt_app *a, uint32_t entry) {
     keys_list(&missing, mi, sizeof(mi));
     one_line(a->dict.entries[entry].payload, word, sizeof(word));
     if (ex[0] && mi[0])
-      snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you added %s, missed %s",
+      (void)snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you added %s, missed %s",
                word, ex, mi);
     else if (ex[0])
-      snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you added %s", word, ex);
+      (void)snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you added %s", word, ex);
     else if (mi[0])
-      snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you missed %s", word,
+      (void)snprintf(a->result, sizeof(a->result), "That chord types \"%.40s\": you missed %s", word,
                mi);
     else
-      snprintf(a->result, sizeof(a->result), "That chord types \"%.60s\"", word);
+      (void)snprintf(a->result, sizeof(a->result), "That chord types \"%.60s\"", word);
     memcpy(a->ui.mark_bad, extra.w, sizeof(a->ui.mark_bad));
     memcpy(a->ui.mark_late, missing.w, sizeof(a->ui.mark_late));
     a->ui.mark_t = a->now;
@@ -1099,7 +1114,7 @@ static void on_engine_output(void *ud, const vt_output *o) {
 static void form_risk(vt_app *a) {
   vt_keyset ks;
   if (!strcmp(a->f_risk_keys, a->f_keys)) return;
-  snprintf(a->f_risk_keys, sizeof(a->f_risk_keys), "%s", a->f_keys);
+  (void)snprintf(a->f_risk_keys, sizeof(a->f_risk_keys), "%s", a->f_keys);
   a->f_risk = -1;
   a->f_risk_example = -1;
   if (a->f_sequence || !a->f_keys[0] || a->corpus.n == 0) return;
@@ -1309,7 +1324,7 @@ static void keys_text(const vt_entry *e, char *out, size_t cap) {
   size_t n = 0;
   out[0] = '\0';
   if (e->keys_spec) { /* as the user wrote it */
-    snprintf(out, cap, "%s", e->keys_spec);
+    (void)snprintf(out, cap, "%s", e->keys_spec);
     return;
   }
   if (e->kind == VT_ENTRY_SEQUENCE) {
@@ -1368,7 +1383,7 @@ static void undo_arm(vt_app *a, char *before, const char *msg) {
     return;
   }
   a->undo_before = before;
-  snprintf(a->undo_msg, sizeof(a->undo_msg), "%.150s", msg);
+  (void)snprintf(a->undo_msg, sizeof(a->undo_msg), "%.150s", msg);
   a->undo_until = a->now + 10.0;
   a->flash[0] = '\0'; /* the undo bar says it */
 }
@@ -1419,9 +1434,9 @@ static int import_file(vt_app *a, const char *path, int allow) {
   a->screen = VT_SCREEN_CHORDS;
   if (!before || vt_cfg_import(a->config_path, path, VT_FORMAT_AUTO, VT_IMPORT_LIMIT,
                                allow ? VT_IMPORT_ALLOW_COMMANDS : 0u, &r, err, sizeof(err)) != 0) {
-    if (!before) snprintf(err, sizeof(err), "cannot read %.500s", a->config_path);
+    if (!before) (void)snprintf(err, sizeof(err), "cannot read %.500s", a->config_path);
     free(before);
-    snprintf(msg, sizeof(msg), "Not imported: %.300s", err);
+    (void)snprintf(msg, sizeof(msg), "Not imported: %.300s", err);
     flash(a, 0, msg);
     return -1;
   }
@@ -1433,7 +1448,7 @@ static int import_file(vt_app *a, const char *path, int allow) {
     a->import_cmds = r.command_list;
     a->n_import_cmds = r.commands;
     r.command_list = NULL;
-    snprintf(a->import_cmds_path, sizeof(a->import_cmds_path), "%s", path);
+    (void)snprintf(a->import_cmds_path, sizeof(a->import_cmds_path), "%s", path);
     a->import_open = 1;
   }
   vt_import_result_free(&r);
@@ -1444,22 +1459,22 @@ static int import_file(vt_app *a, const char *path, int allow) {
     n += (size_t)snprintf(more + n, sizeof(more) - n, "%s%zu could not be used", n ? ", " : "",
                           r.bad);
   if (r.over && n < sizeof(more))
-    snprintf(more + n, sizeof(more) - n, "%s%zu over the limit of %d", n ? ", " : "", r.over,
+    (void)snprintf(more + n, sizeof(more) - n, "%s%zu over the limit of %d", n ? ", " : "", r.over,
              VT_IMPORT_LIMIT);
   if (r.added == 0) {
     free(before);
     if (!a->import_cmds) {
-      snprintf(msg, sizeof(msg), "Nothing new in %.120s%s%s%s", file_part(path),
+      (void)snprintf(msg, sizeof(msg), "Nothing new in %.120s%s%s%s", file_part(path),
                more[0] ? " (" : "", more, more[0] ? ")" : "");
       flash(a, 0, msg);
     }
     return 0;
   }
-  snprintf(msg, sizeof(msg), "Imported %zu chord%s from %.60s", r.added, r.added == 1 ? "" : "s",
+  (void)snprintf(msg, sizeof(msg), "Imported %zu chord%s from %.60s", r.added, r.added == 1 ? "" : "s",
            file_part(path));
   undo_arm(a, before, msg);
   if (more[0]) {
-    snprintf(msg, sizeof(msg), "Skipped: %s", more);
+    (void)snprintf(msg, sizeof(msg), "Skipped: %s", more);
     flash(a, 1, msg);
   }
   service_cmd(a, "reload");
@@ -1472,7 +1487,7 @@ int vt_app_import(vt_app *a, const char *path) { return import_file(a, path, 0);
 int vt_app_import_commands(vt_app *a) {
   char path[1024];
   if (!a->import_cmds) return -1;
-  snprintf(path, sizeof(path), "%s", a->import_cmds_path);
+  (void)snprintf(path, sizeof(path), "%s", a->import_cmds_path);
   import_cmds_clear(a);
   return import_file(a, path, 1);
 }
@@ -1502,18 +1517,18 @@ int vt_app_export(vt_app *a, int csv, char *out, size_t cap) {
 #endif
   size_t n = 0;
   int i;
-  snprintf(path, sizeof(path), "%s%svibetype-chords.%s", a->export_dir, sep, ext);
+  (void)snprintf(path, sizeof(path), "%s%svibetype-chords.%s", a->export_dir, sep, ext);
   for (i = 2; vt_file_exists(path) && i < 1000; i++) /* never over an earlier one */
-    snprintf(path, sizeof(path), "%s%svibetype-chords-%d.%s", a->export_dir, sep, i, ext);
+    (void)snprintf(path, sizeof(path), "%s%svibetype-chords-%d.%s", a->export_dir, sep, i, ext);
   if (vt_cfg_export(a->config_path, path, csv ? VT_FORMAT_CSV : VT_FORMAT_TOML, &n, err,
                     sizeof(err)) != 0) {
-    snprintf(msg, sizeof(msg), "Not exported: %.300s", err);
+    (void)snprintf(msg, sizeof(msg), "Not exported: %.300s", err);
     flash(a, 0, msg);
     return -1;
   }
-  snprintf(msg, sizeof(msg), "Exported %zu chord%s to %s", n, n == 1 ? "" : "s", path);
+  (void)snprintf(msg, sizeof(msg), "Exported %zu chord%s to %s", n, n == 1 ? "" : "s", path);
   flash(a, 1, msg);
-  if (out) snprintf(out, cap, "%s", path);
+  if (out) (void)snprintf(out, cap, "%s", path);
   return 0;
 }
 
@@ -1541,9 +1556,9 @@ static void clean_path(const char *in, char *out, size_t cap) {
   home = getenv("HOME");
 #endif
   if (n && in[0] == '~' && (n == 1 || in[1] == '/' || in[1] == '\\') && home)
-    snprintf(out, cap, "%s%.*s", home, (int)(n - 1), in + 1);
+    (void)snprintf(out, cap, "%s%.*s", home, (int)(n - 1), in + 1);
   else
-    snprintf(out, cap, "%.*s", (int)n, in);
+    (void)snprintf(out, cap, "%.*s", (int)n, in);
 }
 
 /* After an import: the chords in it that run things, left out until you
@@ -1571,10 +1586,10 @@ static void import_review(vt_app *a, float w, float h) {
   cv_shadow(cv, px, py + 8.0f, pw, ph, VT_R, 24.0f, VT_RGBA(0, 0, 0, 160));
   cv_glass(cv, px, py, pw, ph, VT_R, VT_RGBA(39, 39, 42, 225));
   cv_rect(cv, px, py, pw, ph, VT_R, VT_RGBA(32, 32, 36, 242));
-  snprintf(line, sizeof(line), "%zu chord%s that run%s things", a->n_import_cmds,
+  (void)snprintf(line, sizeof(line), "%zu chord%s that run%s things", a->n_import_cmds,
            a->n_import_cmds == 1 ? "" : "s", a->n_import_cmds == 1 ? "s" : "");
   label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, line, u->th.text);
-  snprintf(line, sizeof(line),
+  (void)snprintf(line, sizeof(line),
            "%.120s also has chords that start programs, open things, run commands or press "
            "shortcuts.", file_part(a->import_cmds_path));
   cv_clip_push(cv, px + 24.0f, py + 46.0f, pw - 48.0f, 24.0f);
@@ -1588,14 +1603,14 @@ static void import_review(vt_app *a, float w, float h) {
     const char *t1 = strchr(p, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
     const char *nl = strchr(p, '\n');
     if (!t1 || !t2 || !nl) break;
-    snprintf(line, sizeof(line), "%.*s", (int)(t1 - p) > 120 ? 120 : (int)(t1 - p), p);
+    (void)snprintf(line, sizeof(line), "%.*s", (int)(t1 - p) > 120 ? 120 : (int)(t1 - p), p);
     cv_clip_push(cv, px + 24.0f, fy - 4.0f, 150.0f, 26.0f);
     label(a, VT_FONT_BODY, px + 24.0f, fy, line, u->th.text);
     cv_clip_pop(cv);
-    snprintf(line, sizeof(line), "%.*s", (int)(t2 - t1 - 1) > 20 ? 20 : (int)(t2 - t1 - 1),
+    (void)snprintf(line, sizeof(line), "%.*s", (int)(t2 - t1 - 1) > 20 ? 20 : (int)(t2 - t1 - 1),
              t1 + 1);
     label(a, VT_FONT_SMALL, px + 184.0f, fy + 2.0f, line, u->th.text_dim);
-    snprintf(line, sizeof(line), "%.*s", (int)(nl - t2 - 1) > 250 ? 250 : (int)(nl - t2 - 1),
+    (void)snprintf(line, sizeof(line), "%.*s", (int)(nl - t2 - 1) > 250 ? 250 : (int)(nl - t2 - 1),
              t2 + 1);
     cv_clip_push(cv, px + 254.0f, fy - 4.0f, pw - 278.0f, 26.0f);
     label(a, VT_FONT_SMALL, px + 254.0f, fy + 2.0f, line, u->th.text);
@@ -1604,9 +1619,8 @@ static void import_review(vt_app *a, float w, float h) {
     p = nl + 1;
   }
   if (a->n_import_cmds > SHOW) {
-    snprintf(line, sizeof(line), "and %zu more", a->n_import_cmds - SHOW);
+    (void)snprintf(line, sizeof(line), "and %zu more", a->n_import_cmds - SHOW);
     label(a, VT_FONT_SMALL, px + 24.0f, fy + 2.0f, line, u->th.text_dim);
-    fy += 26.0f;
   }
   fy = py + ph - 60.0f;
   if (ui_button(u, ui_id("import_leave", 0), px + pw - 24.0f - 300.0f, fy, 130.0f, 36.0f,
@@ -1763,9 +1777,9 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   card(a, x, fy, w, form_h);
   label(a, VT_FONT_HEAD, x + 20.0f, fy + 14.0f, "Add a chord", u->th.text);
   if (a->dict_error[0])
-    snprintf(sub, sizeof(sub), "Chord file error: %s", a->dict_error);
+    (void)snprintf(sub, sizeof(sub), "Chord file error: %s", a->dict_error);
   else
-    snprintf(sub, sizeof(sub), "%zu entries  \xc2\xb7  typing risk checked on %s  \xc2\xb7  %s",
+    (void)snprintf(sub, sizeof(sub), "%zu entries  \xc2\xb7  typing risk checked on %s  \xc2\xb7  %s",
              a->dict.n_entries, a->conflict_engine, a->config_path);
   {
     /* right after the heading, on its baseline */
@@ -1831,10 +1845,10 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       char risk[96];
       uint32_t bg = a->f_risk == 3 ? u->th.bad : a->f_risk == 2 ? u->th.warn : u->th.panel2;
       if (a->f_risk_example >= 0)
-        snprintf(risk, sizeof(risk), "typing risk: %s \xc2\xb7 \"%.20s\"",
+        (void)snprintf(risk, sizeof(risk), "typing risk: %s \xc2\xb7 \"%.20s\"",
                  vt_conflict_level_name(a->f_risk), a->corpus.words[a->f_risk_example]);
       else
-        snprintf(risk, sizeof(risk), "typing risk: %s", vt_conflict_level_name(a->f_risk));
+        (void)snprintf(risk, sizeof(risk), "typing risk: %s", vt_conflict_level_name(a->f_risk));
       ui_badge(u, x + 20.0f + 38.0f + 12.0f +
                       vt_text_width(u->cv->fonts, VT_FONT_BODY, "sequence (keys one after another)") +
                       16.0f,
@@ -1877,13 +1891,13 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                                                  ? NULL
                                                  : vt_action_name(k_actions[a->f_action]),
                                   a->f_output, a->f_app, err, sizeof(err)) == 0) {
-        snprintf(tmp, sizeof(tmp), "Added %.60s", a->f_keys);
+        (void)snprintf(tmp, sizeof(tmp), "Added %.60s", a->f_keys);
         flash(a, 1, tmp);
         a->f_keys[0] = a->f_output[0] = a->f_app[0] = '\0';
         service_cmd(a, "reload");
         load_dict(a);
       } else {
-        snprintf(tmp, sizeof(tmp), "Not added: %.200s", err);
+        (void)snprintf(tmp, sizeof(tmp), "Not added: %.200s", err);
         flash(a, 0, tmp);
       }
     }
@@ -1948,10 +1962,10 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                                                                             : u->th.panel2;
       char risk[96];
       if (cf->example >= 0)
-        snprintf(risk, sizeof(risk), "%s \xc2\xb7 \"%.20s\"", vt_conflict_level_name(lvl),
+        (void)snprintf(risk, sizeof(risk), "%s \xc2\xb7 \"%.20s\"", vt_conflict_level_name(lvl),
                  a->corpus.words[cf->example]);
       else
-        snprintf(risk, sizeof(risk), "none");
+        (void)snprintf(risk, sizeof(risk), "none");
       ui_badge(u, x + w - 330.0f, ry + 9.0f, risk, bg,
                lvl >= 2 ? VT_RGBA(20, 20, 20, 255) : u->th.text);
     }
@@ -1964,16 +1978,16 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                               "\xc3\x97", rh, 1)) {
       char err[512], msg[200];
       char *before = vt_read_file(a->config_path, NULL);
-      snprintf(msg, sizeof(msg), "Removed %.150s", keys);
+      (void)snprintf(msg, sizeof(msg), "Removed %.150s", keys);
       if (before && vt_cfg_remove_entry(a->config_path, e->line, err, sizeof(err)) == 0) {
         undo_arm(a, before, msg); /* takes before */
         service_cmd(a, "reload");
         load_dict(a);
         break;
       }
-      if (!before) snprintf(err, sizeof(err), "cannot read %.400s", a->config_path);
+      if (!before) (void)snprintf(err, sizeof(err), "cannot read %.400s", a->config_path);
       free(before);
-      snprintf(tmp, sizeof(tmp), "Not removed: %.200s", err);
+      (void)snprintf(tmp, sizeof(tmp), "Not removed: %.200s", err);
       flash(a, 0, tmp);
     }
   }
@@ -1997,18 +2011,19 @@ static void enable_english(vt_app *a) {
   char err[512], value[400], tmp[300];
   size_t len;
   int j;
-  snprintf(value, sizeof(value), "[\"english-core\"");
+  (void)snprintf(value, sizeof(value), "[\"english-core\"");
   for (j = 0; j < a->dict.settings.n_packs; j++) {
     if (!strcmp(a->dict.settings.packs[j], "english-core")) continue;
     len = strlen(value);
-    snprintf(value + len, sizeof(value) - len, ", \"%s\"", a->dict.settings.packs[j]);
+    (void)snprintf(value + len, sizeof(value) - len, ", \"%s\"", a->dict.settings.packs[j]);
   }
-  strcat(value, "]");
+  len = strlen(value);
+  (void)snprintf(value + len, sizeof(value) - len, "]");
   if (vt_cfg_set_setting(a->config_path, "packs", value, err, sizeof(err)) == 0) {
     service_cmd(a, "reload");
     load_dict(a);
   } else {
-    snprintf(tmp, sizeof(tmp), "Could not enable the pack: %.200s", err);
+    (void)snprintf(tmp, sizeof(tmp), "Could not enable the pack: %.200s", err);
     flash(a, 0, tmp);
   }
 }
@@ -2097,7 +2112,7 @@ static void practice_bar(vt_app *a, float x, float y, float w) {
     if (chevron_button(a, ui_id("lesson_prev", 0), bx, by, -1, a->lesson > 0))
       vt_app_lesson_start(a, a->lesson - 1);
     bx += 42.0f;
-    snprintf(head, sizeof(head), "Lesson %d", a->lesson + 1);
+    (void)snprintf(head, sizeof(head), "Lesson %d", a->lesson + 1);
     lesson_words(a, a->lesson, words, sizeof(words));
     if (avail < 80.0f) avail = 80.0f;
     hw = vt_text_width(u->cv->fonts, VT_FONT_HEAD, head);
@@ -2126,13 +2141,14 @@ static void work_on_text(const vt_app *a, int slot, char *out, size_t cap) {
   size_t n = 0;
   double avg = a->round_ok ? a->round_ms / a->round_ok : 0.0;
   out[0] = '\0';
+  if (slot < 0 || slot >= VT_LESSON_SIZE) return;
   if (a->round_roll[slot])
     n += (size_t)snprintf(out + n, cap - n, "keys pressed apart %d\xc3\x97", a->round_roll[slot]);
   if (a->round_wrong[slot] && n < cap)
     n += (size_t)snprintf(out + n, cap - n, "%swrong keys %d\xc3\x97", n ? ",  " : "",
                           a->round_wrong[slot]);
   if (a->round_item_ms[slot] > 900.0 && a->round_item_ms[slot] > avg * 1.5 && n < cap)
-    snprintf(out + n, cap - n, "%sslow %.0f ms", n ? ",  " : "", a->round_item_ms[slot]);
+    (void)snprintf(out + n, cap - n, "%sslow %.0f ms", n ? ",  " : "", a->round_item_ms[slot]);
 }
 
 /* The end of a round (a lesson or a drill). */
@@ -2152,9 +2168,9 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
   if (cy0 < y) cy0 = y;
   cv_shadow(u->cv, cx0, cy0 + 6.0f, cw, chh, VT_R, 20.0f, VT_RGBA(0, 0, 0, 120));
   cv_glass(u->cv, cx0, cy0, cw, chh, VT_R, u->th.glass_hi);
-  if (drill) snprintf(tmp, sizeof(tmp), "Drill finished");
+  if (drill) (void)snprintf(tmp, sizeof(tmp), "Drill finished");
   else
-    snprintf(tmp, sizeof(tmp), "Lesson %d %s", a->lesson + 1,
+    (void)snprintf(tmp, sizeof(tmp), "Lesson %d %s", a->lesson + 1,
              a->round_stars >= 2 ? "passed" : "finished");
   cv_text_center(u->cv, VT_FONT_TITLE, cx0, cy0 + 22.0f, cw, 40.0f, tmp, u->th.text);
   for (i = 0; i < 3; i++)
@@ -2172,11 +2188,11 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
       slow = i;
   if (slow >= 0) {
     one_line(a->dict.entries[a->items[a->round_items[slow]].entry].payload, word, sizeof(word));
-    snprintf(tmp, sizeof(tmp),
+    (void)snprintf(tmp, sizeof(tmp),
              "Accuracy %d%%   \xc2\xb7   Average %.0f ms   \xc2\xb7   Slowest \"%.30s\" %.0f ms", acc,
              avg, word, a->round_item_ms[slow]);
   } else {
-    snprintf(tmp, sizeof(tmp), "Accuracy %d%%", acc);
+    (void)snprintf(tmp, sizeof(tmp), "Accuracy %d%%", acc);
   }
   cv_text_center(u->cv, VT_FONT_BODY, cx0, cy0 + 136.0f, cw, 24.0f, tmp, u->th.text_dim);
   if (drill)
@@ -2279,7 +2295,8 @@ static void lesson_panel(vt_app *a, float w, float h) {
   cv_clip_push(cv, px, gy, pw, gh);
   for (l = 0; l < n; l++) {
     float tx = px + 24.0f + (float)(l % cols) * (tw + 12.0f);
-    float ty = gy + (float)(l / cols) * (th + 12.0f) - a->picker_scroll;
+    int row = l / cols; /* whole rows */
+    float ty = gy + (float)row * (th + 12.0f) - a->picker_scroll;
     const vt_lesson_rec *r = &a->lessons[l];
     int reached = l * VT_LESSON_SIZE < a->unlocked, hov, k;
     uint32_t id = ui_id("lesson_tile", (uint32_t)l), tc = reached ? u->th.text : u->th.text_dim;
@@ -2296,7 +2313,7 @@ static void lesson_panel(vt_app *a, float w, float h) {
     if (l == next && !r->done)
       cv_rect_grad(cv, tx + 12.0f, ty + th - 4.0f, tw - 24.0f, 3.0f, 1.5f, u->th.vivid_a,
                    u->th.vivid_b);
-    snprintf(head, sizeof(head), "Lesson %d", l + 1);
+    (void)snprintf(head, sizeof(head), "Lesson %d", l + 1);
     label(a, VT_FONT_BODY, tx + 14.0f, ty + 12.0f, head, tc);
     if (r->done) check_mark(a, tx + tw - 34.0f, ty + 12.0f, 1);
     else if (l == next)
@@ -2312,7 +2329,7 @@ static void lesson_panel(vt_app *a, float w, float h) {
     cv_clip_pop(cv);
     for (k = 0; k < 3; k++) draw_star(a, tx + 22.0f + (float)k * 20.0f, ty + 76.0f, 7.0f, k < r->stars);
     if (r->stars > 0) {
-      snprintf(best, sizeof(best), "%d%%  \xc2\xb7  %.0f ms", r->best_acc, (double)r->best_ms);
+      (void)snprintf(best, sizeof(best), "%d%%  \xc2\xb7  %.0f ms", r->best_acc, (double)r->best_ms);
       label(a, VT_FONT_SMALL, tx + tw - 14.0f - vt_text_width(cv->fonts, VT_FONT_SMALL, best),
             ty + 68.0f, best, u->th.text_dim);
     }
@@ -2330,7 +2347,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   char tmp[256];
   float cx = x + w * 0.5f, unit, kbw, y0 = y;
   int mastered = 0, i;
-  int results = in_round(a) && a->round_done;
+  int results;
 
   if (a->n_items == 0) {
     card(a, x, y, w, 170.0f);
@@ -2349,7 +2366,6 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   if (a->next_target_at > 0.0 && a->now >= a->next_target_at) {
     a->next_target_at = 0.0;
     next_prompt(a);
-    results = in_round(a) && a->round_done;
   }
   card(a, x, y, w, h);
   label(a, VT_FONT_SMALL, x + 24.0f, y + h - 26.0f,
@@ -2442,13 +2458,13 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
       /* how far through this round */
       int at = results ? a->round_n : a->round_pos;
       if (a->pmode == VT_PRACTICE_DRILL)
-        snprintf(tmp, sizeof(tmp), "Drill   \xc2\xb7   %d of %d done", at, a->round_n);
+        (void)snprintf(tmp, sizeof(tmp), "Drill   \xc2\xb7   %d of %d done", at, a->round_n);
       else
-        snprintf(tmp, sizeof(tmp), "Lesson %d of %d   \xc2\xb7   %d of %d done", a->lesson + 1,
+        (void)snprintf(tmp, sizeof(tmp), "Lesson %d of %d   \xc2\xb7   %d of %d done", a->lesson + 1,
                  lessons, at, a->round_n);
       frac = a->round_n ? (float)at / (float)a->round_n : 0.0f;
     } else {
-      snprintf(tmp, sizeof(tmp),
+      (void)snprintf(tmp, sizeof(tmp),
                "Review   \xc2\xb7   %d of %d lessons reached   \xc2\xb7   %d of %d chords familiar",
                lesson, lessons, fam, a->unlocked);
       frac = a->n_items ? (float)fam_all / (float)a->n_items : 0.0f;
@@ -2459,7 +2475,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
     if (a->pmode == VT_PRACTICE_REVIEW && a->unlocked_msg[0] && a->now - a->result_time < 4.0)
       cv_text_center(u->cv, VT_FONT_BODY, x, by - 52.0f, w, 24.0f, a->unlocked_msg, u->th.good);
   }
-  snprintf(tmp, sizeof(tmp),
+  (void)snprintf(tmp, sizeof(tmp),
            "Accuracy %d%%   \xc2\xb7   Average %.0f ms   \xc2\xb7   Streak %d (best %d)   \xc2\xb7   "
            "Learned %d / %d",
            a->total_attempts ? a->total_correct * 100 / a->total_attempts : 0,
@@ -2482,7 +2498,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
     a->dict.settings.finger_guide = a->finger_guide;
     if (vt_cfg_set_setting(a->config_path, "finger_guide", a->finger_guide ? "true" : "false",
                            err, sizeof(err)) != 0) {
-      snprintf(tmp, sizeof(tmp), "Could not save: %.200s", err);
+      (void)snprintf(tmp, sizeof(tmp), "Could not save: %.200s", err);
       flash(a, 0, tmp);
     }
   }
@@ -2549,8 +2565,8 @@ static int palette_items(vt_app *a, pal_item *out) {
     if (!ci_has(cmds[i].label, a->palette_q)) continue;
     out[n].kind = cmds[i].kind;
     out[n].arg = cmds[i].arg;
-    snprintf(out[n].label, sizeof(out[n].label), "%s", cmds[i].label);
-    snprintf(out[n].hint, sizeof(out[n].hint), "%s", cmds[i].hint);
+    (void)snprintf(out[n].label, sizeof(out[n].label), "%s", cmds[i].label);
+    (void)snprintf(out[n].hint, sizeof(out[n].hint), "%s", cmds[i].hint);
     n++;
   }
   if (a->palette_q[0]) {
@@ -2558,13 +2574,13 @@ static int palette_items(vt_app *a, pal_item *out) {
     int l, nl = vt_app_lesson_count(a);
     for (l = 0; l < nl && n < PAL_MAX; l++) {
       char lab[48], words[200];
-      snprintf(lab, sizeof(lab), "Practice lesson %d", l + 1);
+      (void)snprintf(lab, sizeof(lab), "Practice lesson %d", l + 1);
       lesson_words(a, l, words, sizeof(words));
       if (!ci_has(lab, a->palette_q) && !ci_has(words, a->palette_q)) continue;
       out[n].kind = PAL_LESSON;
       out[n].arg = l;
-      snprintf(out[n].label, sizeof(out[n].label), "%s", lab);
-      snprintf(out[n].hint, sizeof(out[n].hint), "%.60s", words);
+      (void)snprintf(out[n].label, sizeof(out[n].label), "%s", lab);
+      (void)snprintf(out[n].hint, sizeof(out[n].hint), "%.60s", words);
       n++;
     }
   }
@@ -2577,7 +2593,7 @@ static int palette_items(vt_app *a, pal_item *out) {
       out[n].kind = PAL_CHORD;
       out[n].arg = (int)i;
       one_line(e->payload, out[n].label, sizeof(out[n].label));
-      snprintf(out[n].hint, sizeof(out[n].hint), "%s", keys);
+      (void)snprintf(out[n].hint, sizeof(out[n].hint), "%s", keys);
       n++;
     }
   return n;
@@ -2635,7 +2651,7 @@ static void palette_run(vt_app *a, const pal_item *it) {
       a->screen = VT_SCREEN_PRACTICE;
       if (!vt_app_drill_mistakes(a)) {
         vt_app_review(a);
-        snprintf(a->result, sizeof(a->result), "No mistakes to drill: well done");
+        (void)snprintf(a->result, sizeof(a->result), "No mistakes to drill: well done");
         a->result_ok = 1;
         a->result_time = a->now;
       }
@@ -2775,7 +2791,7 @@ static void speed_options(vt_app *a, float x, float y, float w) {
   for (k = 0; k < 6; k++)
     if (tt_opt(a, ui_id("tt_mode", k), &bx, y + 12.0f, modes[k], m == k) && m != k) {
       a->tt_mode = k;
-      snprintf(v, sizeof(v), "\"%s\"", vt_tt_mode_name(k));
+      (void)snprintf(v, sizeof(v), "\"%s\"", vt_tt_mode_name(k));
       tt_setting(a, "speed_mode", v);
       changed = 1;
     }
@@ -2789,15 +2805,15 @@ static void speed_options(vt_app *a, float x, float y, float w) {
       if (tt_opt(a, ui_id("tt_len", k), &bx, y + 12.0f, len_labels[k], on) && !on) {
         if (m == VT_TT_TIME) {
           a->tt_time = time_v[k];
-          snprintf(v, sizeof(v), "%d", time_v[k]);
+          (void)snprintf(v, sizeof(v), "%d", time_v[k]);
           tt_setting(a, "speed_time", v);
         } else if (m == VT_TT_QUOTE) {
           a->tt_quote = k;
-          snprintf(v, sizeof(v), "\"%s\"", quote_names[k]);
+          (void)snprintf(v, sizeof(v), "\"%s\"", quote_names[k]);
           tt_setting(a, "speed_quote", v);
         } else {
           a->tt_count = count_v[k];
-          snprintf(v, sizeof(v), "%d", count_v[k]);
+          (void)snprintf(v, sizeof(v), "%d", count_v[k]);
           tt_setting(a, "speed_count", v);
         }
         changed = 1;
@@ -2823,7 +2839,7 @@ static void speed_options(vt_app *a, float x, float y, float w) {
       if (tt_opt(a, ui_id("tt_list", k), &bx, y + 44.0f, lists[k], a->tt_list == k) &&
           a->tt_list != k) {
         a->tt_list = k;
-        snprintf(v, sizeof(v), "\"%s\"", vt_tt_list_name(k));
+        (void)snprintf(v, sizeof(v), "\"%s\"", vt_tt_list_name(k));
         tt_setting(a, "speed_list", v);
         changed = 1;
       }
@@ -2834,7 +2850,7 @@ static void speed_options(vt_app *a, float x, float y, float w) {
     if (tt_opt(a, ui_id("tt_caret", k), &bx, y + 44.0f, carets[k], a->tt_caret == k) &&
         a->tt_caret != k) {
       a->tt_caret = k;
-      snprintf(v, sizeof(v), "\"%s\"", caret_names[k]);
+      (void)snprintf(v, sizeof(v), "\"%s\"", caret_names[k]);
       tt_setting(a, "speed_caret", v);
     }
   cv_rect(u->cv, bx - 4.0f, y + 46.0f, 1.0f, 18.0f, VT_R_NONE, u->th.border);
@@ -2951,11 +2967,11 @@ static void speed_chart(vt_app *a, float x, float y, float w, float h) {
   for (g = 0; g <= 4; g++) { /* grid and scale */
     float ly = gy + gh - gh * (float)g / 4.0f;
     cv_rect(u->cv, gx, ly, gw, 1.0f, VT_R_NONE, VT_RGBA(255, 255, 255, g ? 14 : 30));
-    snprintf(tmp, sizeof(tmp), "%.0f", (double)(top * (float)g / 4.0f));
+    (void)snprintf(tmp, sizeof(tmp), "%.0f", (double)(top * (float)g / 4.0f));
     label(a, VT_FONT_SMALL, gx - 10.0f - vt_text_width(u->cv->fonts, VT_FONT_SMALL, tmp),
           ly - 7.0f, tmp, u->th.text_dim);
   }
-  snprintf(tmp, sizeof(tmp), "%ds", n);
+  (void)snprintf(tmp, sizeof(tmp), "%ds", n);
   label(a, VT_FONT_SMALL, gx + gw - vt_text_width(u->cv->fonts, VT_FONT_SMALL, tmp), gy + gh + 8.0f,
         tmp, u->th.text_dim);
   label(a, VT_FONT_SMALL, gx, gy + gh + 8.0f, "1s", u->th.text_dim);
@@ -2992,7 +3008,7 @@ static void speed_chart(vt_app *a, float x, float y, float w, float h) {
     if (kk < 0) kk = 0;
     if (kk >= n) kk = n - 1;
     cv_rect(u->cv, PX(kk), gy, 1.0f, gh, VT_R_NONE, VT_RGBA(255, 255, 255, 60));
-    snprintf(tmp, sizeof(tmp), "%ds   %.0f wpm   raw %.0f   %d error%s", kk + 1,
+    (void)snprintf(tmp, sizeof(tmp), "%ds   %.0f wpm   raw %.0f   %d error%s", kk + 1,
              (double)t->s[kk].wpm, (double)t->s[kk].raw, t->s[kk].errors,
              t->s[kk].errors == 1 ? "" : "s");
     tx = PX(kk) + 12.0f;
@@ -3024,7 +3040,7 @@ static void speed_results(vt_app *a, float x, float y, float w, float h) {
   if (ch > 260.0f) ch = 260.0f;
   if (ch < 140.0f) ch = 140.0f;
   label(a, VT_FONT_BODY, x, y, "wpm", u->th.text_dim);
-  snprintf(tmp, sizeof(tmp), "%.0f", r.wpm);
+  (void)snprintf(tmp, sizeof(tmp), "%.0f", r.wpm);
   label(a, VT_FONT_HUGE, x, y + 18.0f, tmp, u->th.vivid_a);
   {
     /* better than every saved test: say so */
@@ -3042,38 +3058,39 @@ static void speed_results(vt_app *a, float x, float y, float w, float h) {
     }
   }
   label(a, VT_FONT_BODY, x, y + 82.0f, "acc", u->th.text_dim);
-  snprintf(tmp, sizeof(tmp), "%.0f%%", r.accuracy);
+  (void)snprintf(tmp, sizeof(tmp), "%.0f%%", r.accuracy);
   label(a, VT_FONT_HUGE, x, y + 100.0f, tmp, u->th.text);
   speed_chart(a, x + 160.0f, y, w - 160.0f, ch);
   y += ch + 12.0f;
   tw = (w - 12.0f * (float)(per_row - 1)) / (float)per_row;
   for (k = 0; k < 6; k++) {
-    float tx = x + (float)(k % per_row) * (tw + 12.0f), ty = y + (float)(k / per_row) * 76.0f;
+    int row = k / per_row; /* whole rows */
+    float tx = x + (float)(k % per_row) * (tw + 12.0f), ty = y + (float)row * 76.0f;
     switch (k) {
-      case 0: snprintf(tmp, sizeof(tmp), "%.0f", r.raw); snprintf(what, sizeof(what), "raw wpm"); break;
-      case 1: snprintf(tmp, sizeof(tmp), "%.0f%%", r.consistency); snprintf(what, sizeof(what), "consistency"); break;
+      case 0: (void)snprintf(tmp, sizeof(tmp), "%.0f", r.raw); (void)snprintf(what, sizeof(what), "raw wpm"); break;
+      case 1: (void)snprintf(tmp, sizeof(tmp), "%.0f%%", r.consistency); (void)snprintf(what, sizeof(what), "consistency"); break;
       case 2:
-        snprintf(tmp, sizeof(tmp), "%d/%d/%d/%d", r.correct, r.incorrect, r.extra, r.missed);
-        snprintf(what, sizeof(what), "correct / wrong / extra / missed");
+        (void)snprintf(tmp, sizeof(tmp), "%d/%d/%d/%d", r.correct, r.incorrect, r.extra, r.missed);
+        (void)snprintf(what, sizeof(what), "correct / wrong / extra / missed");
         break;
-      case 3: snprintf(tmp, sizeof(tmp), "%.1fs", r.seconds); snprintf(what, sizeof(what), "time"); break;
+      case 3: (void)snprintf(tmp, sizeof(tmp), "%.1fs", r.seconds); (void)snprintf(what, sizeof(what), "time"); break;
       case 4: {
         int m = a->tt.opt.mode;
-        if (m == VT_TT_TIME) snprintf(tmp, sizeof(tmp), "time %d", a->tt.opt.length);
+        if (m == VT_TT_TIME) (void)snprintf(tmp, sizeof(tmp), "time %d", a->tt.opt.length);
         else if (m == VT_TT_QUOTE)
-          snprintf(tmp, sizeof(tmp), "quote %s", a->tt.opt.length == 0 ? "short" : a->tt.opt.length == 1 ? "medium" : "long");
+          (void)snprintf(tmp, sizeof(tmp), "quote %s", a->tt.opt.length == 0 ? "short" : a->tt.opt.length == 1 ? "medium" : "long");
         else if (m == VT_TT_WORDS || m == VT_TT_CHORDS)
-          snprintf(tmp, sizeof(tmp), "%s %d", vt_tt_mode_name(m), a->tt.n);
-        else snprintf(tmp, sizeof(tmp), "%s", vt_tt_mode_name(m));
-        snprintf(what, sizeof(what), "%s%s%s",
+          (void)snprintf(tmp, sizeof(tmp), "%s %d", vt_tt_mode_name(m), a->tt.n);
+        else (void)snprintf(tmp, sizeof(tmp), "%s", vt_tt_mode_name(m));
+        (void)snprintf(what, sizeof(what), "%s%s%s",
                  m == VT_TT_TIME || m == VT_TT_WORDS ? (a->tt.opt.list == VT_TT_CODE ? "code" : a->tt.opt.list == VT_TT_ENGLISH ? "english" : "english 200") : "test",
                  a->tt.opt.punctuation && (m == VT_TT_TIME || m == VT_TT_WORDS) ? " \xc2\xb7 punctuation" : "",
                  a->tt.opt.numbers && (m == VT_TT_TIME || m == VT_TT_WORDS) ? " \xc2\xb7 numbers" : "");
         break;
       }
       default:
-        snprintf(tmp, sizeof(tmp), "%d", r.chord_words);
-        snprintf(what, sizeof(what), "chorded words \xc2\xb7 %d characters", r.chord_chars);
+        (void)snprintf(tmp, sizeof(tmp), "%d", r.chord_words);
+        (void)snprintf(what, sizeof(what), "chorded words \xc2\xb7 %d characters", r.chord_chars);
         break;
     }
     stat_tile(a, tx, ty, tw, tmp, what);
@@ -3125,18 +3142,18 @@ static void screen_speed(vt_app *a, float x, float y, float w, float h) {
     double el = vt_tt_elapsed(t, a->now);
     vt_tt_result r = vt_tt_result_of(t, a->now);
     if (!t->started) {
-      snprintf(tmp, sizeof(tmp), "%s", t->opt.mode == VT_TT_ZEN ? "type anything  \xc2\xb7  shift+enter to finish" : "start typing");
+      (void)snprintf(tmp, sizeof(tmp), "%s", t->opt.mode == VT_TT_ZEN ? "type anything  \xc2\xb7  shift+enter to finish" : "start typing");
     } else if (t->opt.mode == VT_TT_TIME) {
       double left = (double)t->opt.length - el;
-      snprintf(tmp, sizeof(tmp), "%.0f", left > 0.0 ? ceil(left) : 0.0);
+      (void)snprintf(tmp, sizeof(tmp), "%.0f", left > 0.0 ? ceil(left) : 0.0);
     } else if (t->opt.mode == VT_TT_ZEN) {
-      snprintf(tmp, sizeof(tmp), "%.0fs", el);
+      (void)snprintf(tmp, sizeof(tmp), "%.0fs", el);
     } else {
-      snprintf(tmp, sizeof(tmp), "%d/%d", t->cur, t->n);
+      (void)snprintf(tmp, sizeof(tmp), "%d/%d", t->cur, t->n);
     }
     label(a, VT_FONT_TITLE, wx, y + 172.0f, tmp, u->th.accent);
     if (t->started && a->tt_live && el > 1.0) {
-      snprintf(tmp, sizeof(tmp), "%.0f wpm   %.0f%%", r.wpm, r.accuracy);
+      (void)snprintf(tmp, sizeof(tmp), "%.0f wpm   %.0f%%", r.wpm, r.accuracy);
       label(a, VT_FONT_HEAD, wx + ww - vt_text_width(u->cv->fonts, VT_FONT_HEAD, tmp), y + 178.0f,
             tmp, u->th.text_dim);
     }
@@ -3159,7 +3176,7 @@ static void set_bool_setting(vt_app *a, const char *key, int on) {
     service_cmd(a, "reload");
     load_dict(a);
   } else {
-    snprintf(tmp, sizeof(tmp), "Not saved: %.200s", err);
+    (void)snprintf(tmp, sizeof(tmp), "Not saved: %.200s", err);
     flash(a, 0, tmp);
   }
 }
@@ -3189,8 +3206,8 @@ void vt_app_use_suggestion(vt_app *a, int i) {
   if (i < 0 || (size_t)i >= a->n_sugg) return;
   sg = &a->sugg[i];
   if (a->recording) rec_finish(a, 0);
-  snprintf(a->f_keys, sizeof(a->f_keys), "%s", sg->spec);
-  snprintf(a->f_output, sizeof(a->f_output), "%s", sg->word);
+  (void)snprintf(a->f_keys, sizeof(a->f_keys), "%s", sg->spec);
+  (void)snprintf(a->f_output, sizeof(a->f_output), "%s", sg->word);
   a->f_app[0] = '\0';
   a->f_action = 0; /* text */
   a->f_sequence = 0;
@@ -3206,10 +3223,10 @@ static void suggestion_row(vt_app *a, int i, float x, float y, float w) {
   char tmp[160];
   float kx = x + 170.0f;
   label(a, VT_FONT_BODY, x, y + 8.0f, sg->word, u->th.text);
-  snprintf(tmp, sizeof(tmp), "%llu\xc3\x97", (unsigned long long)sg->count);
+  (void)snprintf(tmp, sizeof(tmp), "%llu\xc3\x97", (unsigned long long)sg->count);
   label(a, VT_FONT_SMALL, x + 120.0f, y + 10.0f, tmp, u->th.text_dim);
   label(a, VT_FONT_BODY, kx, y + 8.0f, sg->spec, u->th.accent);
-  snprintf(tmp, sizeof(tmp), "%llu key presses saved%s", (unsigned long long)sg->saved,
+  (void)snprintf(tmp, sizeof(tmp), "%llu key presses saved%s", (unsigned long long)sg->saved,
            sg->risk >= 2 ? "  \xc2\xb7  may fire while typing" : "");
   label(a, VT_FONT_SMALL, kx + 110.0f, y + 10.0f, tmp,
         sg->risk >= 2 ? u->th.warn : u->th.text_dim);
@@ -3249,13 +3266,13 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
   for (k = 0; k < a->n_speeds; k++)
     if (a->speeds[k].wpm > (double)best) best = (uint64_t)(a->speeds[k].wpm + 0.5);
 
-  snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->saved : 0));
+  (void)snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->saved : 0));
   tile(a, x, cy, tw, tmp, "keystrokes saved today");
-  snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->chords : 0));
+  (void)snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->chords : 0));
   tile(a, x + tw + 16.0f, cy, tw, tmp, "chords today");
-  snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)vt_stats_total_saved(&a->stats));
+  (void)snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)vt_stats_total_saved(&a->stats));
   tile(a, x + 2.0f * (tw + 16.0f), cy, tw, tmp, "keystrokes saved in total");
-  snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)best);
+  (void)snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)best);
   tile(a, x + 3.0f * (tw + 16.0f), cy, tw, best ? tmp : "-", "best speed test (WPM)");
   cy += 100.0f;
 
@@ -3304,7 +3321,7 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
     for (k = 0; k < a->stats.n_chords && k < 5; k++) {
       float ry = cy + 52.0f + (float)k * 26.0f;
       char o[64];
-      snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)a->stats.chords[k].count);
+      (void)snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)a->stats.chords[k].count);
       label(a, VT_FONT_BODY, x + cw + 36.0f, ry, a->stats.chords[k].spec, u->th.accent);
       one_line(a->stats.chords[k].output, o, sizeof(o));
       cv_clip_push(u->cv, x + cw + 140.0f, ry, w - cw - 230.0f, 24.0f);
@@ -3344,7 +3361,7 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
         cv_rect(u->cv, px - 5.0f, py - 5.0f, 10.0f, 10.0f, 1.0f,
                 a->speeds[k].chords > 0 ? u->th.accent : u->th.text_dim);
       }
-      snprintf(tmp, sizeof(tmp), "last %.0f WPM   \xc2\xb7   white = used chords",
+      (void)snprintf(tmp, sizeof(tmp), "last %.0f WPM   \xc2\xb7   white = used chords",
                a->speeds[a->n_speeds - 1].wpm);
       label(a, VT_FONT_SMALL, gx, cy + ch - 30.0f, tmp, u->th.text_dim);
     }
@@ -3356,9 +3373,9 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
   if (ui_button(u, ui_id("stats_del", 0), x + 160.0f, cy, 180.0f, 34.0f, "Delete statistics",
                 0)) {
     char *r = vt_ipc_request(a->socket_path, "stats-reset", 1000);
-    if (!r) remove(a->stats_path);
+    if (!r) (void)remove(a->stats_path);
     free(r);
-    remove(a->speed_path);
+    (void)remove(a->speed_path);
     load_stats(a);
     flash(a, 1, "Statistics deleted");
   }
@@ -3524,19 +3541,19 @@ static int wrap2(vt_app *a, const char *s, float w, char *l1, char *l2, size_t c
   size_t n = strlen(s), cut = n, i;
   l1[0] = l2[0] = '\0';
   if (vt_text_width(a->ui.cv->fonts, VT_FONT_SMALL, s) <= w) {
-    snprintf(l1, cap, "%s", s);
+    (void)snprintf(l1, cap, "%s", s);
     return 1;
   }
   for (i = 1; i < n && i < cap; i++) {
     char tmp[512];
     if (s[i] != ' ') continue;
-    snprintf(tmp, sizeof(tmp), "%.*s", (int)i, s);
+    (void)snprintf(tmp, sizeof(tmp), "%.*s", (int)i, s);
     if (vt_text_width(a->ui.cv->fonts, VT_FONT_SMALL, tmp) > w) break;
     cut = i;
   }
   if (cut >= n) cut = n < cap - 1 ? n : cap - 1;
-  snprintf(l1, cap, "%.*s", (int)cut, s);
-  snprintf(l2, cap, "%s", s + cut + (s[cut] == ' '));
+  (void)snprintf(l1, cap, "%.*s", (int)cut, s);
+  (void)snprintf(l2, cap, "%s", s + cut + (s[cut] == ' '));
   return 2;
 }
 
@@ -3584,7 +3601,7 @@ static void setup_panel(vt_app *a, float w, float h) {
   ry = py + 92.0f;
   for (r = 0; r < VT_SETUP_ROWS; r++) {
     int st = vt_app_setup_row(a, r), lines;
-    const char *detail = "", *act = NULL;
+    const char *detail, *act = NULL;
     float rh = r == 3 ? 118.0f : 70.0f;
     if (st != VT_SETUP_OK) all = 0;
     switch (r) {
@@ -3612,7 +3629,7 @@ static void setup_panel(vt_app *a, float w, float h) {
       case 3:
         if (st == VT_SETUP_OK) detail = "The service sees what you type.";
         else if (st == VT_SETUP_FAIL) {
-          snprintf(tmp, sizeof(tmp),
+          (void)snprintf(tmp, sizeof(tmp),
                    "You typed %d letters but the service saw almost none, so it has no "
                    "access to typing: fix Keyboard access above.",
                    a->setup_local);
@@ -3631,7 +3648,7 @@ static void setup_panel(vt_app *a, float w, float h) {
           char keys[160], out[96];
           keys_text(&a->dict.entries[chord], keys, sizeof(keys));
           one_line(a->dict.entries[chord].payload, out, sizeof(out));
-          snprintf(tmp, sizeof(tmp), "Press %s together: it types \"%s\".", keys, out);
+          (void)snprintf(tmp, sizeof(tmp), "Press %s together: it types \"%s\".", keys, out);
           detail = a->service_up ? tmp : "Needs the service.";
         }
         break;
@@ -3728,7 +3745,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
   if (a->dict.settings.stats_enabled && a->n_sugg > 0 && a->sugg[0].saved >= 50) {
     const vt_suggestion *sg = &a->sugg[0];
     card(a, x, cy, w, 58.0f);
-    snprintf(tmp, sizeof(tmp), "You typed \"%s\" %llu times. Chorded as %s, that is %llu key presses saved.",
+    (void)snprintf(tmp, sizeof(tmp), "You typed \"%s\" %llu times. Chorded as %s, that is %llu key presses saved.",
              sg->word, (unsigned long long)sg->count, sg->spec, (unsigned long long)sg->saved);
     cv_clip_push(u->cv, x + 20.0f, cy, w - 290.0f, 58.0f);
     label(a, VT_FONT_BODY, x + 20.0f, cy + 20.0f, tmp, u->th.text);
@@ -3753,7 +3770,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       char btn[48];
       for (i = 0; i < a->n_items; i++)
         if (a->items[i].box >= 2) fam++;
-      snprintf(tmp, sizeof(tmp), "Lesson %d of %d", lesson + 1, lessons);
+      (void)snprintf(tmp, sizeof(tmp), "Lesson %d of %d", lesson + 1, lessons);
       for (k = 0; k < 3; k++)
         draw_star(a, x + half - 84.0f + (float)k * 22.0f, cy + 30.0f, 8.0f,
                   k < a->lessons[lesson].stars);
@@ -3761,9 +3778,9 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       cv_rect(u->cv, x + 20.0f, cy + 96.0f, bw, 6.0f, 3.0f, u->th.border);
       cv_rect_grad(u->cv, x + 20.0f, cy + 96.0f, bw * (float)fam / (float)a->n_items, 6.0f, 3.0f,
                    u->th.vivid_a, u->th.vivid_b);
-      snprintf(tmp, sizeof(tmp), "%d of %d chords familiar", fam, a->n_items);
+      (void)snprintf(tmp, sizeof(tmp), "%d of %d chords familiar", fam, a->n_items);
       label(a, VT_FONT_SMALL, x + 20.0f, cy + 112.0f, tmp, u->th.text_dim);
-      snprintf(btn, sizeof(btn), "Continue lesson %d", lesson + 1);
+      (void)snprintf(btn, sizeof(btn), "Continue lesson %d", lesson + 1);
       if (ui_button(u, ui_id("home_practise", 0), x + 20.0f, cy + lh - 54.0f, 200.0f, 36.0f, btn,
                     1)) {
         a->screen = VT_SCREEN_PRACTICE;
@@ -3787,9 +3804,9 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
         day_string(t, date);
         for (k = 0; k < a->stats.n_days; k++)
           if (!strcmp(a->stats.days[k].date, date)) today = &a->stats.days[k];
-        snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->chords : 0));
+        (void)snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)(today ? today->chords : 0));
         label(a, VT_FONT_TITLE, rx + 20.0f, cy + 16.0f, tmp, u->th.text);
-        snprintf(tmp, sizeof(tmp), "chords today  \xc2\xb7  %llu keystrokes saved",
+        (void)snprintf(tmp, sizeof(tmp), "chords today  \xc2\xb7  %llu keystrokes saved",
                  (unsigned long long)(today ? today->saved : 0));
         label(a, VT_FONT_SMALL, rx + 20.0f, cy + 54.0f, tmp, u->th.text_dim);
       } else {
@@ -3804,7 +3821,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       {
         int st = a->dict.settings.stats_enabled ? chord_streak(a) : 0, d;
         float sy = cy + th2 + 16.0f;
-        snprintf(tmp, sizeof(tmp), "%d", st);
+        (void)snprintf(tmp, sizeof(tmp), "%d", st);
         label(a, VT_FONT_TITLE, rx + 20.0f, sy + 16.0f, tmp, st > 0 ? u->th.vivid_a : u->th.text);
         label(a, VT_FONT_SMALL, rx + 20.0f, sy + 54.0f,
               st == 1 ? "day in a row with chords" : "days in a row with chords", u->th.text_dim);
@@ -3838,9 +3855,9 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
         if (a->speeds[k].wpm > best) best = a->speeds[k].wpm;
       }
       top = best * 1.1 + 1.0;
-      snprintf(tmp, sizeof(tmp), "%.0f", a->speeds[a->n_speeds - 1].wpm);
+      (void)snprintf(tmp, sizeof(tmp), "%.0f", a->speeds[a->n_speeds - 1].wpm);
       label(a, VT_FONT_HUGE, x + 20.0f, cy + 48.0f, tmp, u->th.vivid_a);
-      snprintf(tmp, sizeof(tmp), "last wpm  \xc2\xb7  best %.0f", best);
+      (void)snprintf(tmp, sizeof(tmp), "last wpm  \xc2\xb7  best %.0f", best);
       label(a, VT_FONT_SMALL, x + 20.0f, cy + 108.0f, tmp, u->th.text_dim);
       for (k = 0; k + 1 < a->n_speeds && gw > 40.0f; k++) {
         float f0 = (float)k / (float)(a->n_speeds - 1), f1 = (float)(k + 1) / (float)(a->n_speeds - 1);
@@ -3869,7 +3886,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
           cv_clip_push(u->cv, rx + 150.0f, ry - 4.0f, half - 240.0f, 24.0f);
           label(a, VT_FONT_BODY, rx + 150.0f, ry, a->stats.chords[k].output, u->th.text_dim);
           cv_clip_pop(u->cv);
-          snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)a->stats.chords[k].count);
+          (void)snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)a->stats.chords[k].count);
           label(a, VT_FONT_BODY, rx + half - 20.0f - vt_text_width(u->cv->fonts, VT_FONT_BODY, tmp),
                 ry, tmp, u->th.text_dim);
         }
@@ -3911,7 +3928,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
                                                                              : u->th.bad;
   ui_badge(u, after_heading(a, x + 20.0f, "Service"), cy + 18.0f, a->state, state_color,
            VT_RGBA(20, 20, 20, 255));
-  snprintf(tmp, sizeof(tmp), "input %s  \xc2\xb7  simd %s  \xc2\xb7  %lu chords fired%s%.150s",
+  (void)snprintf(tmp, sizeof(tmp), "input %s  \xc2\xb7  simd %s  \xc2\xb7  %lu chords fired%s%.150s",
            a->backend[0] ? a->backend : "-", a->simd[0] ? a->simd : "-", a->fired,
            a->layout[0] ? "  \xc2\xb7  layout " : "", a->layout);
   label(a, VT_FONT_BODY, x + 20.0f, cy + 54.0f, a->service_up ? tmp : "VibeType is not running",
@@ -3934,7 +3951,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   cy += 170.0f;
   card(a, x, cy, w, 272.0f);
   label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Timing and typing", u->th.text);
-  snprintf(tmp, sizeof(tmp), "Chord window: %.0f ms (all keys must go down within this)",
+  (void)snprintf(tmp, sizeof(tmp), "Chord window: %.0f ms (all keys must go down within this)",
            (double)a->set_window);
   label(a, VT_FONT_BODY, x + 20.0f, cy + 50.0f, tmp, u->th.text);
   if (ui_slider(u, ui_id("s_win", 0), x + 20.0f, cy + 72.0f, w - 40.0f, &a->set_window, 20.0f,
@@ -3942,7 +3959,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     a->set_window = floorf(a->set_window + 0.5f);
     a->settings_dirty = 1;
   }
-  snprintf(tmp, sizeof(tmp), "Minimum hold: %.0f ms (shorter overlaps count as normal typing)",
+  (void)snprintf(tmp, sizeof(tmp), "Minimum hold: %.0f ms (shorter overlaps count as normal typing)",
            (double)a->set_overlap);
   label(a, VT_FONT_BODY, x + 20.0f, cy + 100.0f, tmp, u->th.text);
   if (ui_slider(u, ui_id("s_ovl", 0), x + 20.0f, cy + 122.0f, w - 40.0f, &a->set_overlap, 0.0f,
@@ -3984,9 +4001,9 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
       ui_button(u, ui_id("s_save", 0), x + w - 140.0f, cy + 226.0f, 120.0f, 34.0f, "Save", 1)) {
     char err[512], v[32];
     int ok = 1;
-    snprintf(v, sizeof(v), "%.0f", (double)a->set_window);
+    (void)snprintf(v, sizeof(v), "%.0f", (double)a->set_window);
     ok &= vt_cfg_set_setting(a->config_path, "window_ms", v, err, sizeof(err)) == 0;
-    snprintf(v, sizeof(v), "%.0f", (double)a->set_overlap);
+    (void)snprintf(v, sizeof(v), "%.0f", (double)a->set_overlap);
     ok &= vt_cfg_set_setting(a->config_path, "min_overlap_ms", v, err, sizeof(err)) == 0;
     ok &= vt_cfg_set_setting(a->config_path, "auto_space", a->set_auto_space ? "true" : "false",
                              err, sizeof(err)) == 0;
@@ -4047,7 +4064,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
       load_dict(a);
       flash(a, 1, "Settings saved");
     } else {
-      snprintf(tmp, sizeof(tmp), "Not saved: %.200s", err);
+      (void)snprintf(tmp, sizeof(tmp), "Not saved: %.200s", err);
       flash(a, 0, tmp);
     }
   }
@@ -4062,7 +4079,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     card(a, x, cy, w, 112.0f);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Window", u->th.text);
     if (a->see_through) {
-      snprintf(tmp, sizeof(tmp),
+      (void)snprintf(tmp, sizeof(tmp),
                "Transparency: %.0f %%  (light from behind the window shows through the glass)",
                (double)a->transparency);
       label(a, VT_FONT_BODY, x + 20.0f, cy + 50.0f, tmp, u->th.text);
@@ -4073,7 +4090,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
       }
       if (a->transparency_dirty && !u->in.mouse_down) {
         char err[512], v[16];
-        snprintf(v, sizeof(v), "%.0f", (double)a->transparency);
+        (void)snprintf(v, sizeof(v), "%.0f", (double)a->transparency);
         vt_cfg_set_setting(a->config_path, "transparency", v, err, sizeof(err));
         vt_cfg_set_setting(a->config_path, "see_through", a->transparency > 0.0f ? "true" : "false",
                            err, sizeof(err));
@@ -4118,7 +4135,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
             u->th.warn);
       cv_clip_pop(u->cv);
     }
-    snprintf(tmp, sizeof(tmp), "Volume: %.0f %%", (double)a->set_sound_volume);
+    (void)snprintf(tmp, sizeof(tmp), "Volume: %.0f %%", (double)a->set_sound_volume);
     label(a, VT_FONT_BODY, x + 20.0f, cy + 92.0f, tmp, u->th.text);
     if (ui_slider(u, ui_id("s_sound_vol", 0), x + 20.0f, cy + 116.0f, w - 40.0f,
                   &a->set_sound_volume, 0.0f, 100.0f)) {
@@ -4126,7 +4143,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
       a->sound_volume_dirty = 1;
     }
     if (a->sound_volume_dirty && !u->in.mouse_down) {
-      snprintf(v, sizeof(v), "%.0f", (double)a->set_sound_volume);
+      (void)snprintf(v, sizeof(v), "%.0f", (double)a->set_sound_volume);
       vt_cfg_set_setting(a->config_path, "sound_volume", v, err, sizeof(err));
       a->sound_volume_dirty = 0;
       service_cmd(a, "reload");
@@ -4135,7 +4152,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     /* the switch type, and a button to hear it */
     if (ui_segmented(u, ui_id("s_sound_prof", 0), bx, cy + 146.0f, 4.0f * bw, 34.0f, names,
                      VT_SOUND_PROFILE_COUNT, &a->set_sound_profile)) {
-      snprintf(v, sizeof(v), "\"%s\"", vt_sound_profile_name(a->set_sound_profile));
+      (void)snprintf(v, sizeof(v), "\"%s\"", vt_sound_profile_name(a->set_sound_profile));
       vt_cfg_set_setting(a->config_path, "sound_profile", v, err, sizeof(err));
       service_cmd(a, "reload");
       if (a->set_sound) service_cmd(a, "sound test");
@@ -4152,7 +4169,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     int n = 0;
     float px;
     for (p = vt_builtin_packs; p->name; p++) n++;
-    card(a, x, cy, w, 70.0f + 34.0f * (float)((n + 1) / 2));
+    card(a, x, cy, w, 70.0f + 34.0f * (float)rows_of_two(n));
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Chord packs", u->th.text);
     label(a, VT_FONT_SMALL, after_heading(a, x + 20.0f, "Chord packs"), cy + 22.0f,
           "Built-in chords you can switch on. Your own chords always win.", u->th.text_dim);
@@ -4163,34 +4180,35 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
       for (j = 0; j < a->dict.settings.n_packs; j++)
         if (!strcmp(a->dict.settings.packs[j], p->name)) on = 1;
       px = x + 20.0f + (float)(n % 2) * (w * 0.5f);
-      snprintf(desc, sizeof(desc), "%s", p->name);
-      if (ui_toggle(u, ui_id("pack", n), px, cy + 56.0f + 34.0f * (float)(n / 2), &on, desc)) {
+      (void)snprintf(desc, sizeof(desc), "%s", p->name);
+      if (ui_toggle(u, ui_id("pack", n), px, cy + 56.0f + 34.0f * (float)row_in_twos(n), &on, desc)) {
         char value[400], err[512];
         size_t len;
-        snprintf(value, sizeof(value), "[");
+        (void)snprintf(value, sizeof(value), "[");
         for (j = 0; j < a->dict.settings.n_packs; j++) {
           if (!strcmp(a->dict.settings.packs[j], p->name)) continue;
           len = strlen(value);
-          snprintf(value + len, sizeof(value) - len, "%s\"%s\"", len > 1 ? ", " : "",
+          (void)snprintf(value + len, sizeof(value) - len, "%s\"%s\"", len > 1 ? ", " : "",
                    a->dict.settings.packs[j]);
         }
         if (on) {
           len = strlen(value);
-          snprintf(value + len, sizeof(value) - len, "%s\"%s\"", len > 1 ? ", " : "", p->name);
+          (void)snprintf(value + len, sizeof(value) - len, "%s\"%s\"", len > 1 ? ", " : "", p->name);
         }
-        strcat(value, "]");
+        len = strlen(value);
+        (void)snprintf(value + len, sizeof(value) - len, "]");
         if (vt_cfg_set_setting(a->config_path, "packs", value, err, sizeof(err)) == 0) {
           service_cmd(a, "reload");
           load_dict(a);
         } else {
-          snprintf(tmp, sizeof(tmp), "Not saved: %.200s", err);
+          (void)snprintf(tmp, sizeof(tmp), "Not saved: %.200s", err);
           flash(a, 0, tmp);
         }
       }
     }
-    cy += 84.0f + 34.0f * (float)((n + 1) / 2);
+    cy += 84.0f + 34.0f * (float)rows_of_two(n);
   }
-  snprintf(tmp, sizeof(tmp), "VibeType %s  \xc2\xb7  powered by " VT_VENDOR, vt_version_string());
+  (void)snprintf(tmp, sizeof(tmp), "VibeType %s  \xc2\xb7  powered by " VT_VENDOR, vt_version_string());
   label(a, VT_FONT_SMALL, x, cy, tmp, u->th.text_dim);
   return cy + 20.0f;
 }
@@ -4287,7 +4305,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   vt_ui *u = &a->ui;
   vt_ui_input saved_in;
   /* Roomier on big windows; content stops growing past a readable width. */
-  float side = w >= 1360.0f ? 240.0f : 216.0f, pad = w >= 1360.0f ? 36.0f : 28.0f;
+  float side, pad = w >= 1360.0f ? 36.0f : 28.0f;
   float cx, cw, ch;
   int i, prev = a->screen;
 
@@ -4457,7 +4475,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
       /* the status light opens Check setup */
       static char light_tip[96];
       uint32_t lid = ui_id("status_light", 0);
-      snprintf(light_tip, sizeof(light_tip), "%s  \xc2\xb7  click to check setup",
+      (void)snprintf(light_tip, sizeof(light_tip), "%s  \xc2\xb7  click to check setup",
                a->we_paused ? "chords off while practising"
                : a->input_error[0] && !strcmp(a->state, "running") ? "running, with a problem"
                                                                    : a->state);
@@ -4560,7 +4578,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   cv_finish(cv);
 
   /* the page's name goes in the window's title bar */
-  snprintf(a->title, sizeof(a->title), "VibeType \xe2\x80\x94 %s", k_screen_names[a->screen]);
+  (void)snprintf(a->title, sizeof(a->title), "VibeType \xe2\x80\x94 %s", k_screen_names[a->screen]);
   a->last_frame_screen = a->screen;
   if (a->screen != prev) {
     if (a->recording) rec_finish(a, 0); /* left the Chords page */

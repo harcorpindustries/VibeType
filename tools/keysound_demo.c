@@ -31,8 +31,8 @@ static uint8_t key_of(char c) {
 }
 
 static void put16(FILE *f, unsigned v) {
-  fputc((int)(v & 0xFF), f);
-  fputc((int)((v >> 8) & 0xFF), f);
+  (void)fputc((int)(v & 0xFF), f);
+  (void)fputc((int)((v >> 8) & 0xFF), f);
 }
 static void put32(FILE *f, unsigned long v) {
   put16(f, (unsigned)(v & 0xFFFF));
@@ -88,23 +88,23 @@ int main(int argc, char **argv) {
     int e = 0;
     float buf[BLOCK * 2];
     if (vt_mixer_init(&m, RATE, pr) != 0) return 1;
-    snprintf(path, sizeof(path), "%s/keysound-%s.wav", dir, vt_sound_profile_name(pr));
+    (void)snprintf(path, sizeof(path), "%s/keysound-%s.wav", dir, vt_sound_profile_name(pr));
     f = fopen(path, "wb");
     if (!f) {
-      fprintf(stderr, "cannot write %s\n", path);
+      (void)fprintf(stderr, "cannot write %s\n", path);
       return 1;
     }
-    fwrite("RIFF", 1, 4, f);
+    (void)fwrite("RIFF", 1, 4, f);
     put32(f, 36ul + (unsigned long)frames * 4ul);
-    fwrite("WAVEfmt ", 1, 8, f);
+    (void)fwrite("WAVEfmt ", 1, 8, f);
     put32(f, 16);
     put16(f, 1);
     put16(f, 2);
     put32(f, RATE);
-    put32(f, RATE * 4u);
+    put32(f, (uint32_t)RATE * 4u);
     put16(f, 4);
     put16(f, 16);
-    fwrite("data", 1, 4, f);
+    (void)fwrite("data", 1, 4, f);
     put32(f, (unsigned long)frames * 4ul);
     while (done < frames) {
       uint32_t len = frames - done < BLOCK ? frames - done : BLOCK, k;
@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
       }
       done += len;
     }
-    fclose(f);
+    (void)fclose(f);
     vt_mixer_free(&m);
     printf("wrote %s\n", path);
   }

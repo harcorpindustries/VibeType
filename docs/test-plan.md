@@ -36,7 +36,7 @@ It is the testing part of the [V&V plan](vv-plan.md). Requirements and their tes
 | Random testing (5.2.10) | The SIMD paths against the scalar reference on random key sets (`test_simd`) |
 | Error guessing (5.4.1) | Broken TOML, broken Plover escapes, symbolic links, folders and devices dropped on the window, apostrophes in paths |
 | Metamorphic testing (5.2.11) | Export followed by import gives back the same chords |
-| Statement coverage (5.3.1) | Measured for `vt_core` and `vt_service` from step 2 |
+| Statement coverage (5.3.1) | Measured for `vt_core` and `vt_service` in the `coverage` CI job |
 
 ## 4. Environments
 

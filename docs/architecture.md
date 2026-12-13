@@ -143,7 +143,7 @@ flowchart TB
 
 The chord file is `~/.config/vibetype/chords.toml` on every system (Windows: `%USERPROFILE%\.config\vibetype`).
 
-**Release pipeline.** Pushing a `v*` tag runs `.github/workflows/release.yml`. It builds on five runners (Linux x86_64 and arm64, macOS arm64 and x86_64, Windows x86_64), signs the macOS build, writes a SHA-256 file for each archive, and publishes them with the Homebrew formula and the AUR files. From step 2 on, it also publishes a signed build record (SLSA v1.2) and a component list (CycloneDX).
+**Release pipeline.** Pushing a `v*` tag runs `.github/workflows/release.yml`. It builds on five runners (Linux x86_64 and arm64, macOS arm64 and x86_64, Windows x86_64), signs the macOS build, writes a SHA-256 file for each archive, and publishes them with the Homebrew formula and the AUR files. From v0.20.0 it also publishes signed build provenance (SLSA v1.2, Build Level 2) for every file, and a component list (CycloneDX 1.6).
 
 ## 8. Quality view
 

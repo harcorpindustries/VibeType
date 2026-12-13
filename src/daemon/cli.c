@@ -58,37 +58,37 @@ int vt_cli_add_entry(const char *config_path, const char *kind,
   int rc;
 
   if (strcmp(kind, "chord") != 0 && strcmp(kind, "sequence") != 0) {
-    snprintf(err, errlen, "kind must be chord or sequence");
+    (void)snprintf(err, errlen, "kind must be chord or sequence");
     return -1;
   }
   toml_quote(keys, qkeys, sizeof(qkeys));
   toml_quote(payload, qpayload, sizeof(qpayload));
-  snprintf(block, sizeof(block), "\n[[%s]]\nkeys = %s\n", kind, qkeys);
+  (void)snprintf(block, sizeof(block), "\n[[%s]]\nkeys = %s\n", kind, qkeys);
   if (action && *action) {
     toml_quote(action, qaction, sizeof(qaction));
-    snprintf(block + strlen(block), sizeof(block) - strlen(block), "action = %s\n", qaction);
+    (void)snprintf(block + strlen(block), sizeof(block) - strlen(block), "action = %s\n", qaction);
   }
   if (app && *app) {
     toml_quote(app, qapp, sizeof(qapp));
-    snprintf(block + strlen(block), sizeof(block) - strlen(block), "app = %s\n", qapp);
+    (void)snprintf(block + strlen(block), sizeof(block) - strlen(block), "app = %s\n", qapp);
   }
-  snprintf(block + strlen(block), sizeof(block) - strlen(block), "output = %s\n", qpayload);
+  (void)snprintf(block + strlen(block), sizeof(block) - strlen(block), "output = %s\n", qpayload);
   blen = strlen(block);
 
   if (vt_ensure_config(config_path) != 0) {
-    snprintf(err, errlen, "cannot create %s", config_path);
+    (void)snprintf(err, errlen, "cannot create %s", config_path);
     return -1;
   }
   old = vt_read_file(config_path, &old_len);
   if (!old) {
-    snprintf(err, errlen, "cannot read %s", config_path);
+    (void)snprintf(err, errlen, "cannot read %s", config_path);
     return -1;
   }
   /* Validate the whole file with the new entry before writing anything. */
   combined = (char *)malloc(old_len + blen + 1);
   if (!combined) {
     free(old);
-    snprintf(err, errlen, "out of memory");
+    (void)snprintf(err, errlen, "out of memory");
     return -1;
   }
   memcpy(combined, old, old_len);
@@ -97,7 +97,7 @@ int vt_cli_add_entry(const char *config_path, const char *kind,
   rc = vt_dict_load_string(&check, combined, old_len + blen, err, errlen);
   vt_dict_free(&check);
   if (rc == 0 && vt_write_file(config_path, combined, old_len + blen) != 0) {
-    snprintf(err, errlen, "cannot write %s", config_path);
+    (void)snprintf(err, errlen, "cannot write %s", config_path);
     rc = -1;
   }
   free(old);
@@ -142,14 +142,14 @@ static void usage(void) {
 static const char *opt_value(int argc, char **argv, const char *name) {
   int i;
   for (i = 0; i + 1 < argc; i++)
-    if (strcmp(argv[i], name) == 0) return argv[i + 1];
+    if (argv[i] && strcmp(argv[i], name) == 0) return argv[i + 1];
   return NULL;
 }
 
 static int has_flag(int argc, char **argv, const char *name) {
   int i;
   for (i = 0; i < argc; i++)
-    if (strcmp(argv[i], name) == 0) return 1;
+    if (argv[i] && strcmp(argv[i], name) == 0) return 1;
   return 0;
 }
 
@@ -157,11 +157,11 @@ static int send_simple(const char *sock, const char *cmd, int quiet_ok) {
   char *resp = vt_ipc_request(sock, cmd, 5000);
   int ok;
   if (!resp) {
-    fprintf(stderr, "VibeType is not running. Start it with:  vibetype start\n");
+    (void)fprintf(stderr, "VibeType is not running. Start it with:  vibetype start\n");
     return 3;
   }
   ok = strncmp(resp, "ok", 2) == 0;
-  if (!quiet_ok || !ok) fputs(resp, ok ? stdout : stderr);
+  if (!quiet_ok || !ok) (void)fputs(resp, ok ? stdout : stderr);
   free(resp);
   return ok ? 0 : 1;
 }
@@ -169,17 +169,23 @@ static int send_simple(const char *sock, const char *cmd, int quiet_ok) {
 static void print_list(const char *resp) {
   const char *p = strchr(resp, '\n');
   printf("%-9s %-18s %-8s %-6s %-6s %s\n", "KIND", "KEYS", "ACTION", "APP", "USED*", "OUTPUT");
-  while (p && *++p) {
-    char kind[16], keys[256], action[16], payload[256], app[128];
+  while (p && p[1]) {
+    char kind[16], keys[256], action[16], payload[256], app[128], used_s[24];
     unsigned long used = 0;
-    const char *end = strchr(p, '\n');
+    char *used_end = NULL;
+    const char *end;
     char line[1024];
-    size_t n = end ? (size_t)(end - p) : strlen(p);
+    size_t n;
+    p++;
+    end = strchr(p, '\n');
+    n = end ? (size_t)(end - p) : strlen(p);
     if (n >= sizeof(line)) n = sizeof(line) - 1;
     memcpy(line, p, n);
     line[n] = '\0';
-    if (sscanf(line, "%15[^\t]\t%255[^\t]\t%15[^\t]\t%255[^\t]\t%127[^\t]\t%lu", kind,
-               keys, action, payload, app, &used) == 6) {
+    if (sscanf(line, "%15[^\t]\t%255[^\t]\t%15[^\t]\t%255[^\t]\t%127[^\t]\t%23s", kind,
+               keys, action, payload, app, used_s) == 6) {
+      used = strtoul(used_s, &used_end, 10);
+      if (used_end == used_s || *used_end) used = 0;
       printf("%-9s %-18s %-8s %-6s %-6lu %s\n", kind, keys, action, app, used, payload);
     }
     p = end;
@@ -208,15 +214,15 @@ static int cmd_doctor(const char *config, const char *sock) {
     vt_dict d;
     vt_dict_init(&d);
     if (vt_dict_load_file(&d, config, err, sizeof(err)) == 0) {
-      snprintf(msg, sizeof(msg), "chord file %s (%zu entries)", config, d.n_entries);
+      (void)snprintf(msg, sizeof(msg), "chord file %s (%zu entries)", config, d.n_entries);
       doctor_line(&t, VT_DOCTOR_OK, msg);
     } else {
-      snprintf(msg, sizeof(msg), "chord file %s: %s", config, err);
+      (void)snprintf(msg, sizeof(msg), "chord file %s: %s", config, err);
       doctor_line(&t, VT_DOCTOR_FAIL, msg);
     }
     vt_dict_free(&d);
   } else {
-    snprintf(msg, sizeof(msg), "no chord file yet at %s (created on first start)", config);
+    (void)snprintf(msg, sizeof(msg), "no chord file yet at %s (created on first start)", config);
     doctor_line(&t, VT_DOCTOR_WARN, msg);
   }
   /* What the service itself reports is what matters: it may have different
@@ -229,19 +235,19 @@ static int cmd_doctor(const char *config, const char *sock) {
     const char *wn = strstr(resp, "\nwarning ");
     char state[32] = "", why[400] = "", warn[400] = "";
     int blind = 0;
-    if (st) sscanf(st + 6, "%31s", state);
-    if (in) sscanf(in + 7, "%399[^\n]", why);
-    if (wn) sscanf(wn + 9, "%399[^\n]", warn);
+    if (st) (void)sscanf(st + 6, "%31s", state);
+    if (in) (void)sscanf(in + 7, "%399[^\n]", why);
+    if (wn) (void)sscanf(wn + 9, "%399[^\n]", warn);
     if (!strcmp(state, "waiting")) {
-      snprintf(msg, sizeof(msg), "service is running but cannot read the keyboard: %s", why);
+      (void)snprintf(msg, sizeof(msg), "service is running but cannot read the keyboard: %s", why);
       doctor_line(&t, VT_DOCTOR_FAIL, msg);
       blind = 1;
     } else if (warn[0] && strstr(warn, "Secure Keyboard Entry")) {
       /* another app's doing, and usually for a moment */
-      snprintf(msg, sizeof(msg), "service is running, but %s", warn);
+      (void)snprintf(msg, sizeof(msg), "service is running, but %s", warn);
       doctor_line(&t, VT_DOCTOR_WARN, msg);
     } else if (warn[0]) {
-      snprintf(msg, sizeof(msg), "service is running but does not see typing: %s", warn);
+      (void)snprintf(msg, sizeof(msg), "service is running but does not see typing: %s", warn);
       doctor_line(&t, VT_DOCTOR_FAIL, msg);
       blind = 1;
     } else {
@@ -311,7 +317,7 @@ static int cmd_check(const char *config) {
   vt_dict_init(&d);
   if (vt_dict_load_file(&d, config, err, sizeof(err)) != 0 ||
       vt_dict_apply_packs(&d, err, sizeof(err)) != 0) {
-    fprintf(stderr, "%s: %s\n", config, err);
+    (void)fprintf(stderr, "%s: %s\n", config, err);
     return 1;
   }
   if (vt_corpus_builtin(&c) != 0 || d.n_entries == 0) {
@@ -321,7 +327,13 @@ static int cmd_check(const char *config) {
   }
   masks = (uint64_t *)calloc(d.n_entries, sizeof(uint64_t));
   out = (vt_conflict *)calloc(d.n_entries, sizeof(vt_conflict));
-  if (!masks || !out) return 1;
+  if (!masks || !out) {
+    free(masks);
+    free(out);
+    vt_corpus_free(&c);
+    vt_dict_free(&d);
+    return 1;
+  }
   for (i = 0; i < d.n_entries; i++)
     masks[i] = d.entries[i].kind == VT_ENTRY_CHORD ? vt_chord_mask64(&d.entries[i].keys) : 0;
   vt_conflict_cpu(&c, masks, (uint32_t)d.n_entries, out);
@@ -354,35 +366,38 @@ static int cmd_packs(const char *config, const char *sock, int argc, char **argv
   vt_ensure_config(config);
   vt_dict_init(&d);
   if (vt_dict_load_file(&d, config, err, sizeof(err)) != 0) {
-    fprintf(stderr, "%s: %s\n", config, err);
+    (void)fprintf(stderr, "%s: %s\n", config, err);
     return 1;
   }
   if (argc >= 4 && (!strcmp(argv[2], "enable") || !strcmp(argv[2], "disable"))) {
     int enable = !strcmp(argv[2], "enable"), found = -1;
     char *resp;
     if (!vt_pack_find(argv[3])) {
-      fprintf(stderr, "unknown pack '%s' (see: vibetype packs)\n", argv[3]);
+      (void)fprintf(stderr, "unknown pack '%s' (see: vibetype packs)\n", argv[3]);
       vt_dict_free(&d);
       return 1;
     }
     for (i = 0; i < d.settings.n_packs; i++)
       if (!strcmp(d.settings.packs[i], argv[3])) found = i;
     if (enable && found < 0 && d.settings.n_packs < 8)
-      snprintf(d.settings.packs[d.settings.n_packs++], sizeof(d.settings.packs[0]), "%s", argv[3]);
+      (void)snprintf(d.settings.packs[d.settings.n_packs++], sizeof(d.settings.packs[0]), "%s", argv[3]);
     if (!enable && found >= 0) {
       for (j = found; j + 1 < d.settings.n_packs; j++)
         memcpy(d.settings.packs[j], d.settings.packs[j + 1], sizeof(d.settings.packs[0]));
       d.settings.n_packs--;
     }
-    snprintf(value, sizeof(value), "[");
+    (void)snprintf(value, sizeof(value), "[");
     for (i = 0; i < d.settings.n_packs; i++) {
       size_t n = strlen(value);
-      snprintf(value + n, sizeof(value) - n, "%s\"%s\"", i ? ", " : "", d.settings.packs[i]);
+      (void)snprintf(value + n, sizeof(value) - n, "%s\"%s\"", i ? ", " : "", d.settings.packs[i]);
     }
-    strcat(value, "]");
+    {
+      size_t n = strlen(value);
+      (void)snprintf(value + n, sizeof(value) - n, "]");
+    }
     vt_dict_free(&d);
     if (vt_cfg_set_setting(config, "packs", value, err, sizeof(err)) != 0) {
-      fprintf(stderr, "not changed: %s\n", err);
+      (void)fprintf(stderr, "not changed: %s\n", err);
       return 1;
     }
     printf("%s %s\n", enable ? "enabled" : "disabled", argv[3]);
@@ -415,7 +430,7 @@ static void print_commands(const vt_import_result *r) {
     int n = nl ? (int)(nl - p) : (int)strlen(p);
     char line[512];
     int k;
-    snprintf(line, sizeof(line), "%.*s", n, p);
+    (void)snprintf(line, sizeof(line), "%.*s", n, p);
     for (k = 0; line[k]; k++)
       if (line[k] == '\t') line[k] = ' ';
     printf("    %s\n", line);
@@ -433,17 +448,17 @@ static int cmd_import(const char *config, const char *sock, int argc, char **arg
   size_t limit = VT_IMPORT_LIMIT;
   char err[600], backup[1100];
   if (argc < 3 || argv[2][0] == '-') {
-    fprintf(stderr, "usage: vibetype import FILE [--format csv|toml|plover] [--limit N] [--dry-run] "
+    (void)fprintf(stderr, "usage: vibetype import FILE [--format csv|toml|plover] [--limit N] [--dry-run] "
                     "[--allow-commands]\n");
     return 1;
   }
   if (f && vt_format_parse(f, &fmt) != 0) {
-    fprintf(stderr, "unknown format '%s' (csv, toml or plover)\n", f);
+    (void)fprintf(stderr, "unknown format '%s' (csv, toml or plover)\n", f);
     return 1;
   }
   if (lim) limit = (size_t)strtoul(lim, NULL, 10);
   /* a copy of the chord file as it was, to go back to */
-  snprintf(backup, sizeof(backup), "%s.before-import", config);
+  (void)snprintf(backup, sizeof(backup), "%s.before-import", config);
   if (!dry) {
     size_t n = 0;
     char *old;
@@ -451,7 +466,7 @@ static int cmd_import(const char *config, const char *sock, int argc, char **arg
     old = vt_read_file(config, &n);
     if (!old || vt_write_file(backup, old, n) != 0) {
       free(old);
-      fprintf(stderr, "cannot save a copy of %s first\n", config);
+      (void)fprintf(stderr, "cannot save a copy of %s first\n", config);
       return 1;
     }
     free(old);
@@ -459,7 +474,7 @@ static int cmd_import(const char *config, const char *sock, int argc, char **arg
   if (vt_cfg_import(config, argv[2], fmt, limit,
                     (dry ? VT_IMPORT_DRY_RUN : 0u) | (allow ? VT_IMPORT_ALLOW_COMMANDS : 0u), &r,
                     err, sizeof(err)) != 0) {
-    fprintf(stderr, "not imported: %s\n", err);
+    (void)fprintf(stderr, "not imported: %s\n", err);
     return 1;
   }
   printf("%s %zu chord%s from %s (%s)\n", dry ? "would add" : "added", r.added,
@@ -493,20 +508,20 @@ static int cmd_export(const char *config, int argc, char **argv) {
   size_t n = 0;
   char err[600];
   if (argc < 3 || (argv[2][0] == '-' && argv[2][1])) {
-    fprintf(stderr, "usage: vibetype export FILE [--format csv|toml]   (FILE - : print them)\n");
+    (void)fprintf(stderr, "usage: vibetype export FILE [--format csv|toml]   (FILE - : print them)\n");
     return 1;
   }
   if (f && (vt_format_parse(f, &fmt) != 0 || fmt == VT_FORMAT_PLOVER)) {
-    fprintf(stderr, "unknown format '%s' (csv or toml)\n", f);
+    (void)fprintf(stderr, "unknown format '%s' (csv or toml)\n", f);
     return 1;
   }
   if (fmt == VT_FORMAT_AUTO && !strcmp(argv[2], "-")) fmt = VT_FORMAT_TOML;
   vt_ensure_config(config);
   if (vt_cfg_export(config, argv[2], fmt, &n, err, sizeof(err)) != 0) {
-    fprintf(stderr, "not exported: %s\n", err);
+    (void)fprintf(stderr, "not exported: %s\n", err);
     return 1;
   }
-  if (strcmp(argv[2], "-")) printf("exported %zu chord%s to %s\n", n, n == 1 ? "" : "s", argv[2]);
+  if (strcmp(argv[2], "-") != 0) printf("exported %zu chord%s to %s\n", n, n == 1 ? "" : "s", argv[2]);
   return 0;
 }
 
@@ -514,7 +529,7 @@ static int cmd_export(const char *config, int argc, char **argv) {
 static int cmd_uninstall(void) {
   char exe[1024], script[1200], line[1400];
   if (vt_self_exe(exe, sizeof(exe)) != 0) {
-    fprintf(stderr, "cannot locate the vibetype executable\n");
+    (void)fprintf(stderr, "cannot locate the vibetype executable\n");
     return 1;
   }
   switch (vt_install_kind(exe)) {
@@ -542,13 +557,18 @@ static int cmd_uninstall(void) {
   return 0;
 #else
   vt_path_dirname(exe); /* <prefix>/bin -> <prefix> */
-  snprintf(script, sizeof(script), "%s/share/vibetype/install.sh", exe);
+  (void)snprintf(script, sizeof(script), "%s/share/vibetype/install.sh", exe);
   if (!vt_file_exists(script)) {
-    fprintf(stderr, "uninstaller not found (%s)\n", script);
+    (void)fprintf(stderr, "uninstaller not found (%s)\n", script);
     return 1;
   }
-  snprintf(line, sizeof(line), "sh '%s' --uninstall", script);
-  fflush(stdout);
+  if (strchr(script, '\'')) {
+    (void)fprintf(stderr, "cannot uninstall: the install folder name contains a quote\n");
+    return 1;
+  }
+  (void)snprintf(line, sizeof(line), "sh '%s' --uninstall", script);
+  (void)fflush(stdout);
+  /* NOLINTNEXTLINE(cert-env33-c): VibeType's own uninstaller, at a path checked for quotes */
   return system(line) == 0 ? 0 : 1;
 #endif
 }
@@ -571,13 +591,14 @@ static int cmd_start(const char *sock) {
     return 0;
   }
   if (vt_self_exe(exe, sizeof(exe)) != 0) {
-    fprintf(stderr, "cannot locate the vibetype executable\n");
+    (void)fprintf(stderr, "cannot locate the vibetype executable\n");
     return 1;
   }
   kind = vt_install_kind(exe);
-  fflush(stdout);
+  (void)fflush(stdout);
 #if defined(_WIN32)
   (void)kind;
+  /* NOLINTNEXTLINE(cert-env33-c): a fixed command to the Task Scheduler */
   if (system("schtasks /Run /TN VibeType >NUL 2>&1") != 0) {
     vt_path_dirname(exe);
     snprintf(line, sizeof(line), "start \"\" \"%s\\vibetype-service.exe\"", exe);
@@ -585,6 +606,7 @@ static int cmd_start(const char *sock) {
   }
 #elif defined(__APPLE__)
   if (kind == 1) {
+    /* NOLINTNEXTLINE(cert-env33-c): a fixed command to Homebrew's service manager */
     if (system("brew services start vibetype >/dev/null 2>&1") != 0) kind = 0;
   }
   if (kind != 1) {
@@ -592,11 +614,12 @@ static int cmd_start(const char *sock) {
     char plist[700];
     snprintf(plist, sizeof(plist), "%s/Library/LaunchAgents/com.harcorpindustries.vibetype.plist",
              home ? home : "");
-    if (vt_file_exists(plist)) {
+    if (vt_file_exists(plist) && !strchr(plist, '\'') && !strchr(exe, '\'')) {
       snprintf(line, sizeof(line),
                "launchctl kickstart gui/$(id -u)/com.harcorpindustries.vibetype >/dev/null 2>&1 || "
                "launchctl bootstrap gui/$(id -u) '%s' >/dev/null 2>&1",
                plist);
+      /* NOLINTNEXTLINE(cert-env33-c): launchd, with paths checked for quotes */
       if (system(line) != 0) kind = -1;
     } else {
       kind = -1;
@@ -608,10 +631,13 @@ static int cmd_start(const char *sock) {
   }
 #else
   if (kind == 1) {
+    /* NOLINTNEXTLINE(cert-env33-c): a fixed command to Homebrew's service manager */
     if (system("brew services start vibetype >/dev/null 2>&1") != 0) kind = 0;
   }
-  if (kind != 1 && system("systemctl --user start vibetype.service >/dev/null 2>&1") != 0) {
-    snprintf(line, sizeof(line), "'%s' daemon >/dev/null 2>&1", exe);
+  /* NOLINTNEXTLINE(cert-env33-c): a fixed command to the system's service manager */
+  if (kind != 1 && system("systemctl --user start vibetype.service >/dev/null 2>&1") != 0 &&
+      !strchr(exe, '\'')) {
+    (void)snprintf(line, sizeof(line), "'%s' daemon >/dev/null 2>&1", exe);
     vt_platform_shell(line);
   }
 #endif
@@ -627,7 +653,7 @@ static int cmd_start(const char *sock) {
     }
     vt_sleep_ms(100);
   }
-  fprintf(stderr, "VibeType did not start. Run  vibetype doctor  to see why.\n");
+  (void)fprintf(stderr, "VibeType did not start. Run  vibetype doctor  to see why.\n");
   return 1;
 }
 
@@ -640,11 +666,11 @@ static int cmd_ui(void) {
   snprintf(ui, sizeof(ui), "%s\\vibetype-ui.exe", exe);
   snprintf(line, sizeof(line), "start \"\" \"%s\"", ui);
 #else
-  snprintf(ui, sizeof(ui), "%s/vibetype-ui", exe);
-  snprintf(line, sizeof(line), "'%s'", ui);
+  (void)snprintf(ui, sizeof(ui), "%s/vibetype-ui", exe);
+  (void)snprintf(line, sizeof(line), "'%s'", ui);
 #endif
   if (!vt_file_exists(ui)) {
-    fprintf(stderr, "the VibeType window is not installed (%s)\n", ui);
+    (void)fprintf(stderr, "the VibeType window is not installed (%s)\n", ui);
     return 1;
   }
   return vt_platform_shell(line) == 0 ? 0 : 1;
@@ -652,17 +678,17 @@ static int cmd_ui(void) {
 
 int vt_cli_main(int argc, char **argv) {
   char config[1024], sock[512], err[600];
-  const char *cmd = argc > 1 ? argv[1] : "help";
+  const char *cmd = argc > 1 && argv[1] ? argv[1] : "help";
   const char *cfg_opt = opt_value(argc, argv, "--config");
 
-  if (cfg_opt) snprintf(config, sizeof(config), "%s", cfg_opt);
+  if (cfg_opt) (void)snprintf(config, sizeof(config), "%s", cfg_opt);
   else if (vt_default_config_path(config, sizeof(config))) {
-    fprintf(stderr, "cannot determine the configuration directory\n");
+    (void)fprintf(stderr, "cannot determine the configuration directory\n");
     return 1;
   }
   {
     const char *s = opt_value(argc, argv, "--socket");
-    if (s) snprintf(sock, sizeof(sock), "%s", s);
+    if (s) (void)snprintf(sock, sizeof(sock), "%s", s);
     else vt_default_socket_path(sock, sizeof(sock));
   }
 
@@ -682,7 +708,7 @@ int vt_cli_main(int argc, char **argv) {
     vt_daemon_opts o;
     const char *log = opt_value(argc, argv, "--log");
     if (log && vt_redirect_stderr(log) != 0)
-      fprintf(stderr, "cannot open log file %s\n", log);
+      (void)fprintf(stderr, "cannot open log file %s\n", log);
     memset(&o, 0, sizeof(o));
     o.config_path = config;
     o.socket_path = sock;
@@ -731,7 +757,7 @@ int vt_cli_main(int argc, char **argv) {
   if (!strcmp(cmd, "list")) {
     char *resp = vt_ipc_request(sock, "list", 5000);
     if (!resp) {
-      fprintf(stderr, "VibeType is not running. Start it with:  vibetype start\n");
+      (void)fprintf(stderr, "VibeType is not running. Start it with:  vibetype start\n");
       return 3;
     }
     print_list(resp);
@@ -741,13 +767,13 @@ int vt_cli_main(int argc, char **argv) {
   }
   if (!strcmp(cmd, "add")) {
     if (argc < 4) {
-      fprintf(stderr, "usage: vibetype add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n");
+      (void)fprintf(stderr, "usage: vibetype add KEYS OUTPUT [--app NAME] [--action KIND] [--sequence]\n");
       return 1;
     }
     if (vt_cli_add_entry(config, has_flag(argc, argv, "--sequence") ? "sequence" : "chord",
                          argv[2], opt_value(argc, argv, "--action"), argv[3],
                          opt_value(argc, argv, "--app"), err, sizeof(err)) != 0) {
-      fprintf(stderr, "not added: %s\n", err);
+      (void)fprintf(stderr, "not added: %s\n", err);
       return 1;
     }
     printf("added %s -> %s\n", argv[2], argv[3]);
@@ -759,12 +785,13 @@ int vt_cli_main(int argc, char **argv) {
   }
   if (!strcmp(cmd, "sound")) {
     char line[32];
-    const char *arg = argc > 2 ? argv[2] : "test";
-    if (strcmp(arg, "on") && strcmp(arg, "off") && strcmp(arg, "test") && strcmp(arg, "toggle")) {
-      fprintf(stderr, "usage: vibetype sound [on|off|toggle|test]\n");
+    const char *arg = argc > 2 && argv[2] ? argv[2] : "test";
+    if (strcmp(arg, "on") != 0 && strcmp(arg, "off") != 0 && strcmp(arg, "test") != 0 &&
+        strcmp(arg, "toggle") != 0) {
+      (void)fprintf(stderr, "usage: vibetype sound [on|off|toggle|test]\n");
       return 1;
     }
-    snprintf(line, sizeof(line), "sound %s", arg);
+    (void)snprintf(line, sizeof(line), "sound %s", arg);
     return send_simple(sock, line, 0);
   }
   if (!strcmp(cmd, "doctor")) return cmd_doctor(config, sock);
@@ -774,10 +801,10 @@ int vt_cli_main(int argc, char **argv) {
   if (!strcmp(cmd, "export")) return cmd_export(config, argc, argv);
   if (!strcmp(cmd, "uninstall")) return cmd_uninstall();
   if (!strcmp(cmd, "update"))
-    return vt_cmd_update(argc > 2 && !strcmp(argv[2], "--check"));
+    return vt_cmd_update(argc > 2 && argv[2] && !strcmp(argv[2], "--check"));
   if (!strcmp(cmd, "ui")) return cmd_ui();
 
-  fprintf(stderr, "unknown command '%s'\n\n", cmd);
+  (void)fprintf(stderr, "unknown command '%s'\n\n", cmd);
   usage();
   return 1;
 }

@@ -73,6 +73,7 @@ static void sb_put(sb *b, const char *s, size_t n) {
     b->d = nd;
     b->cap = cap;
   }
+  if (!b->d) return;
   memcpy(b->d + b->len, s, n);
   b->len += n;
   b->d[b->len] = '\0';
@@ -98,8 +99,7 @@ char *vt_cfg_set_setting_text(const char *text, const char *key, const char *val
       hit = i;
     }
   }
-  if (settings != (size_t)-1 && section_end == 0) section_end = n;
-  snprintf(newline, sizeof(newline), "%s = %s\n", key, value);
+  (void)snprintf(newline, sizeof(newline), "%s = %s\n", key, value);
 
   for (i = 0; i < n; i++) {
     if (i == hit) {
@@ -107,7 +107,7 @@ char *vt_cfg_set_setting_text(const char *text, const char *key, const char *val
       const char *hash = memchr(lines[i].start, '#', lines[i].len);
       if (hash) {
         size_t keep = lines[i].len - (size_t)(hash - lines[i].start);
-        snprintf(newline, sizeof(newline), "%s = %s  ", key, value);
+        (void)snprintf(newline, sizeof(newline), "%s = %s  ", key, value);
         sb_put(&b, newline, strlen(newline));
         sb_put(&b, hash, keep);
         if (hash[keep - 1] != '\n') sb_put(&b, "\n", 1);
@@ -174,14 +174,14 @@ static int validate_and_write(const char *path, char *text, char *err, size_t er
   vt_dict d;
   int rc;
   if (!text) {
-    snprintf(err, errlen, "edit failed");
+    (void)snprintf(err, errlen, "edit failed");
     return -1;
   }
   vt_dict_init(&d);
   rc = vt_dict_load_string(&d, text, strlen(text), err, errlen);
   vt_dict_free(&d);
   if (rc == 0 && vt_write_file(path, text, strlen(text)) != 0) {
-    snprintf(err, errlen, "cannot write %s", path);
+    (void)snprintf(err, errlen, "cannot write %s", path);
     rc = -1;
   }
   free(text);
@@ -193,7 +193,7 @@ int vt_cfg_set_setting(const char *path, const char *key, const char *value, cha
   char *old = vt_read_file(path, NULL);
   char *nt;
   if (!old) {
-    snprintf(err, errlen, "cannot read %s", path);
+    (void)snprintf(err, errlen, "cannot read %s", path);
     return -1;
   }
   nt = vt_cfg_set_setting_text(old, key, value);
@@ -205,13 +205,13 @@ int vt_cfg_remove_entry(const char *path, int line, char *err, size_t errlen) {
   char *old = vt_read_file(path, NULL);
   char *nt;
   if (!old) {
-    snprintf(err, errlen, "cannot read %s", path);
+    (void)snprintf(err, errlen, "cannot read %s", path);
     return -1;
   }
   nt = vt_cfg_remove_block_text(old, line);
   free(old);
   if (!nt) {
-    snprintf(err, errlen, "no chord starts on line %d", line);
+    (void)snprintf(err, errlen, "no chord starts on line %d", line);
     return -1;
   }
   return validate_and_write(path, nt, err, errlen);
@@ -245,7 +245,7 @@ static void note_command(vt_import_result *r, const vt_entry *e) {
   size_t k = 0, have = r->command_list ? strlen(r->command_list) : 0, add;
   const char *p;
   char *nl;
-  snprintf(keys, sizeof(keys), "%s", ks);
+  (void)snprintf(keys, sizeof(keys), "%s", ks);
   k = (size_t)snprintf(line, sizeof(line), "%s\t%s\t", keys, vt_action_name(e->action));
   for (p = e->payload ? e->payload : ""; *p && k + 5 < sizeof(line); p++) {
     unsigned char c = (unsigned char)*p;
@@ -281,21 +281,21 @@ int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format
   if (fmt == VT_FORMAT_AUTO) fmt = vt_format_guess(name, text, len);
   r->format = fmt;
   if (vt_ensure_config(path) != 0 || !(old = vt_read_file(path, &old_len))) {
-    snprintf(err, errlen, "cannot read %s", path);
+    (void)snprintf(err, errlen, "cannot read %s", path);
     return -1;
   }
   vt_dict_init(&cur);
   vt_dict_init(&in);
   if (vt_dict_load_string(&cur, old, old_len, err, errlen) != 0) {
     char why[400];
-    snprintf(why, sizeof(why), "%s", err);
-    snprintf(err, errlen, "fix your chord file first: %s", why);
+    (void)snprintf(why, sizeof(why), "%s", err);
+    (void)snprintf(err, errlen, "fix your chord file first: %s", why);
     goto done;
   }
   if (vt_import_parse(&in, text, len, fmt, &r->bad, err, errlen) != 0) goto done;
   blocks = (char **)calloc(in.n_entries + 1, sizeof(char *));
   if (!blocks) {
-    snprintf(err, errlen, "out of memory");
+    (void)snprintf(err, errlen, "out of memory");
     goto done;
   }
   for (i = 0; i < in.n_entries; i++) {
@@ -320,7 +320,7 @@ int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format
     }
     blocks[r->added] = vt_entry_toml(e);
     if (!blocks[r->added]) {
-      snprintf(err, errlen, "out of memory");
+      (void)snprintf(err, errlen, "out of memory");
       goto done;
     }
     add_len += strlen(blocks[r->added]) + 1;
@@ -333,11 +333,11 @@ int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format
   {
     char head[400];
     size_t n;
-    snprintf(head, sizeof(head), "\n# Imported from %.200s (%s)\n", name ? base_name(name) : "a file",
+    (void)snprintf(head, sizeof(head), "\n# Imported from %.200s (%s)\n", name ? base_name(name) : "a file",
              vt_format_name(fmt));
     combined = (char *)malloc(old_len + strlen(head) + add_len + 2);
     if (!combined) {
-      snprintf(err, errlen, "out of memory");
+      (void)snprintf(err, errlen, "out of memory");
       goto done;
     }
     memcpy(combined, old, old_len);
@@ -346,7 +346,7 @@ int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format
     memcpy(combined + n, head, strlen(head));
     n += strlen(head);
     for (i = 0; i < r->added; i++) {
-      size_t bl = strlen(blocks[i]);
+      size_t bl = blocks[i] ? strlen(blocks[i]) : 0;
       if (i) combined[n++] = '\n';
       memcpy(combined + n, blocks[i], bl);
       n += bl;
@@ -375,11 +375,11 @@ int vt_cfg_import(const char *path, const char *file, vt_format fmt, size_t limi
   int rc = vt_read_regular_file(file, VT_IMPORT_MAX_BYTES, &text, &len);
   memset(r, 0, sizeof(*r));
   if (rc != 0) {
-    if (rc == VT_READ_NOT_FILE) snprintf(err, errlen, "%s is not a file", file);
+    if (rc == VT_READ_NOT_FILE) (void)snprintf(err, errlen, "%s is not a file", file);
     else if (rc == VT_READ_TOO_BIG)
-      snprintf(err, errlen, "%s is too big for a chord list (over %u MB)", file,
-               VT_IMPORT_MAX_BYTES / (1024u * 1024u));
-    else snprintf(err, errlen, "cannot read %s", file);
+      (void)snprintf(err, errlen, "%s is too big for a chord list (over %zu MB)", file,
+               VT_IMPORT_MAX_BYTES / ((size_t)1024 * 1024));
+    else (void)snprintf(err, errlen, "cannot read %s", file);
     return -1;
   }
   rc = vt_cfg_import_text(path, text, len, fmt, file, limit, flags, r, err, errlen);
@@ -395,7 +395,7 @@ int vt_cfg_export(const char *path, const char *out, vt_format fmt, size_t *coun
   int rc = 0;
   if (fmt == VT_FORMAT_AUTO) fmt = vt_format_guess(out, "", 0);
   if (fmt == VT_FORMAT_PLOVER) {
-    snprintf(err, errlen, "chords can be exported as a chord file (.toml) or CSV (.csv)");
+    (void)snprintf(err, errlen, "chords can be exported as a chord file (.toml) or CSV (.csv)");
     return -1;
   }
   vt_dict_init(&d);
@@ -406,13 +406,13 @@ int vt_cfg_export(const char *path, const char *out, vt_format fmt, size_t *coun
   text = vt_export_text(&d, fmt, &len, &n);
   vt_dict_free(&d);
   if (!text) {
-    snprintf(err, errlen, "out of memory");
+    (void)snprintf(err, errlen, "out of memory");
     return -1;
   }
   if (!strcmp(out, "-")) {
-    fwrite(text, 1, len, stdout);
+    (void)fwrite(text, 1, len, stdout);
   } else if (vt_write_file(out, text, len) != 0) {
-    snprintf(err, errlen, "cannot write %s", out);
+    (void)snprintf(err, errlen, "cannot write %s", out);
     rc = -1;
   }
   free(text);

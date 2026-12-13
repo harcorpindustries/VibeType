@@ -60,6 +60,9 @@ int vt_spawn_detached(const char *const argv[]) {
 }
 
 char *vt_capture_output(const char *command) {
+  /* Runs a command from the user's own chord file, which is what a shell action
+   * is for (imported ones need the user's consent). */
+  /* NOLINTNEXTLINE(cert-env33-c) */
   FILE *f = popen(command, "r");
   char *buf = NULL;
   size_t len = 0, cap = 0;
@@ -76,10 +79,11 @@ char *vt_capture_output(const char *command) {
     }
     got = fread(buf + len, 1, 4096, f);
     len += got;
-    if (got == 0) break;
+    if (got < 4096) break; /* the end of the output, or an error */
   }
   pclose(f);
   if (!buf) return NULL;
+  /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): the loop keeps len + 1 <= cap */
   buf[len] = '\0';
   return buf;
 }

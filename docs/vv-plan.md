@@ -22,7 +22,7 @@ The window counts as level 2 because of accessibility: for some users a control 
 
 VibeType is maintained by a small team, so there is no separate V&V organisation. Independence comes from three sources:
 
-- **Technical independence:** automated checks the author cannot skip. These are CI on three systems, sanitizers, static analysis (from step 2), the traceability check and the term guard.
+- **Technical independence:** automated checks the author cannot skip. These are CI on three systems, sanitizers, static analysis, the traceability check and the term guard.
 - **Managerial independence:** a change merges into `main` only after a maintainer who did not write it approves it.
 - **Release independence:** a release needs the maintainers' explicit approval of the exact commit.
 
@@ -34,19 +34,19 @@ The minimum tasks for each integrity level. Each task names its output.
 |---|---|---|---|---|---|
 | Concept | Check that the need fits a persona and a task | ✓ | ✓ | ✓ | DESIGN.md, the issue |
 | Requirements | Check that each requirement is singular, verifiable and traced | ✓ | ✓ | ✓ | requirements.md, `check_trace.py` |
-| Requirements | Analyse hazards and threats | | ✓ | ✓ | The threat model (step 2) |
+| Requirements | Analyse hazards and threats | | ✓ | ✓ | [threat-model.md](threat-model.md) |
 | Design | Check the design against the architecture and its decisions | | ✓ | ✓ | architecture.md, review |
 | Design | Review the interface (control protocol, chord file format) for compatibility | | | ✓ | Review notes in the pull request |
 | Implementation | Compile with all warnings as errors | ✓ | ✓ | ✓ | CI build |
-| Implementation | Static analysis: CERT C, MISRA C:2025 guide, CWE Top 25 | | ✓ | ✓ | CI (step 2), `docs/deviations.md` |
+| Implementation | Static analysis: CERT C, MISRA C:2025 guide, CWE Top 25 | | ✓ | ✓ | The `static-analysis` CI job, [deviations.md](deviations.md) |
 | Implementation | Code review by someone other than the author | ✓ | ✓ | ✓ | Pull request approval |
 | Test | Unit and integration tests for each requirement | ✓ | ✓ | ✓ | CTest |
 | Test | Boundary, error and state-transition tests (see the test plan) | | ✓ | ✓ | CTest |
 | Test | Memory and undefined-behaviour checks | | ✓ | ✓ | The sanitizers job |
 | Test | End-to-end tests through the real operating system | | | ✓ | The end-to-end tests |
-| Test | Coverage measurement and review | | | ✓ | Coverage report (step 2) |
+| Test | Coverage measurement and review | | | ✓ | The `coverage` CI job |
 | Installation | Install, run, update and uninstall on each system | | ✓ | ✓ | The install-test job |
-| Installation | Verify release signatures, checksums and build records | | | ✓ | The release workflow (step 2) |
+| Installation | Verify release signatures, checksums and build records | | | ✓ | The release workflow: checksums, SBOM and signed build provenance |
 | Validation | Check screenshots and the demo against the design and the usability goals | | ✓ | ✓ | Screenshots in the pull request |
 | Validation | Accessibility checks: keyboard, screen reader, contrast | | ✓ | ✓ | Tests (step 7) |
 | Operation | Monitor reported problems; `vibetype doctor` | ✓ | ✓ | ✓ | Issues |
