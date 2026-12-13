@@ -138,7 +138,9 @@ The move to Harc Design and the standards in the registry is delivered in nine s
 1. Standards groundwork: this document, the registry, CONTRIBUTING, architecture, requirements, test and V&V plans, SECURITY, CHANGELOG, the pull request checklist, and the title and traceability checks.
 2. Security and supply chain: pinned actions, Scorecard, signed build records, the component list (SBOM), C safety checks with recorded exceptions, coverage.
 3. Design tokens: Harc Design tokens in the W3C format, a generated C header, and a CI check against typed-in values.
-4. Renderer and text: system fonts through FreeType and HarfBuzz, the lens without a rim, the flat canvas, the focus ring, spring motion and reduced motion.
+4. Renderer and text, in two parts:
+   - 4a: the lens without a rim, the flat canvas, Harc's lens shadow and focus ring, spring motion, and the system's reduced-motion setting on all three systems.
+   - 4b: system fonts through FreeType and HarfBuzz.
 5. Components: every control above, and the Material Symbols icons.
 6. Screens: every page rebuilt on the components, with the text rewritten to Harc Design's writing rules.
 7. Accessibility: AccessKit and the accessibility test suite.

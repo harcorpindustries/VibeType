@@ -1,4 +1,7 @@
 /* vibetype-ui: the settings, practice and speed-test window. */
+#if !defined(_WIN32) && !defined(__APPLE__)
+#define _GNU_SOURCE /* popen, for the gsettings query */
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,6 +85,46 @@ static int prefers_solid(void) {
 #endif
 }
 
+#if !defined(__APPLE__) && !defined(_WIN32)
+/* KDE Plasma: "Animation speed" set to instant writes
+ * AnimationDurationFactor=0 under [KDE] in kdeglobals. */
+static int kde_less_motion(void) {
+  char path[1024], line[256];
+  const char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
+  int in_kde = 0, less = 0;
+  FILE *f;
+  if (xdg && xdg[0]) (void)snprintf(path, sizeof(path), "%s/kdeglobals", xdg);
+  else if (home && home[0]) (void)snprintf(path, sizeof(path), "%s/.config/kdeglobals", home);
+  else return 0;
+  f = fopen(path, "r");
+  if (!f) return 0;
+  while (fgets(line, sizeof(line), f)) {
+    if (line[0] == '[') in_kde = strncmp(line, "[KDE]", 5) == 0;
+    else if (in_kde && strncmp(line, "AnimationDurationFactor=", 24) == 0)
+      less = strtod(line + 24, NULL) <= 0.0;
+  }
+  (void)fclose(f);
+  return less;
+}
+
+/* GNOME and other GTK desktops: Settings > Accessibility > Reduce
+ * animation turns enable-animations off. */
+static int gnome_less_motion(void) {
+  char buf[64];
+  size_t n;
+  FILE *p;
+  /* NOLINTNEXTLINE(cert-env33-c): a fixed gsettings query */
+  p = popen("gsettings get org.gnome.desktop.interface enable-animations 2>/dev/null", "r");
+  if (!p) return 0;
+  n = fread(buf, 1, sizeof(buf) - 1, p);
+  (void)pclose(p);
+  buf[n] = '\0';
+  return strncmp(buf, "false", 5) == 0;
+}
+#endif
+
+/* The system's reduced-motion setting, read at start and whenever the
+ * window comes back to the front (it may have changed meanwhile). */
 static int prefers_less_motion(void) {
 #if defined(__APPLE__)
   return vt_macos_prefers(1);
@@ -90,7 +133,7 @@ static int prefers_less_motion(void) {
   if (SystemParametersInfoW(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, &anim, 0)) return !anim;
   return 0;
 #else
-  return 0;
+  return kde_less_motion() || gnome_less_motion();
 #endif
 }
 
@@ -287,6 +330,7 @@ static void on_scroll(GLFWwindow *w, double dx, double dy) {
 
 static void on_focus(GLFWwindow *w, int focused) {
   (void)w;
+  if (focused) g_app.os_reduce_motion = prefers_less_motion();
   vt_app_focus(&g_app, focused);
   g_redraw = 1;
 }

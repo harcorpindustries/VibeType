@@ -24,6 +24,11 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 - The window uses Harc Design's colours: a near-black page, two surface levels, white as the one accent, and Harc's status colours. Controls use Harc's corner radii (10 px, cards 12 px).
 - Finger colours come from the Okabe–Ito palette, which stays distinct with colour-vision deficiencies; keys in a finger colour have black labels (at least 6:1).
+- Glass is Harc Design's lens: the blurred background under a 60% dark tint and a light fill, with Harc's two-layer shadow. The bent edges, the edge highlight and the rim are gone.
+- The page is one flat colour. A see-through window shows the blurred desktop under Harc's page tint.
+- Every animation follows Harc's spring curve and lasts 280 ms (120 ms for presses).
+- Text fields show Harc's focus ring: 3 px, 2 px outside the field.
+- The window follows the system's reduced-motion setting on Linux too (GNOME and KDE), and checks it again whenever it comes to the front.
 - Design tokens live in `design/tokens.json` (W3C Design Tokens Format 2025.10); CI checks their contrast and keeps colours in the window's code coming from them.
 
 ### Fixed

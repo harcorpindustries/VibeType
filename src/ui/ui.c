@@ -88,19 +88,83 @@ float ui_anim(vt_ui *u, uint32_t id, int channel, float target, float rate) {
   if (s->key != key) {
     s->key = key;
     s->frame = u->frame;
-    s->v = target;
+    s->v = s->from = s->to = target;
+    s->t = 0.0f;
     return target;
   }
   if (s->frame == u->frame) return s->v; /* already advanced this frame */
   s->frame = u->frame;
+  if (target != s->to) { /* a new change starts from where the value is now */
+    s->from = s->v;
+    s->to = target;
+    s->t = 0.0f;
+  }
   if (u->reduce_motion || u->snap || rate <= 0.0f) {
-    s->v = target;
+    s->v = s->from = target;
   } else {
-    s->v += (target - s->v) * (1.0f - expf(-rate * u->dt));
-    if (fabsf(target - s->v) < 0.004f) s->v = target;
+    float dur = rate >= UI_RATE_PRESS ? HARC_MOTION_DURATION_QUICK_S
+                : rate < UI_RATE_SLOW ? 2.0f * HARC_MOTION_DURATION_BASE_S
+                                      : HARC_MOTION_DURATION_BASE_S;
+    s->t += (float)u->dt;
+    if (s->t >= dur) s->v = s->from = target;
+    else s->v = s->from + (target - s->from) * ui_ease_spring(s->t / dur);
   }
   if (s->v != target) u->moving = 1;
   return s->v;
+}
+
+/* A cubic Bezier from (0,0) to (1,1) with control points (x1,y1) and
+ * (x2,y2): find the curve parameter whose x is p, then return its y. */
+static float bezier_axis(float a, float b, float t) {
+  float mt = 1.0f - t;
+  return 3.0f * mt * mt * t * a + 3.0f * mt * t * t * b + t * t * t;
+}
+
+float ui_ease_spring(float p) {
+  const float x1 = HARC_MOTION_EASE_SPRING_X1, y1 = HARC_MOTION_EASE_SPRING_Y1;
+  const float x2 = HARC_MOTION_EASE_SPRING_X2, y2 = HARC_MOTION_EASE_SPRING_Y2;
+  float lo = 0.0f, hi = 1.0f, t = p;
+  int i;
+  if (p <= 0.0f) return 0.0f;
+  if (p >= 1.0f) return 1.0f;
+  for (i = 0; i < 24; i++) { /* x(t) only grows: bisection is exact enough */
+    float x = bezier_axis(x1, x2, t);
+    if (fabsf(x - p) < 1e-5f) break;
+    if (x < p) lo = t;
+    else hi = t;
+    t = 0.5f * (lo + hi);
+  }
+  return bezier_axis(y1, y2, t);
+}
+
+void ui_focus_ring(vt_ui *u, float x, float y, float w, float h, float radius, float amount) {
+  const float o = HARC_FOCUS_OFFSET + HARC_FOCUS_WIDTH;
+  if (amount <= 0.0f) return;
+  cv_frame(u->cv, x - o, y - o, w + 2.0f * o, h + 2.0f * o, radius + o, HARC_FOCUS_WIDTH,
+           ui_fade(HARC_COLOR_FOCUS, amount));
+}
+
+/* One CSS box-shadow layer: offset, spread (grows or shrinks the box) and
+ * blur. The blur is a Gaussian of half the CSS blur radius; the shader's
+ * soft edge covers about the same width. */
+static void shadow_layer(vt_ui *u, float x, float y, float w, float h, float radius, float ox,
+                         float oy, float blur, float spread, uint32_t color) {
+  float r = radius + spread;
+  if (r < 0.0f) r = 0.0f;
+  cv_shadow(u->cv, x + ox - spread, y + oy - spread, w + 2.0f * spread, h + 2.0f * spread, r,
+            0.5f * blur, color);
+}
+
+void ui_lens_shadow(vt_ui *u, float x, float y, float w, float h, float radius, float amount) {
+  if (amount <= 0.0f) return;
+  shadow_layer(u, x, y, w, h, radius, HARC_MATERIAL_SHADOW_LENS_0_OFFSETX,
+               HARC_MATERIAL_SHADOW_LENS_0_OFFSETY, HARC_MATERIAL_SHADOW_LENS_0_BLUR,
+               HARC_MATERIAL_SHADOW_LENS_0_SPREAD,
+               ui_fade(HARC_MATERIAL_SHADOW_LENS_0_COLOR, amount));
+  shadow_layer(u, x, y, w, h, radius, HARC_MATERIAL_SHADOW_LENS_1_OFFSETX,
+               HARC_MATERIAL_SHADOW_LENS_1_OFFSETY, HARC_MATERIAL_SHADOW_LENS_1_BLUR,
+               HARC_MATERIAL_SHADOW_LENS_1_SPREAD,
+               ui_fade(HARC_MATERIAL_SHADOW_LENS_1_COLOR, amount));
 }
 
 float ui_hover_anim(vt_ui *u, uint32_t id, int hover) {
@@ -286,9 +350,7 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
                        u->focus == id ? UI_RATE_IN : UI_RATE_OUT);
     uint32_t edge = ui_mix(u->th.border, VT_RGBA(113, 113, 122, 255) /* zinc-500 */, hv);
     cv_rect(u->cv, x, y, w, h, VT_R_SM, VT_RGBA(0, 0, 0, 90));
-    if (fo > 0.0f)
-      cv_frame(u->cv, x - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, VT_R, 2.0f,
-               VT_RGBA(255, 255, 255, (int)(60.0f * fo)));
+    ui_focus_ring(u, x, y, w, h, VT_R_SM, fo);
     cv_frame(u->cv, x, y, w, h, VT_R_SM, 1.0f + 0.5f * fo, ui_mix(edge, u->th.accent, fo));
   }
   ty = y + (h - (f->ascent + f->descent)) * 0.5f;

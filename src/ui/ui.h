@@ -47,7 +47,9 @@ enum { UI_CURSOR_ARROW, UI_CURSOR_HAND, UI_CURSOR_TEXT };
 typedef struct ui_anim_slot {
   uint32_t key;
   uint32_t frame; /* last frame it was advanced */
-  float v;
+  float v;        /* the value now */
+  float from, to; /* the current change */
+  float t;        /* seconds into it */
 } ui_anim_slot;
 
 typedef struct vt_ui {
@@ -88,10 +90,26 @@ int ui_hover(const vt_ui *u, float x, float y, float w, float h);
  * several values of one widget. */
 float ui_anim(vt_ui *u, uint32_t id, int channel, float target, float rate);
 /* Rates: hover in and out, press. */
+/* How fast a value changes. Every change follows Harc's spring curve
+ * (motion.ease.spring); the rate picks its length: UI_RATE_PRESS and up
+ * take motion.duration.quick (120 ms), rates under UI_RATE_SLOW take twice
+ * motion.duration.base, and the rest take motion.duration.base (280 ms). */
 #define UI_RATE_IN 30.0f
 #define UI_RATE_OUT 20.0f
 #define UI_RATE_PRESS 60.0f
+#define UI_RATE_SLOW 10.0f
+
+/* Harc's spring easing, cubic-bezier(0.32, 0.72, 0, 1): 0 at 0, 1 at 1. */
+float ui_ease_spring(float p);
 float ui_hover_anim(vt_ui *u, uint32_t id, int hover);
+
+/* Harc's focus ring around a box: 3 px of white at 70%, 2 px outside the
+ * box, its corners following the box's (focus.* tokens). amount 0..1 fades
+ * it in and out. */
+void ui_focus_ring(vt_ui *u, float x, float y, float w, float h, float radius, float amount);
+
+/* Harc's lens shadow under a box (material.shadow.lens: two layers). */
+void ui_lens_shadow(vt_ui *u, float x, float y, float w, float h, float radius, float amount);
 /* A small glass button (e.g. delete) that shows fully only while reveal
  * (0..1, e.g. its row's hover) is up; turns red while hovered if danger. */
 int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
