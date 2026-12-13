@@ -2176,7 +2176,6 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
     draw_star(a, cx0 + cw * 0.5f + (float)(i - 1) * 52.0f, cy0 + 96.0f, 18.0f,
               i < a->round_stars);
   if (a->round_new_best) {
-    float bw = vt_text_width(u->cv->fonts, VT_FONT_SMALL, "New best") + 16.0f;
     ui_badge(u, cx0 + cw * 0.5f + 90.0f, cy0 + 85.0f, "New best", u->th.accent, u->th.accent_text);
   }
   for (i = 0; i < a->round_count; i++)
