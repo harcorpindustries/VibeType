@@ -70,6 +70,9 @@ def main():
     icons = read("tools/make_icons.py")
     ms = one(r'COMMIT = "([0-9a-f]{40})"', icons, "the Material Symbols commit")
     ms_sha = one(r'FONT_SHA = "([0-9a-f]{64})"', icons, "the Material Symbols checksum")
+    ak = one(r"set\(VT_ACCESSKIT_VERSION\s+(\S+)\)", ui, "the AccessKit version")
+    ak_sha = one(r"accesskit-c-\$\{VT_ACCESSKIT_VERSION\}\.zip\n\s*URL_HASH SHA256=([0-9a-f]{64})", ui,
+                 "the AccessKit checksum")
     ma = one(r"set\(VT_MINIAUDIO_VERSION\s+(\S+)\)", audio, "the miniaudio version")
     ma_sha = one(r"EXPECTED_HASH SHA256=([0-9a-f]{64})", audio, "the miniaudio checksum")
 
@@ -81,6 +84,9 @@ def main():
         component("freetype", ft, "FTL OR GPL-2.0-only", ft_url, ft_sha,
                   f"pkg:github/freetype/freetype@VER-{ft.replace('.', '-')}"),
         component("harfbuzz", hb, "MIT", hb_url, hb_sha, f"pkg:github/harfbuzz/harfbuzz@{hb}"),
+        component("accesskit-c", ak, "(MIT OR Apache-2.0) AND BSD-3-Clause",
+                  f"https://github.com/AccessKit/accesskit-c/releases/download/{ak}/accesskit-c-{ak}.zip",
+                  ak_sha, f"pkg:github/AccessKit/accesskit-c@{ak}"),
         component("miniaudio", ma, "Unlicense OR MIT-0",
                   f"https://github.com/mackron/miniaudio/releases/tag/{ma}", ma_sha,
                   f"pkg:github/mackron/miniaudio@{ma}"),

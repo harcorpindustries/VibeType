@@ -163,11 +163,15 @@ if(VT_BUILD_UI)
 
   add_library(vt_ui_core STATIC
     src/ui/gpu.c src/ui/font.c src/ui/sysfont.c src/ui/canvas.c src/ui/ui.c src/ui/app.c
+    src/ui/a11y.c
     src/ui/conflict_gpu.c
     ${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_sans_semi.c ${VT_UI_GEN}/font_mono.c
     ${VT_UI_GEN}/font_icons.c)
   target_include_directories(vt_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
   target_link_libraries(vt_ui_core PUBLIC vt_service vt_wgpu vt_freetype vt_harfbuzz)
+  if(VT_HAVE_ACCESSKIT)
+    target_link_libraries(vt_ui_core PUBLIC vt_accesskit)
+  endif()
   if(APPLE)
     target_link_libraries(vt_ui_core PUBLIC "-framework CoreText" "-framework CoreFoundation")
     # Apple's framework headers use C23 enum syntax that -Wpedantic flags.

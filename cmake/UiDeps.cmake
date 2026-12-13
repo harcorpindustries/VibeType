@@ -57,6 +57,54 @@ else()
   target_link_libraries(vt_wgpu INTERFACE Threads::Threads)
 endif()
 
+# AccessKit: tells screen readers about the window's controls (UI
+# Automation, NSAccessibility, AT-SPI). Its C release carries prebuilt static
+# libraries; where it has none for this platform the window builds without
+# it (src/ui/a11y.c then does nothing) and says so.
+option(VT_ACCESSKIT "Tell screen readers about the window (AccessKit)" ON)
+set(VT_ACCESSKIT_VERSION 0.24.0)
+set(VT_HAVE_ACCESSKIT OFF)
+if(VT_ACCESSKIT)
+  FetchContent_Declare(accesskit_c
+    URL https://github.com/AccessKit/accesskit-c/releases/download/${VT_ACCESSKIT_VERSION}/accesskit-c-${VT_ACCESSKIT_VERSION}.zip
+    URL_HASH SHA256=648da01c966ad94aef91d15b3af3ffb1f988c137368608b441e3ca4e949cc186
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR _prebuilt_only) # its CMakeLists builds from Rust source; only the libraries are used
+  FetchContent_MakeAvailable(accesskit_c)
+  set(_ak_arch ${_arch})
+  if(_ak_arch STREQUAL "aarch64")
+    set(_ak_arch arm64)
+  endif()
+  if(WIN32)
+    set(_ak_lib ${accesskit_c_SOURCE_DIR}/lib/windows/${_ak_arch}/msvc/static/accesskit.lib)
+  elseif(APPLE)
+    set(_ak_lib ${accesskit_c_SOURCE_DIR}/lib/macos/${_ak_arch}/static/libaccesskit.a)
+  else()
+    set(_ak_lib ${accesskit_c_SOURCE_DIR}/lib/linux/${_ak_arch}/static/libaccesskit.a)
+  endif()
+  if(EXISTS ${_ak_lib})
+    add_library(vt_accesskit INTERFACE)
+    target_include_directories(vt_accesskit SYSTEM INTERFACE ${accesskit_c_SOURCE_DIR}/include)
+    target_link_libraries(vt_accesskit INTERFACE ${_ak_lib})
+    target_compile_definitions(vt_accesskit INTERFACE VT_HAVE_ACCESSKIT)
+    if(WIN32)
+      target_link_libraries(vt_accesskit INTERFACE bcrypt ntdll propsys runtimeobject
+        uiautomationcore userenv ws2_32 oleaut32 ole32 user32)
+    elseif(APPLE)
+      target_link_libraries(vt_accesskit INTERFACE "-framework AppKit" "-framework Foundation"
+        "-framework CoreFoundation" objc c++)
+    else()
+      find_package(Threads REQUIRED)
+      target_link_libraries(vt_accesskit INTERFACE Threads::Threads ${CMAKE_DL_LIBS} m)
+    endif()
+    set(VT_HAVE_ACCESSKIT ON)
+  else()
+    message(WARNING "AccessKit ${VT_ACCESSKIT_VERSION} has no library for this platform "
+      "(${_ak_lib}); screen readers will not see the window")
+  endif()
+endif()
+message(STATUS "Screen readers (AccessKit): ${VT_HAVE_ACCESSKIT}")
+
 # GLFW for windows and input.
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)

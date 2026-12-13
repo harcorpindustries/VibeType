@@ -104,6 +104,7 @@ typedef struct vt_app {
   float tab_x;          /* where the tab underline is (it springs to the chosen tab) */
   float tab_box[VT_SCREEN_COUNT][2]; /* each tab's label x and width in the top bar */
   float status_box[4];  /* the status light's x, y, w, h in the top bar (opens Check setup) */
+  int focus_in_bar;     /* the keyboard is on a control in the top bar */
   double anim_time;
   int animating;
   int see_through; /* the window can show the desktop behind it */

@@ -13,7 +13,7 @@ IEEE 1012-2024 sets the rigour of V&V by an integrity level from 1 (lowest) to 4
 | Control channel and import gating (`ipc.c`, `config_edit.c`, `interop.c`) | Another local user controls VibeType; a shared chord file runs a command | Major: the security of the user's account | Occasional | **3** |
 | Installers and update (`install/`, `update.c`) | A tampered or broken build is installed | Major: the security of the user's account | Remote | **3** |
 | Service and command line (other parts of `vt_service`) | Status wrong, reload missed | Moderate | Occasional | **2** |
-| Window (`vt_ui_core`, `vibetype-ui`) | Wrong display; a control is unusable | Moderate; for keyboard-only and screen-reader users, the window is unusable | Probable until step 7 | **2** |
+| Window (`vt_ui_core`, `vibetype-ui`) | Wrong display; a control is unusable | Moderate; for keyboard-only and screen-reader users, the window is unusable | Occasional | **2** |
 | Practice, speed test, statistics | Wrong score or count | Minor | Occasional | **1** |
 
 The window counts as level 2 because of accessibility: for some users a control they cannot reach is a full failure.
@@ -48,7 +48,7 @@ The minimum tasks for each integrity level. Each task names its output.
 | Installation | Install, run, update and uninstall on each system | | ✓ | ✓ | The install-test job |
 | Installation | Verify release signatures, checksums and build records | | | ✓ | The release workflow: checksums, SBOM and signed build provenance |
 | Validation | Check screenshots and the demo against the design and the usability goals | | ✓ | ✓ | Screenshots in the pull request |
-| Validation | Accessibility checks: keyboard, screen reader, contrast | | ✓ | ✓ | Tests (step 7) |
+| Validation | Accessibility checks: keyboard, screen reader, contrast | | ✓ | ✓ | `test_a11y`, `tools/gen_tokens.py`; VoiceOver, Narrator and Orca by hand before each release ([accessibility.md](accessibility.md)) |
 | Operation | Monitor reported problems; `vibetype doctor` | ✓ | ✓ | ✓ | Issues |
 | Maintenance | Repeat the tasks for the level of each part a change touches | ✓ | ✓ | ✓ | As above |
 

@@ -24,7 +24,7 @@ It is the testing part of the [V&V plan](vv-plan.md). Requirements and their tes
 | Memory and undefined behaviour | All unit and integration tests under AddressSanitizer and UndefinedBehaviorSanitizer | The `sanitizers` job | Clang |
 | Fuzzing | The parsers for input from other people: chord files, CSV and Plover imports, chord keys, sequences, macros and Plover strokes | `fuzz/`; the `fuzz` workflow (5 minutes per change to them, an hour daily) | libFuzzer with AddressSanitizer and UBSan, through ClusterFuzzLite |
 | Performance | Chord lookup speed in each SIMD path | `bench/bench_scan.c`, run in CI | — |
-| Accessibility (from step 7) | Contrast, keyboard operation, focus order, target size, colour use, names and roles | New tests in `tests/` | AccessKit tree inspection, screenshot analysis |
+| Accessibility | Contrast, keyboard operation, focus order, target size, colour use, names and roles | `test_a11y`, `tools/gen_tokens.py` (contrast), `test_ui_anim` (reduced motion) | The tree AccessKit is given, inspected with its own description; VoiceOver, Narrator and Orca by hand before each release |
 
 ## 3. Test design techniques (ISO/IEC/IEEE 29119-4:2021)
 

@@ -831,8 +831,10 @@ void vt_app_shutdown(vt_app *a) {
 
 int vt_app_captures_keys(const vt_app *a) {
   /* recording a chord takes every key; the palette and text fields (the
-   * speed test's custom text) take typing when they have it */
+   * speed test's custom text) take typing when they have it, and so does a
+   * control the keyboard moved to (Shift+Tab; Esc goes back) */
   if (a->recording) return 1;
+  if (a->ui.focus && a->ui.focus_visible) return 0;
   if (a->palette_open || a->setup_open || a->import_open ||
       (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker))
     return 0;
@@ -1328,6 +1330,7 @@ static float after_heading(vt_app *a, float x, const char *heading) {
 
 static void label(vt_app *a, int font, float x, float y, const char *s, uint32_t c) {
   cv_text(a->ui.cv, font, x, y, s, c);
+  ui_text_node(&a->ui, font, x, y, s); /* screen readers read it too */
 }
 
 static void keys_text(const vt_entry *e, char *out, size_t cap) {
@@ -1688,7 +1691,7 @@ static void import_panel(vt_app *a, float w, float h) {
     fy += 30.0f;
   }
   fy += 12.0f;
-  u->focus = fid;
+  if (!u->focus_visible || !u->focus) u->focus = fid; /* unless Tab took it elsewhere */
   go = ui_text_field(u, fid, px + 24.0f, fy, pw - 48.0f, 38.0f, a->f_import, sizeof(a->f_import),
                      "Path to the file, e.g. ~/Downloads/chords.csv", 1);
   fy += 50.0f;
@@ -1787,7 +1790,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   {
     /* right after the heading, on its baseline */
     float sx = x + 20.0f + vt_text_width(u->cv->fonts, VT_FONT_HEAD, "Add a chord") + 16.0f;
-    cv_clip_push(u->cv, sx, fy + 10.0f, x + w - 20.0f - 200.0f - sx, 24.0f);
+    cv_clip_push(u->cv, sx, fy + 10.0f, x + w - 20.0f - 200.0f - sx, 32.0f); /* room for descenders */
     label(a, VT_FONT_SMALL, sx, fy + 20.0f, sub, a->dict_error[0] ? u->th.bad : u->th.text_dim);
   }
   cv_clip_pop(u->cv);
@@ -1806,6 +1809,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
       if (a->recording) rec_finish(a, a->n_rec > 0);
       else vt_app_record(a);
     }
+    ui_describe(u, ui_id("f_rec", 0), a->recording ? "Stop recording" : "Record keys", NULL);
     {
       float pulse = a->recording ? 0.6f + 0.4f * sinf((float)a->now * 6.0f) : 1.0f;
       int pl = u->cv->layer;
@@ -1976,7 +1980,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
                ry + 9.0f, "pack", ui_fade(u->th.glass, 0.4f + 0.6f * rh),
                ui_fade(u->th.text_dim, 0.4f + 0.6f * rh));
     } else if (ui_icon_button(u, ui_id("del", (int)i), x + w - 52.0f, ry + 6.0f, 30.0f, 28.0f,
-                              VT_ICON_CLOSE, rh, 1)) {
+                              VT_ICON_CLOSE, "Delete chord", rh, 1)) {
       char err[512], msg[200];
       char *before = vt_read_file(a->config_path, NULL);
       (void)snprintf(msg, sizeof(msg), "Removed %.150s", keys);
@@ -2062,6 +2066,7 @@ static void lesson_words(const vt_app *a, int l, char *out, size_t cap) {
 static int chevron_button(vt_app *a, uint32_t id, float x, float y, int dir, int enabled) {
   vt_ui *u = &a->ui;
   int hit = ui_button(u, id, x, y, 34.0f, 34.0f, "", 0);
+  ui_describe(u, id, dir < 0 ? "Previous" : "Next", NULL);
   uint32_t c = enabled ? u->th.text : u->th.text_3;
   cv_layer(u->cv, 1); /* over the button's lens */
   cv_icon(u->cv, dir < 0 ? VT_ICON_ARROW_BACK : VT_ICON_ARROW_FORWARD, 0, x + 17.0f, y + 17.0f, c);
@@ -2296,8 +2301,10 @@ static void lesson_panel(vt_app *a, float w, float h) {
     char head[32], words[200], best[64];
     if (ty + th < gy || ty > gy + gh) continue;
     hov = ui_hover(u, tx, ty, tw, th) && ui_hover(u, px, gy, pw, gh);
-    if (hov) u->cursor = UI_CURSOR_HAND;
-    if (hov && u->in.mouse_released) pick = l;
+    (void)snprintf(head, sizeof(head), "Lesson %d", l + 1);
+    if (ui_control(u, id, UI_ROLE_LIST_ITEM, tx, ty, tw, th, head, VT_R_SM) &&
+        (hov || ui_activated(u, id)))
+      pick = l;
     hv = ui_hover_anim(u, id, hov);
     cv_rect(cv, tx, ty, tw, th, VT_R_SM,
             a->pmode == VT_PRACTICE_LESSON && l == a->lesson
@@ -2305,7 +2312,6 @@ static void lesson_panel(vt_app *a, float w, float h) {
                 : ui_mix(u->th.glass, u->th.glass_hi, hv));
     if (l == next && !r->done)
       cv_rect(cv, tx + 12.0f, ty + th - 4.0f, tw - 24.0f, 3.0f, 1.5f, u->th.accent);
-    (void)snprintf(head, sizeof(head), "Lesson %d", l + 1);
     label(a, VT_FONT_BODY, tx + 14.0f, ty + 12.0f, head, tc);
     if (r->done) check_mark(a, tx + tw - 34.0f, ty + 12.0f, 1);
     else if (l == next)
@@ -2689,7 +2695,7 @@ static void palette(vt_app *a, float w, float h) {
   }
   cv_layer(cv, 1);
   overlay(a, w, h, px, py, pw, ph, 1);
-  u->focus = fid; /* typing goes here */
+  if (!u->focus_visible || !u->focus) u->focus = fid; /* typing goes here */
   if (ui_text_field(u, fid, px + 14.0f, py + 14.0f, pw - 28.0f, 38.0f, a->palette_q,
                     sizeof(a->palette_q), "Search pages, actions and chords", 0) && n > 0)
     run = a->palette_sel;
@@ -2698,6 +2704,16 @@ static void palette(vt_app *a, float w, float h) {
     int hov = ui_hover(u, px + 8.0f, ry, pw - 16.0f, 38.0f);
     if (hov && (u->in.mx != lmx || u->in.my != lmy)) a->palette_sel = i;
     if (hov && u->in.mouse_released) run = i;
+    {
+      uint32_t rid = ui_id("pal_row", i);
+      ui_node *nd = ui_node_add(u, rid, UI_ROLE_LIST_ITEM, px + 8.0f, ry, pw - 16.0f, 38.0f,
+                                items[i].label);
+      if (nd) {
+        nd->flags &= (uint8_t)~UI_NODE_FOCUSABLE; /* Up and Down in the field choose */
+        if (i == a->palette_sel) nd->flags |= UI_NODE_SELECTED;
+      }
+      if (u->at_click == rid) run = i;
+    }
     if (i == a->palette_sel) cv_rect(cv, px + 8.0f, ry, pw - 16.0f, 38.0f, VT_R_SM, u->th.glass_hi);
     draw_icon(cv,
               items[i].kind == PAL_GOTO     ? items[i].arg
@@ -2726,13 +2742,16 @@ static void palette(vt_app *a, float w, float h) {
 static int tt_opt(vt_app *a, uint32_t id, float *x, float y, const char *text, int on) {
   vt_ui *u = &a->ui;
   float tw = vt_text_width(u->cv->fonts, VT_FONT_BODY, text), hv;
-  int hover = ui_hover(u, *x - 6.0f, y - 4.0f, tw + 12.0f, 26.0f), clicked = 0;
-  if (hover) u->cursor = UI_CURSOR_HAND;
-  if (hover && u->in.mouse_pressed) u->active = id;
-  if (u->active == id && u->in.mouse_released && hover) clicked = 1;
+  int hover = ui_hover(u, *x - 6.0f, y - 4.0f, tw + 12.0f, 26.0f), clicked;
+  clicked = ui_control(u, id, UI_ROLE_SEGMENT, *x - 6.0f, y - 4.0f, tw + 12.0f, 26.0f, text,
+                       HARC_RADIUS_BTN_SM);
+  {
+    ui_node *n = ui_node_find(u, id);
+    if (n && on) n->flags |= UI_NODE_SELECTED;
+  }
   hv = ui_hover_anim(u, id, hover);
-  label(a, VT_FONT_BODY, *x, y, text,
-        on ? u->th.text : ui_mix(u->th.text_3, u->th.text_dim, hv));
+  cv_text(u->cv, VT_FONT_BODY, *x, y, text,
+          on ? u->th.text : ui_mix(u->th.text_3, u->th.text_dim, hv));
   if (on) cv_rect(u->cv, *x, y + 21.0f, tw, 2.0f, VT_R_NONE, u->th.accent);
   *x += tw + 18.0f;
   return clicked;
@@ -3666,7 +3685,7 @@ static void setup_panel(vt_app *a, float w, float h) {
     if (r == 3) {
       if (strlen(a->setup_typed) > 40) memmove(a->setup_typed, a->setup_typed + 20,
                                                strlen(a->setup_typed + 20) + 1);
-      u->focus = fid;
+      if (!u->focus_visible || !u->focus) u->focus = fid; /* unless Tab took it elsewhere */
       ui_text_field(u, fid, px + 60.0f, ry + 66.0f, pw - 84.0f - 170.0f + 150.0f, 38.0f,
                     a->setup_typed, sizeof(a->setup_typed), "Type here", 0);
     }
@@ -3946,7 +3965,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
            (double)a->set_window);
   label(a, VT_FONT_BODY, x + 20.0f, cy + 50.0f, tmp, u->th.text);
   if (ui_slider(u, ui_id("s_win", 0), x + 20.0f, cy + 72.0f, w - 40.0f, &a->set_window, 20.0f,
-                200.0f)) {
+                200.0f, "Chord window, ms")) {
     a->set_window = floorf(a->set_window + 0.5f);
     a->settings_dirty = 1;
   }
@@ -3954,7 +3973,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
            (double)a->set_overlap);
   label(a, VT_FONT_BODY, x + 20.0f, cy + 100.0f, tmp, u->th.text);
   if (ui_slider(u, ui_id("s_ovl", 0), x + 20.0f, cy + 122.0f, w - 40.0f, &a->set_overlap, 0.0f,
-                120.0f)) {
+                120.0f, "Minimum hold, ms")) {
     a->set_overlap = floorf(a->set_overlap + 0.5f);
     a->settings_dirty = 1;
   }
@@ -4075,7 +4094,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
                (double)a->transparency);
       label(a, VT_FONT_BODY, x + 20.0f, cy + 50.0f, tmp, u->th.text);
       if (ui_slider(u, ui_id("s_transp", 0), x + 20.0f, cy + 74.0f, w - 40.0f, &a->transparency,
-                    0.0f, 100.0f)) {
+                    0.0f, 100.0f, "Transparency, %")) {
         a->transparency = floorf(a->transparency + 0.5f);
         a->transparency_dirty = 1;
       }
@@ -4129,7 +4148,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     (void)snprintf(tmp, sizeof(tmp), "Volume: %.0f %%", (double)a->set_sound_volume);
     label(a, VT_FONT_BODY, x + 20.0f, cy + 92.0f, tmp, u->th.text);
     if (ui_slider(u, ui_id("s_sound_vol", 0), x + 20.0f, cy + 116.0f, w - 40.0f,
-                  &a->set_sound_volume, 0.0f, 100.0f)) {
+                  &a->set_sound_volume, 0.0f, 100.0f, "Volume, %")) {
       a->set_sound_volume = floorf(a->set_sound_volume + 0.5f);
       a->sound_volume_dirty = 1;
     }
@@ -4234,6 +4253,13 @@ static void scroll_page(vt_app *a, float x, float w, float h, float content_bott
   if (ui_hover(u, x, 0.0f, w, h) && u->in.wheel != 0.0f) {
     a->page_scroll[s] -= u->in.wheel * 40.0f;
   }
+  if (u->focus_visible && u->focus && max > 0.0f && !a->focus_in_bar && !a->palette_open &&
+      !a->setup_open && !a->import_open && !(s == VT_SCREEN_PRACTICE && a->lesson_picker)) {
+    /* keep the control the keyboard is on in view */
+    float fy = u->focus_box[1], fh = u->focus_box[3];
+    if (fy < VT_UI_BAR_H + 8.0f) a->page_scroll[s] -= VT_UI_BAR_H + 8.0f - fy;
+    else if (fy + fh > h - 8.0f) a->page_scroll[s] += fy + fh - (h - 8.0f);
+  }
   if (a->page_scroll[s] > max) a->page_scroll[s] = max;
   if (a->page_scroll[s] < 0.0f) a->page_scroll[s] = 0.0f;
   if (max > 0.0f) {
@@ -4264,6 +4290,7 @@ static void top_bar(vt_app *a, float w, float pad) {
   const float mid = VT_UI_BAR_H * 0.5f, tab_h = HARC_SIZE_TAP;
   float x, rx, tx[VT_SCREEN_COUNT], tw[VT_SCREEN_COUNT], ix, iw;
   int i, waiting = !strcmp(a->state, "waiting"), down = waiting || !strcmp(a->state, "offline");
+  int first = u->nnodes, k;
   /* Whether to draw another frame is decided afresh from here on: anything
    * still moving (the underline, hovers, the page) sets it again. */
   a->animating = 0;
@@ -4304,7 +4331,7 @@ static void top_bar(vt_app *a, float w, float pad) {
   /* the right side, from the edge in: search, the status light, fix it */
   rx = w - pad - HARC_SIZE_TAP;
   if (ui_icon_button(u, ui_id("bar_search", 0), rx, mid - tab_h * 0.5f, HARC_SIZE_TAP, tab_h,
-                     VT_ICON_SEARCH, 1.0f, 0)) {
+                     VT_ICON_SEARCH, "Search (" VT_PALETTE_KEYS ")", 1.0f, 0)) {
     a->palette_open = 1;
     a->palette_q[0] = '\0';
     a->palette_sel = 0;
@@ -4315,6 +4342,7 @@ static void top_bar(vt_app *a, float w, float pad) {
                  : (!strcmp(a->state, "offline") ? u->th.bad : u->th.warn);
     float sw = 10.0f + HARC_SPACE_2 + vt_text_width(cv->fonts, VT_FONT_SMALL, word) + 2.0f * HARC_SPACE_3;
     uint32_t lid = ui_id("status_light", 0);
+    char name[96];
     int hov;
     float hv;
     rx -= HARC_SPACE_2 + sw;
@@ -4324,9 +4352,10 @@ static void top_bar(vt_app *a, float w, float pad) {
     a->status_box[3] = tab_h;
     hov = ui_hover(u, rx, mid - tab_h * 0.5f, sw, tab_h);
     hv = ui_hover_anim(u, lid, hov);
-    if (hov) u->cursor = UI_CURSOR_HAND;
-    if (hov && u->in.mouse_pressed) u->active = lid;
-    if (u->active == lid && u->in.mouse_released && hov) vt_app_setup(a, 1);
+    (void)snprintf(name, sizeof(name), "%s, check setup", word);
+    if (ui_control(u, lid, UI_ROLE_BUTTON, rx, mid - tab_h * 0.5f, sw, tab_h, name,
+                   HARC_RADIUS_BTN_SM))
+      vt_app_setup(a, 1);
     if (hv > 0.0f) cv_rect(cv, rx, mid - tab_h * 0.5f, sw, tab_h, HARC_RADIUS_BTN_SM, ui_fade(u->th.glass, hv));
     /* the light: colour plus the word, never colour alone */
     cv_rect(cv, rx + HARC_SPACE_3, mid - 5.0f, 10.0f, 10.0f, 5.0f, c);
@@ -4348,6 +4377,10 @@ static void top_bar(vt_app *a, float w, float pad) {
       fix_service(a, waiting);
   }
   cv_translate(cv, 0.0f, 0.0f);
+  /* is the keyboard up here? (then the page does not scroll to it) */
+  a->focus_in_bar = 0;
+  for (k = first; k < u->nnodes; k++)
+    if (u->focus && u->nodes[k].id == u->focus) a->focus_in_bar = 1;
 }
 
 void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, float h) {
@@ -4390,6 +4423,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     saved_in = u->in;
     if (a->palette_open || a->setup_open || a->import_open ||
         (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker)) {
+      u->inert = 1; /* hidden from screen readers and out of the Tab order */
       u->in.mx = u->in.my = -10000.0f;
       u->in.mouse_pressed = u->in.mouse_released = 0;
       u->in.wheel = 0.0f;
@@ -4456,6 +4490,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
     cv_set_alpha(cv, 1.0f);
   }
   u->in = saved_in;
+  u->inert = 0;
   if (a->screen == VT_SCREEN_PRACTICE && !a->palette_open) lesson_panel(a, w, h);
   setup_panel(a, w, h);
   import_panel(a, w, h);
