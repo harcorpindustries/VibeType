@@ -77,7 +77,7 @@ typedef struct vt_shape_slot {
 #define VT_GLYPH_SLOTS 4096
 #define VT_SHAPE_SLOTS 2048
 #define VT_SHAPE_GLYPHS 65536
-#define VT_SHAPE_TEXT (256u * 1024u)
+#define VT_SHAPE_TEXT ((size_t)256 * 1024)
 
 typedef struct vt_fonts {
   float scale;

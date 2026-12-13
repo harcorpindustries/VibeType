@@ -105,6 +105,7 @@ typedef struct fc_api {
   int (*get_string)(void *, const char *, int, unsigned char **);
   int (*get_integer)(void *, const char *, int, int *);
   void (*pattern_destroy)(void *);
+  void (*config_destroy)(void *);
 } fc_api;
 
 static int fc_load(fc_api *fc) {
@@ -122,10 +123,11 @@ static int fc_load(fc_api *fc) {
   FC_SYM(get_string, "FcPatternGetString");
   FC_SYM(get_integer, "FcPatternGetInteger");
   FC_SYM(pattern_destroy, "FcPatternDestroy");
+  FC_SYM(config_destroy, "FcConfigDestroy");
 #undef FC_SYM
   if (!fc->init || !fc->pattern_create || !fc->add_string || !fc->add_integer ||
       !fc->substitute || !fc->default_substitute || !fc->match || !fc->get_string ||
-      !fc->get_integer || !fc->pattern_destroy) {
+      !fc->get_integer || !fc->pattern_destroy || !fc->config_destroy) {
     (void)dlclose(fc->lib);
     fc->lib = NULL;
     return -1;
@@ -220,8 +222,9 @@ int vt_sysfont_find(int which, char *path, size_t cap, int *index) {
     }
     fc.pattern_destroy(pat);
   }
-  /* The configuration stays loaded: fontconfig keeps it for the process. */
-  (void)dlclose(fc.lib);
+  if (config) fc.config_destroy(config);
+  /* fontconfig stays loaded: unloading a library that keeps process-wide
+   * state is not safe. */
   return rc;
 }
 #endif
