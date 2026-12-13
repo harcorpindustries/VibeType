@@ -48,19 +48,19 @@ static void shot(vt_app *a, const char *dir, const char *name, float mx, float m
   f.overlay_cmds = g_cv.overlay_cmds;
   f.clear = a->ui.th.bg;
   if (vt_gpu_render_offscreen(&g_gpu, w, h, g_cv.v, g_cv.nv, g_cv.cmds, g_cv.ncmd, &f, g_img) != 0) {
-    fprintf(stderr, "render failed: %s\n", name);
+    (void)fprintf(stderr, "render failed: %s\n", name);
     exit(1);
   }
-  snprintf(path, sizeof(path), "%s/%s.png", dir, name);
+  (void)snprintf(path, sizeof(path), "%s/%s.png", dir, name);
   write_png(path, g_img, w, h);
   printf("wrote %s\n", path);
 }
 
 static void fake_service(vt_app *a) {
   a->service_up = 1;
-  snprintf(a->state, sizeof(a->state), "running");
-  snprintf(a->backend, sizeof(a->backend), "%s", vt_platform_name());
-  snprintf(a->simd, sizeof(a->simd), "avx2");
+  (void)snprintf(a->state, sizeof(a->state), "running");
+  (void)snprintf(a->backend, sizeof(a->backend), "%s", vt_platform_name());
+  (void)snprintf(a->simd, sizeof(a->simd), "avx2");
   a->fired = 1432;
   a->input_error[0] = '\0';
   a->setup_verified = 1;
@@ -69,7 +69,7 @@ static void fake_service(vt_app *a) {
 
 static void write_config(const char *path, const char *text) {
   if (vt_write_file(path, text, strlen(text)) != 0) {
-    fprintf(stderr, "cannot write %s\n", path);
+    (void)fprintf(stderr, "cannot write %s\n", path);
     exit(1);
   }
 }
@@ -88,11 +88,12 @@ int main(int argc, char **argv) {
       "[[sequence]]\nkeys = \"; g c\"\naction = \"shell\"\ncommand = \"git commit\"\n";
   const char *out = argc > 1 ? argv[1] : "shots";
   char dir[600], path[1200], err[512];
-  vt_app *a = (vt_app *)calloc(1, sizeof(vt_app));
+  static vt_app app; /* zeroed, and lives as long as the program */
+  vt_app *a = &app;
   int i;
 
-  if (!a || vt_gpu_init(&g_gpu, NULL, 0, err, sizeof(err)) != 0) {
-    fprintf(stderr, "no GPU: %s\n", err);
+  if (vt_gpu_init(&g_gpu, NULL, 0, err, sizeof(err)) != 0) {
+    (void)fprintf(stderr, "no GPU: %s\n", err);
     return 1;
   }
   g_img = (uint8_t *)malloc((size_t)(LW * SCALE) * (size_t)(LH * SCALE) * 4u);
@@ -102,9 +103,9 @@ int main(int argc, char **argv) {
   crc_init();
   vt_mkdirs(out);
 
-  snprintf(dir, sizeof(dir), "%s/demo-config", out);
+  (void)snprintf(dir, sizeof(dir), "%s/demo-config", out);
   vt_mkdirs(dir);
-  snprintf(path, sizeof(path), "%s/chords.toml", dir);
+  (void)snprintf(path, sizeof(path), "%s/chords.toml", dir);
 
   /* 0. a brand-new install: nothing to practice yet */
   write_config(path, "[settings]\nwindow_ms = 50\n");
@@ -125,21 +126,21 @@ int main(int argc, char **argv) {
   a->now = 100.0;
   /* Show the path a real install uses (the file is not reloaded while the
    * demo status is pinned). */
-  snprintf(a->config_path, sizeof(a->config_path), "~/.config/vibetype/chords.toml");
+  (void)snprintf(a->config_path, sizeof(a->config_path), "~/.config/vibetype/chords.toml");
 
   /* 1. chords list */
   a->screen = VT_SCREEN_CHORDS;
   shot(a, out, "chords", -100.0f, -100.0f);
 
   /* 2. adding a chord */
-  snprintf(a->f_keys, sizeof(a->f_keys), "c+l+;");
-  snprintf(a->f_output, sizeof(a->f_output), "Can I call you back later?");
+  (void)snprintf(a->f_keys, sizeof(a->f_keys), "c+l+;");
+  (void)snprintf(a->f_output, sizeof(a->f_output), "Can I call you back later?");
   shot(a, out, "add-chord", 1040.0f, 189.0f);
   a->f_keys[0] = a->f_output[0] = '\0';
 
   /* 2b. importing chords from a file */
   a->import_open = 1;
-  snprintf(a->f_import, sizeof(a->f_import), "~/Downloads/team-chords.csv");
+  (void)snprintf(a->f_import, sizeof(a->f_import), "~/Downloads/team-chords.csv");
   shot(a, out, "import", -100.0f, -100.0f);
   a->import_open = 0;
   a->f_import[0] = '\0';
@@ -152,7 +153,7 @@ int main(int argc, char **argv) {
     if (a->import_cmds) {
       memcpy(a->import_cmds, cmds, sizeof(cmds));
       a->n_import_cmds = 3;
-      snprintf(a->import_cmds_path, sizeof(a->import_cmds_path), "team-chords.csv");
+      (void)snprintf(a->import_cmds_path, sizeof(a->import_cmds_path), "team-chords.csv");
       a->import_open = 1;
       shot(a, out, "import-commands", -100.0f, -100.0f);
       a->import_open = 0;
@@ -166,7 +167,7 @@ int main(int argc, char **argv) {
   /* 2c. Undo, after an import or a delete */
   a->undo_before = (char *)calloc(1, 1);
   a->undo_after = (char *)calloc(1, 1);
-  snprintf(a->undo_msg, sizeof(a->undo_msg), "Removed c+l+;");
+  (void)snprintf(a->undo_msg, sizeof(a->undo_msg), "Removed c+l+;");
   a->undo_until = a->now + 5.0;
   shot(a, out, "undo", -100.0f, -100.0f);
   free(a->undo_before);
@@ -189,7 +190,7 @@ int main(int argc, char **argv) {
   a->total_ms = 33.0 * 486.0;
   a->streak = 6;
   a->best_streak = 11;
-  snprintf(a->result, sizeof(a->result), "Correct  412 ms");
+  (void)snprintf(a->result, sizeof(a->result), "Correct  412 ms");
   a->result_ok = 1;
   a->result_time = a->now - 0.5;
   {
@@ -212,7 +213,7 @@ int main(int argc, char **argv) {
     for (k = 0; k < 256 && nk < 2; k++)
       if (vt_keyset_has(ks, (uint8_t)k)) {
         const char *nm = vt_key_name((uint8_t)k);
-        snprintf(names[nk], sizeof(names[nk]), "%s", nm ? nm : "?");
+        (void)snprintf(names[nk], sizeof(names[nk]), "%s", nm ? nm : "?");
         if (names[nk][0] >= 'a' && names[nk][0] <= 'z' && !names[nk][1])
           names[nk][0] = (char)(names[nk][0] - 32);
         nk++;
@@ -222,7 +223,7 @@ int main(int argc, char **argv) {
     memset(a->ui.mark_bad, 0, sizeof(a->ui.mark_bad));
     if (last >= 0) a->ui.mark_late[last >> 6] |= 1ull << (last & 63);
     a->ui.mark_t = a->now - 0.05;
-    snprintf(a->result, sizeof(a->result), "Too far apart: %s came 140 ms after %s (needs under 50 ms)",
+    (void)snprintf(a->result, sizeof(a->result), "Too far apart: %s came 140 ms after %s (needs under 50 ms)",
              nk > 1 ? names[1] : "?", names[0]);
     a->result_ok = 0;
     a->result_time = a->now - 0.3;
@@ -314,7 +315,7 @@ int main(int argc, char **argv) {
     a->dict.settings.stats_enabled = 1;
     for (d = 13; d >= 0; d--) {
       vt_stats_day *day = vt_stats_day_for(&a->stats, now - (time_t)d * 86400);
-      day->chords = (uint64_t)(120 + (13 - d) * 22 + (d % 3) * 35);
+      day->chords = 120u + (uint64_t)(13 - d) * 22u + (uint64_t)(d % 3) * 35u;
       day->chars = day->chords * 5u;
       day->saved = day->chords * 3u;
       day->keys = 9000u + (uint64_t)d * 150u;
@@ -323,7 +324,7 @@ int main(int argc, char **argv) {
       int j;
       /* counted on an older day, so today's bar keeps its demo value */
       for (j = 0; j < 400 - k * 70; j++)
-        vt_stats_add_chord(&a->stats, top[k], outs[k], 0, 0, now - 60 * 86400);
+        vt_stats_add_chord(&a->stats, top[k], outs[k], 0, 0, now - (time_t)60 * 86400);
     }
     {
       static const char *const text = "the quick brown fox jumps over the lazy dog and then "
@@ -365,7 +366,7 @@ int main(int argc, char **argv) {
   a->screen = VT_SCREEN_HOME;
   shot(a, out, "home", -100.0f, -100.0f);
   a->palette_open = 1;
-  snprintf(a->palette_q, sizeof(a->palette_q), "th");
+  (void)snprintf(a->palette_q, sizeof(a->palette_q), "th");
   a->palette_sel = 0;
   shot(a, out, "palette", -100.0f, -100.0f);
   a->palette_open = 0;
@@ -376,7 +377,7 @@ int main(int argc, char **argv) {
   vt_app_setup(a, 1);
   a->next_poll = 1e12;
   a->next_checks = 1e12;
-  snprintf(a->setup_typed, sizeof(a->setup_typed), "hello there");
+  (void)snprintf(a->setup_typed, sizeof(a->setup_typed), "hello there");
   a->setup_local = 11;
   a->setup_last_type = a->now;
   a->keys = 512;
@@ -384,7 +385,7 @@ int main(int argc, char **argv) {
   vt_app_setup(a, 0);
 
   vt_app_shutdown(a);
-  free(a);
+  /* a is static: nothing to free */
   free(g_img);
   cv_free(&g_cv);
   vt_fonts_free(&g_fonts);

@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define VT_IPC_MAX_RESPONSE (256 * 1024)
+#define VT_IPC_MAX_RESPONSE ((size_t)256 * 1024)
 
 /* Fills resp (NUL-terminated, at most cap bytes) for one command line. */
 typedef void (*vt_ipc_handler)(void *ud, const char *cmd, char *resp, size_t cap);

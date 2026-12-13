@@ -3,6 +3,8 @@
 #endif
 #include "vibetype/stats.h"
 
+#include "vibetype/num.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,7 +58,7 @@ static vt_stats_day *day_named(vt_stats *s, const char *date) {
   memmove(&s->days[i + 1], &s->days[i], (s->n_days - i) * sizeof(*d));
   d = &s->days[i];
   memset(d, 0, sizeof(*d));
-  snprintf(d->date, sizeof(d->date), "%.10s", date);
+  (void)snprintf(d->date, sizeof(d->date), "%.10s", date);
   s->n_days++;
   return d;
 }
@@ -127,7 +129,7 @@ static vt_stats_word *word_named(vt_stats *s, const char *word) {
   }
   w = &s->words[s->n_words++];
   memset(w, 0, sizeof(*w));
-  snprintf(w->word, sizeof(w->word), "%s", word);
+  (void)snprintf(w->word, sizeof(w->word), "%s", word);
   return w;
 }
 
@@ -167,32 +169,36 @@ int vt_stats_save(vt_stats *s, const char *path) {
   FILE *f;
   size_t i;
   int ok;
-  snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+  (void)snprintf(tmp, sizeof(tmp), "%s.tmp", path);
   f = fopen(tmp, "wb");
   if (!f) return -1;
-  fprintf(f, "# VibeType statistics: counts only (no text, no key order; words only\n"
+  (void)fprintf(f, "# VibeType statistics: counts only (no text, no key order; words only\n"
             "# from the built-in list of common words).\n");
   for (i = 0; i < s->n_days; i++) {
     const vt_stats_day *d = &s->days[i];
-    fprintf(f, "day\t%s\t%llu\t%llu\t%llu\t%llu\n", d->date, (unsigned long long)d->keys,
+    (void)fprintf(f, "day\t%s\t%llu\t%llu\t%llu\t%llu\n", d->date, (unsigned long long)d->keys,
             (unsigned long long)d->chords, (unsigned long long)d->chars,
             (unsigned long long)d->saved);
   }
   for (i = 0; i < 256; i++)
     if (s->key_counts[i])
-      fprintf(f, "key\t%u\t%llu\n", (unsigned)i, (unsigned long long)s->key_counts[i]);
+      (void)fprintf(f, "key\t%u\t%llu\n", (unsigned)i, (unsigned long long)s->key_counts[i]);
   for (i = 0; i < s->n_chords; i++) {
     char spec[128], out[128];
     clean(s->chords[i].spec, spec, sizeof(spec));
     clean(s->chords[i].output, out, sizeof(out));
-    fprintf(f, "chord\t%s\t%llu\t%s\n", spec, (unsigned long long)s->chords[i].count, out);
+    (void)fprintf(f, "chord\t%s\t%llu\t%s\n", spec, (unsigned long long)s->chords[i].count, out);
   }
   for (i = 0; i < s->n_words; i++)
     if (s->words[i].count)
-      fprintf(f, "word\t%s\t%llu\n", s->words[i].word, (unsigned long long)s->words[i].count);
-  ok = fclose(f) == 0;
-  if (!ok) return -1;
-  remove(path);
+      (void)fprintf(f, "word\t%s\t%llu\n", s->words[i].word, (unsigned long long)s->words[i].count);
+  ok = !ferror(f); /* any failed write above */
+  ok = (fclose(f) == 0) && ok;
+  if (!ok) {
+    (void)remove(tmp);
+    return -1;
+  }
+  (void)remove(path);
   if (rename(tmp, path) != 0) return -1;
   s->dirty = 0;
   return 0;
@@ -205,7 +211,8 @@ int vt_stats_load(vt_stats *s, const char *path) {
   while (fgets(line, sizeof(line), f)) {
     char *fields[6], *p = line;
     int n = 0;
-    line[strcspn(line, "\r\n")] = '\0';
+    char *eol = strpbrk(line, "\r\n");
+    if (eol) *eol = '\0';
     while (n < 6) {
       fields[n++] = p;
       p = strchr(p, '\t');
@@ -231,7 +238,7 @@ int vt_stats_load(vt_stats *s, const char *path) {
       if (w) w->count = strtoull(fields[2], NULL, 10);
     }
   }
-  fclose(f);
+  (void)fclose(f);
   s->dirty = 0;
   return 0;
 }
@@ -240,8 +247,8 @@ int vt_speed_append(const char *path, const vt_speed_result *r) {
   FILE *f = fopen(path, "ab");
   int ok;
   if (!f) return -1;
-  fprintf(f, "%lld\t%.1f\t%.1f\t%d\n", (long long)r->when, r->wpm, r->accuracy, r->chords);
-  ok = fclose(f) == 0;
+  ok = fprintf(f, "%lld\t%.1f\t%.1f\t%d\n", (long long)r->when, r->wpm, r->accuracy, r->chords) > 0;
+  ok = (fclose(f) == 0) && ok;
   return ok ? 0 : -1;
 }
 
@@ -250,13 +257,18 @@ size_t vt_speed_load(const char *path, vt_speed_result *out, size_t cap) {
   char line[256];
   size_t n = 0;
   if (!f || cap == 0) {
-    if (f) fclose(f);
+    if (f) (void)fclose(f);
     return 0;
   }
   while (fgets(line, sizeof(line), f)) {
     vt_speed_result r;
     long long when;
-    if (sscanf(line, "%lld\t%lf\t%lf\t%d", &when, &r.wpm, &r.accuracy, &r.chords) != 4) continue;
+    const char *q = line;
+    char *eol = strpbrk(line, "\r\n");
+    if (eol) *eol = '\0';
+    if (!vt_read_i64(&q, &when) || !vt_read_double(&q, &r.wpm) ||
+        !vt_read_double(&q, &r.accuracy) || !vt_read_int(&q, &r.chords))
+      continue;
     r.when = (time_t)when;
     if (n == cap) { /* keep the most recent: drop the oldest */
       memmove(out, out + 1, (cap - 1) * sizeof(*out));
@@ -264,6 +276,6 @@ size_t vt_speed_load(const char *path, vt_speed_result *out, size_t cap) {
     }
     out[n++] = r;
   }
-  fclose(f);
+  (void)fclose(f);
   return n;
 }

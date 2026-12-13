@@ -14,6 +14,19 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - `CONTRIBUTING.md`, `DESIGN.md`, `SECURITY.md` and this changelog.
 - An architecture description, a requirements list, a test plan and a V&V plan in `docs/`.
 - A pull request checklist, plus CI checks for pull request titles and for requirement traceability.
+- Every release file now comes with signed build provenance (SLSA Build Level 2); check one with `gh attestation verify <file> --repo harcorpindustries/VibeType`.
+- Each release includes a software bill of materials, `vibetype-<version>.cdx.json` (CycloneDX 1.6).
+- A threat model that checks VibeType against all of the 2025 CWE Top 25 (`docs/threat-model.md`).
+- CI runs SEI CERT C static analysis, measures test coverage (at least 85% of the engine's lines), runs OpenSSF Scorecard, and keeps GitHub Actions pinned and up to date.
+- New tests: the control channel refuses other users, the installers refuse unchecked downloads, saving keeps a symbolic link, and the engine adds under 1 ms per key.
+
+### Fixed
+
+- The chord pop-up could write past its buffer if an action name were very long.
+- A damaged practice progress file could make the window read before the start of its chord list.
+- Practice and statistics files are read with checked number parsing, so a damaged line is skipped instead of read as 0.
+- Statistics saves now report a failed write instead of keeping a partial file.
+- `vibetype start` and `vibetype uninstall` refuse an install folder whose name contains a quote, as `vibetype update` already did.
 
 ## [0.19.1] - 2026-12-05
 

@@ -330,17 +330,17 @@ int main(int argc, char **argv) {
   memset(&fonts, 0, sizeof(fonts));
   memset(&cv, 0, sizeof(cv));
   if (vt_default_config_path(config, sizeof(config)) != 0) {
-    fprintf(stderr, "cannot determine the configuration directory\n");
+    (void)fprintf(stderr, "cannot determine the configuration directory\n");
     return 1;
   }
   vt_default_socket_path(sock, sizeof(sock));
   for (i = 1; i + 1 < argc; i++) {
-    if (!strcmp(argv[i], "--config")) snprintf(config, sizeof(config), "%s", argv[i + 1]);
-    if (!strcmp(argv[i], "--socket")) snprintf(sock, sizeof(sock), "%s", argv[i + 1]);
+    if (!strcmp(argv[i], "--config")) (void)snprintf(config, sizeof(config), "%s", argv[i + 1]);
+    if (!strcmp(argv[i], "--socket")) (void)snprintf(sock, sizeof(sock), "%s", argv[i + 1]);
   }
 
   if (!glfwInit()) {
-    fprintf(stderr, "cannot open a window (no display?)\n");
+    (void)fprintf(stderr, "cannot open a window (no display?)\n");
     return 1;
   }
   vt_app_init(&g_app, config, sock);
@@ -353,14 +353,14 @@ int main(int argc, char **argv) {
   if (see) glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
   win = glfwCreateWindow(1180, 780, "VibeType", NULL, NULL);
   if (!win) {
-    fprintf(stderr, "cannot create a window\n");
+    (void)fprintf(stderr, "cannot create a window\n");
     glfwTerminate();
     return 1;
   }
   /* The smallest size every page is laid out for (taller pages scroll). */
   glfwSetWindowSizeLimits(win, VT_UI_MIN_WIDTH, VT_UI_MIN_HEIGHT, GLFW_DONT_CARE, GLFW_DONT_CARE);
   if (make_surface(win, &gpu, see, err, sizeof(err)) != 0) {
-    fprintf(stderr, "graphics: %s\n", err);
+    (void)fprintf(stderr, "graphics: %s\n", err);
     glfwDestroyWindow(win);
     glfwTerminate();
     return 1;
@@ -378,7 +378,7 @@ int main(int argc, char **argv) {
 
   {
     char name[200];
-    snprintf(name, sizeof(name), "GPU (%.120s)", gpu.adapter_name[0] ? gpu.adapter_name : "wgpu");
+    (void)snprintf(name, sizeof(name), "GPU (%.120s)", gpu.adapter_name[0] ? gpu.adapter_name : "wgpu");
     vt_app_set_conflict_engine(&g_app, gpu_conflicts, &gpu, name);
   }
   cv.fonts = &fonts;
@@ -431,7 +431,7 @@ int main(int argc, char **argv) {
       vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, &f);
     }
     if (strcmp(g_app.title, shown_title) != 0) {
-      snprintf(shown_title, sizeof(shown_title), "%s", g_app.title);
+      (void)snprintf(shown_title, sizeof(shown_title), "%s", g_app.title);
       glfwSetWindowTitle(win, shown_title);
     }
     if (g_app.ui.cursor != shown) {

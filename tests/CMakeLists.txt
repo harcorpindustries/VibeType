@@ -14,6 +14,7 @@ vt_add_test(test_engine test_engine.c)
 vt_add_test(test_expand test_expand.c)
 vt_add_test(test_conflict test_conflict.c)
 vt_add_test(test_packs test_packs.c)
+vt_add_test(test_num test_num.c)
 vt_add_test(test_stats test_stats.c)
 vt_add_test(test_suggest test_suggest.c)
 vt_add_test(test_keysound test_keysound.c)
@@ -35,10 +36,24 @@ vt_set_warnings(test_service)
 add_test(NAME test_service COMMAND test_service)
 set_tests_properties(test_service PROPERTIES TIMEOUT 60)
 
+# The control channel refuses other users (VT-REQ-SEC-001). Needs root, so
+# CI runs it again with sudo; without root it reports itself skipped.
+add_executable(test_ipc_peer test_ipc_peer.c)
+target_link_libraries(test_ipc_peer PRIVATE vt_service)
+vt_set_warnings(test_ipc_peer)
+add_test(NAME test_ipc_peer COMMAND test_ipc_peer)
+set_tests_properties(test_ipc_peer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
+
 add_executable(test_config_dir test_config_dir.c)
 target_link_libraries(test_config_dir PRIVATE vt_service)
 vt_set_warnings(test_config_dir)
 add_test(NAME test_config_dir COMMAND test_config_dir)
+
+add_executable(test_save test_save.c)
+target_link_libraries(test_save PRIVATE vt_service)
+vt_set_warnings(test_save)
+add_test(NAME test_save COMMAND test_save)
+set_tests_properties(test_save PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(test_config_edit test_config_edit.c)
 target_link_libraries(test_config_edit PRIVATE vt_service)

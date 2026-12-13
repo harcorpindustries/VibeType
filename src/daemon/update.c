@@ -99,10 +99,12 @@ static int latest_release(char *tag, size_t cap) {
   size_t n;
   FILE *p;
 #if defined(_WIN32)
+  /* NOLINTNEXTLINE(cert-env33-c): a fixed curl command, HTTPS only */
   p = popen("curl.exe -sS --proto =https -o NUL -w %{redirect_url} "
             "https://github.com/" VT_REPO "/releases/latest 2>NUL",
             "r");
 #else
+  /* NOLINTNEXTLINE(cert-env33-c): a fixed curl command, HTTPS only */
   p = popen("curl -sS --proto =https -o /dev/null -w '%{redirect_url}' "
             "https://github.com/" VT_REPO "/releases/latest 2>/dev/null",
             "r");
@@ -120,7 +122,7 @@ int vt_cmd_update(int check_only) {
   const char *cur = vt_version_string();
 
   if (latest_release(tag, sizeof(tag)) != 0) {
-    fprintf(stderr, "could not reach GitHub to check for updates (is curl installed and are "
+    (void)fprintf(stderr, "could not reach GitHub to check for updates (is curl installed and are "
                     "you online?)\n");
     return 1;
   }
@@ -135,7 +137,7 @@ int vt_cmd_update(int check_only) {
     return 0;
   }
   if (vt_self_exe(exe, sizeof(exe)) != 0) {
-    fprintf(stderr, "cannot locate the vibetype executable\n");
+    (void)fprintf(stderr, "cannot locate the vibetype executable\n");
     return 1;
   }
   kind = vt_install_kind(exe);
@@ -152,7 +154,7 @@ int vt_cmd_update(int check_only) {
            "(for example  yay -Syu vibetype-bin).\n");
     return 0;
   }
-  fflush(stdout);
+  (void)fflush(stdout);
 #if defined(_WIN32)
   /* This program lives in the folder being replaced: hand over to a
    * detached installer and exit, so the files are free. */
@@ -171,16 +173,19 @@ int vt_cmd_update(int check_only) {
   vt_path_dirname(exe); /* <prefix>/bin */
   vt_path_dirname(exe); /* <prefix> */
   if (strchr(exe, '\'')) {
-    fprintf(stderr, "cannot update: the install folder name contains a quote\n");
+    (void)fprintf(stderr, "cannot update: the install folder name contains a quote\n");
     return 1;
   }
-  snprintf(line, sizeof(line),
+  (void)snprintf(line, sizeof(line),
            "curl -fsSL --proto '=https' "
            "https://raw.githubusercontent.com/" VT_REPO "/%s/install/install.sh | "
            "VIBETYPE_VERSION='%s' VIBETYPE_PREFIX='%s' sh",
            tag, tag, exe);
+  /* VibeType's own installer; the tag was checked to be vN.N.N and the folder to
+   * have no quotes. */
+  /* NOLINTNEXTLINE(cert-env33-c) */
   if (system(line) != 0) {
-    fprintf(stderr, "the update did not finish (see the messages above)\n");
+    (void)fprintf(stderr, "the update did not finish (see the messages above)\n");
     return 1;
   }
   return 0;

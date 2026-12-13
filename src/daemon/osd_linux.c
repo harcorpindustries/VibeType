@@ -195,8 +195,8 @@ void vt_osd_show(const char *keys, const char *what) {
   }
   if (!g_broken) {
     /* only the newest matters: a backlog would lag behind your typing */
-    snprintf(g_keys, sizeof(g_keys), "%s", keys);
-    snprintf(g_what, sizeof(g_what), "%s", what);
+    (void)snprintf(g_keys, sizeof(g_keys), "%s", keys);
+    (void)snprintf(g_what, sizeof(g_what), "%s", what);
     g_pending = 1;
     pthread_cond_signal(&g_cv);
   }

@@ -187,7 +187,7 @@ static void on_adapter(WGPURequestAdapterStatus status, WGPUAdapter adapter,
   (void)u2;
   if (status == WGPURequestAdapterStatus_Success) st->adapter = adapter;
   else if (message.data)
-    snprintf(st->msg, sizeof(st->msg), "%.*s", (int)(message.length == WGPU_STRLEN ? strlen(message.data) : message.length), message.data);
+    (void)snprintf(st->msg, sizeof(st->msg), "%.*s", (int)(message.length == WGPU_STRLEN ? strlen(message.data) : message.length), message.data);
   st->done = 1;
 }
 
@@ -197,7 +197,7 @@ static void on_device(WGPURequestDeviceStatus status, WGPUDevice device,
   (void)u2;
   if (status == WGPURequestDeviceStatus_Success) st->device = device;
   else if (message.data)
-    snprintf(st->msg, sizeof(st->msg), "%.*s", (int)(message.length == WGPU_STRLEN ? strlen(message.data) : message.length), message.data);
+    (void)snprintf(st->msg, sizeof(st->msg), "%.*s", (int)(message.length == WGPU_STRLEN ? strlen(message.data) : message.length), message.data);
   st->done = 1;
 }
 
@@ -207,10 +207,10 @@ static void on_error(WGPUDevice const *device, WGPUErrorType type,
   (void)device;
   (void)u2;
   if (message.data) {
-    snprintf(g->error, sizeof(g->error), "gpu error %d: %.*s", (int)type,
+    (void)snprintf(g->error, sizeof(g->error), "gpu error %d: %.*s", (int)type,
              (int)(message.length == WGPU_STRLEN ? strlen(message.data) : message.length),
              message.data);
-    fprintf(stderr, "%s\n", g->error);
+    (void)fprintf(stderr, "%s\n", g->error);
   }
 }
 
@@ -302,7 +302,7 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
    * literals longer than 4095 characters. */
   {
     static char src[sizeof(k_shader_head) + sizeof(k_shader_glass) + sizeof(k_shader_fs)];
-    snprintf(src, sizeof(src), "%s%s%s", k_shader_head, k_shader_glass, k_shader_fs);
+    (void)snprintf(src, sizeof(src), "%s%s%s", k_shader_head, k_shader_glass, k_shader_fs);
     wgsl.code = sv(src);
   }
   smd.nextInChain = &wgsl.chain;
@@ -332,6 +332,8 @@ static int create_pipeline(vt_gpu *g, WGPUTextureFormat format) {
   pl = wgpuDeviceCreatePipelineLayout(g->device, &pld);
 
   for (i = 0; i < 7; i++) {
+    /* webgpu.h's own initializer leaves the format unset; it is set below. */
+    /* NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) */
     WGPUVertexAttribute z = WGPU_VERTEX_ATTRIBUTE_INIT;
     attrs[i] = z;
     attrs[i].shaderLocation = (uint32_t)i;
@@ -532,7 +534,7 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, int want_tran
   g->alpha_mode = WGPUCompositeAlphaMode_Opaque;
   g->instance = wgpuCreateInstance(NULL);
   if (!g->instance) {
-    snprintf(err, errlen, "cannot create a WebGPU instance");
+    (void)snprintf(err, errlen, "cannot create a WebGPU instance");
     return -1;
   }
   if (surface_chain) {
@@ -540,7 +542,7 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, int want_tran
     sdesc.nextInChain = (WGPUChainedStruct *)surface_chain;
     g->surface = wgpuInstanceCreateSurface(g->instance, &sdesc);
     if (!g->surface) {
-      snprintf(err, errlen, "cannot create a window surface");
+      (void)snprintf(err, errlen, "cannot create a window surface");
       return -1;
     }
   }
@@ -560,13 +562,13 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, int want_tran
     wait_done(g, &st);
   }
   if (!st.adapter) {
-    snprintf(err, errlen, "no graphics adapter available%s%s", st.msg[0] ? ": " : "", st.msg);
+    (void)snprintf(err, errlen, "no graphics adapter available%s%s", st.msg[0] ? ": " : "", st.msg);
     return -1;
   }
   g->adapter = st.adapter;
   if (wgpuAdapterGetInfo(g->adapter, &info) == WGPUStatus_Success) {
     if (info.device.data)
-      snprintf(g->adapter_name, sizeof(g->adapter_name), "%.*s",
+      (void)snprintf(g->adapter_name, sizeof(g->adapter_name), "%.*s",
                (int)(info.device.length == WGPU_STRLEN ? strlen(info.device.data) : info.device.length),
                info.device.data);
     wgpuAdapterInfoFreeMembers(info);
@@ -581,7 +583,7 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, int want_tran
   dci.userdata1 = &st;
   wgpuAdapterRequestDevice(g->adapter, &dd, dci);
   if (!wait_done(g, &st) || !st.device) {
-    snprintf(err, errlen, "cannot open the graphics device%s%s", st.msg[0] ? ": " : "", st.msg);
+    (void)snprintf(err, errlen, "cannot open the graphics device%s%s", st.msg[0] ? ": " : "", st.msg);
     return -1;
   }
   g->device = st.device;
@@ -640,7 +642,7 @@ int vt_gpu_init(vt_gpu *g, const WGPUChainedStruct *surface_chain, int want_tran
     wgpuQueueWriteTexture(g->queue, &dst, px, 4, &layout, &one);
   }
   if (create_pipeline(g, format) != 0) {
-    snprintf(err, errlen, "cannot create the render pipeline: %s", g->error);
+    (void)snprintf(err, errlen, "cannot create the render pipeline: %s", g->error);
     return -1;
   }
   return 0;

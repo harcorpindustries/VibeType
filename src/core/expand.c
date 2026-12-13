@@ -64,7 +64,7 @@ static int expand_var(buf *b, const char *name, size_t n,
   else if (IS("selection")) puts_(b, ctx->selection);
   else if (IS("counter")) {
     char tmp[32];
-    snprintf(tmp, sizeof(tmp), "%lu", ctx->counter);
+    (void)snprintf(tmp, sizeof(tmp), "%lu", ctx->counter);
     puts_(b, tmp);
   } else if (n > 4 && memcmp(name, "env:", 4) == 0) {
     char key[128];

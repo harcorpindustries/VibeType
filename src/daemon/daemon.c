@@ -99,13 +99,13 @@ static void vt_log(const char *fmt, ...) {
 #else
   localtime_r(&t, &tmv);
 #endif
-  strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv);
-  fprintf(stderr, "[%s] ", ts);
+  (void)strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv);
+  (void)fprintf(stderr, "[%s] ", ts);
   va_start(ap, fmt);
-  vfprintf(stderr, fmt, ap);
+  (void)vfprintf(stderr, fmt, ap);
   va_end(ap);
-  fputc('\n', stderr);
-  fflush(stderr);
+  (void)fputc('\n', stderr);
+  (void)fflush(stderr);
 }
 
 static uint64_t now_us(void) { return vt_platform_now_us(); }
@@ -121,7 +121,7 @@ int vt_default_config_path(char *buf, size_t cap) {
 #if defined(_WIN32)
   snprintf(buf, cap, "%s\\chords.toml", dir);
 #else
-  snprintf(buf, cap, "%s/chords.toml", dir);
+  (void)snprintf(buf, cap, "%s/chords.toml", dir);
 #endif
   return 0;
 }
@@ -142,8 +142,8 @@ static int migrate_legacy(const char *path, const char *dir) {
     snprintf(from, sizeof(from), "%s\\%s", legacy, files[i]);
     snprintf(to, sizeof(to), "%s\\%s", dir, files[i]);
 #else
-    snprintf(from, sizeof(from), "%s/%s", legacy, files[i]);
-    snprintf(to, sizeof(to), "%s/%s", dir, files[i]);
+    (void)snprintf(from, sizeof(from), "%s/%s", legacy, files[i]);
+    (void)snprintf(to, sizeof(to), "%s/%s", dir, files[i]);
 #endif
     data = vt_read_file(from, &len);
     if (!data) continue;
@@ -158,7 +158,7 @@ int vt_ensure_config(const char *path) {
   char dir[1024];
   const char *text;
   if (vt_file_exists(path)) return 0;
-  snprintf(dir, sizeof(dir), "%s", path);
+  (void)snprintf(dir, sizeof(dir), "%s", path);
   vt_path_dirname(dir);
   vt_mkdirs(dir);
   if (migrate_legacy(path, dir) && vt_file_exists(path)) return 0;
@@ -184,7 +184,7 @@ static void apply_sound(svc *d) {
   if (vt_sound_configure(d->snd, st->sound && !d->no_input, st->sound_volume, st->sound_profile,
                          st->sound_release, err, sizeof(err)) != 0) {
     if (strcmp(err, d->sound_error) != 0) vt_log("key sounds: %s", err);
-    snprintf(d->sound_error, sizeof(d->sound_error), "%s", err);
+    (void)snprintf(d->sound_error, sizeof(d->sound_error), "%s", err);
   } else {
     d->sound_error[0] = '\0';
   }
@@ -212,7 +212,7 @@ static int load_config(svc *d, char *err, size_t errlen) {
   d->config_mtime = vt_file_mtime(d->config_path);
   text = vt_read_file(d->config_path, &len);
   if (!text) {
-    snprintf(err, errlen, "cannot read %.400s", d->config_path);
+    (void)snprintf(err, errlen, "cannot read %.400s", d->config_path);
     return -1;
   }
   vt_dict_init(&nd);
@@ -225,7 +225,7 @@ static int load_config(svc *d, char *err, size_t errlen) {
   nc = (unsigned long *)calloc(nd.n_entries ? nd.n_entries : 1, sizeof(*nc));
   if (!nc) {
     vt_dict_free(&nd);
-    snprintf(err, errlen, "out of memory");
+    (void)snprintf(err, errlen, "out of memory");
     return -1;
   }
   if (d->eng) {
@@ -239,13 +239,13 @@ static int load_config(svc *d, char *err, size_t errlen) {
   d->last_was_text = 0;
   if (d->eng) {
     if (vt_engine_rebuild(d->eng, &d->dict, on_output, d)) {
-      snprintf(err, errlen, "out of memory");
+      (void)snprintf(err, errlen, "out of memory");
       return -1;
     }
   } else {
     d->eng = vt_engine_create(&d->dict);
     if (!d->eng) {
-      snprintf(err, errlen, "out of memory");
+      (void)snprintf(err, errlen, "out of memory");
       return -1;
     }
   }
@@ -257,9 +257,9 @@ static int load_config(svc *d, char *err, size_t errlen) {
 static int reload(svc *d, char *msg, size_t cap) {
   char err[512];
   if (load_config(d, err, sizeof(err))) {
-    snprintf(d->last_error, sizeof(d->last_error), "%.600s", err);
+    (void)snprintf(d->last_error, sizeof(d->last_error), "%.600s", err);
     vt_log("config error, keeping previous chords: %s", err);
-    snprintf(msg, cap, "error: %.500s", err);
+    (void)snprintf(msg, cap, "error: %.500s", err);
     return -1;
   }
   d->last_error[0] = '\0';
@@ -270,7 +270,7 @@ static int reload(svc *d, char *msg, size_t cap) {
   d->app_off = 0;
   apply_pause(d);
   d->next_focus_us = 0;
-  snprintf(msg, cap, "ok reloaded %zu entries", d->dict.n_entries);
+  (void)snprintf(msg, cap, "ok reloaded %zu entries", d->dict.n_entries);
   return 0;
 }
 
@@ -410,7 +410,7 @@ static void show_popup(svc *d, const vt_entry *en) {
   const char *src = en->payload ? en->payload : "";
   if (en->action != VT_ACTION_TEXT) {
     n = (size_t)snprintf(body, sizeof(body), "%s ", vt_action_name(en->action));
-    if (n >= sizeof(body)) n = sizeof(body) - 1;
+    if (n > sizeof(body) - 4) n = sizeof(body) - 4; /* room for "..." and the end */
   }
   for (i = 0; src[i] && n + 4 < sizeof(body); i++) {
     char c = src[i];
@@ -506,7 +506,7 @@ static void append(char *buf, size_t cap, const char *fmt, ...) {
   va_list ap;
   if (n + 1 >= cap) return;
   va_start(ap, fmt);
-  vsnprintf(buf + n, cap - n, fmt, ap);
+  (void)vsnprintf(buf + n, cap - n, fmt, ap);
   va_end(ap);
 }
 
@@ -514,7 +514,7 @@ static void describe_keys(const vt_entry *en, char *out, size_t cap) {
   int k, first = 1;
   out[0] = '\0';
   if (en->keys_spec) {
-    snprintf(out, cap, "%s", en->keys_spec);
+    (void)snprintf(out, cap, "%s", en->keys_spec);
     return;
   }
   if (en->kind == VT_ENTRY_SEQUENCE) {
@@ -535,7 +535,7 @@ static void describe_keys(const vt_entry *en, char *out, size_t cap) {
 
 static void cmd_list(svc *d, char *resp, size_t cap) {
   size_t i;
-  snprintf(resp, cap, "ok %zu\n", d->dict.n_entries);
+  (void)snprintf(resp, cap, "ok %zu\n", d->dict.n_entries);
   for (i = 0; i < d->dict.n_entries; i++) {
     const vt_entry *en = &d->dict.entries[i];
     char keys[256], payload[200];
@@ -579,14 +579,14 @@ static void check_line(void *ud, int level, const char *msg) {
 static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
   check_lease(d, now_us()); /* never report a hold that has run out */
   if (strcmp(cmd, "ping") == 0) {
-    snprintf(resp, cap, "ok pong\n");
+    (void)snprintf(resp, cap, "ok pong\n");
   } else if (strcmp(cmd, "status") == 0) {
     size_t i, chords = 0, seqs = 0;
     for (i = 0; i < d->dict.n_entries; i++) {
       if (d->dict.entries[i].kind == VT_ENTRY_CHORD) chords++;
       else seqs++;
     }
-    snprintf(resp, cap,
+    (void)snprintf(resp, cap,
              "ok\nstate %s\nversion %s\nbackend %s\nsimd %s\nchords %zu\n"
              "sequences %zu\nfired %lu\nkeys %lu\napp %s\nconfig %s\n",
              d->input_error[0] ? "waiting" : "running",
@@ -607,7 +607,7 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
   } else if (strcmp(cmd, "checks") == 0) {
     /* run here, so they describe the service and not whoever asks */
     check_out o;
-    snprintf(resp, cap, "ok\n");
+    (void)snprintf(resp, cap, "ok\n");
     o.buf = resp;
     o.cap = cap;
     vt_platform_doctor(check_line, &o);
@@ -625,12 +625,12 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
         d->lease_until_us = 0;
         apply_pause(d);
       }
-      snprintf(resp, cap, "ok ignored: %.100s is in front\n", front);
+      (void)snprintf(resp, cap, "ok ignored: %.100s is in front\n", front);
     } else {
       if (!d->lease_until_us) vt_log("chords off while practising");
       d->lease_until_us = now_us() + (uint64_t)secs * 1000000u;
       apply_pause(d);
-      snprintf(resp, cap, "ok paused\n");
+      (void)snprintf(resp, cap, "ok paused\n");
     }
   } else if (strcmp(cmd, "resume-lease") == 0) {
     if (d->lease_until_us) {
@@ -638,10 +638,10 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
       apply_pause(d);
       vt_log("practice over");
     }
-    snprintf(resp, cap, "ok %s\n", vt_engine_paused(d->eng) ? "off" : "running");
+    (void)snprintf(resp, cap, "ok %s\n", vt_engine_paused(d->eng) ? "off" : "running");
   } else if (strcmp(cmd, "pause") == 0 || strcmp(cmd, "resume") == 0 ||
              strcmp(cmd, "toggle") == 0) {
-    snprintf(resp, cap,
+    (void)snprintf(resp, cap,
              "error: VibeType is always on. To turn chords off in an app, add it to "
              "'Turn chords off in these apps' in Settings (disabled_apps).\n");
   } else if (strncmp(cmd, "sound ", 6) == 0) {
@@ -651,11 +651,11 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     } else if (!strcmp(a, "test")) {
       vt_sound_test(d->snd);
     } else {
-      snprintf(resp, cap, "error: expected sound on|off|toggle|test\n");
+      (void)snprintf(resp, cap, "error: expected sound on|off|toggle|test\n");
       return;
     }
-    if (d->sound_error[0]) snprintf(resp, cap, "error: %s\n", d->sound_error);
-    else snprintf(resp, cap, "ok sound %s\n", d->dict.settings.sound ? "on" : "off");
+    if (d->sound_error[0]) (void)snprintf(resp, cap, "error: %s\n", d->sound_error);
+    else (void)snprintf(resp, cap, "ok sound %s\n", d->dict.settings.sound ? "on" : "off");
   } else if (strcmp(cmd, "reload") == 0) {
     reload(d, resp, cap);
     append(resp, cap, "\n");
@@ -663,19 +663,19 @@ static void execute_command(svc *d, const char *cmd, char *resp, size_t cap) {
     cmd_list(d, resp, cap);
   } else if (strcmp(cmd, "flush") == 0) {
     stats_save(d);
-    snprintf(resp, cap, "ok\n");
+    (void)snprintf(resp, cap, "ok\n");
   } else if (strcmp(cmd, "stats-reset") == 0) {
     vt_stats_free(&d->stats);
     vt_stats_init(&d->stats);
     vt_wordtrack_reset(&d->wt);
-    remove(d->stats_path);
-    snprintf(resp, cap, "ok statistics deleted\n");
+    (void)remove(d->stats_path);
+    (void)snprintf(resp, cap, "ok statistics deleted\n");
   } else if (strcmp(cmd, "quit") == 0) {
     d->quit = 1;
     if (d->plat) vt_platform_stop(d->plat);
-    snprintf(resp, cap, "ok bye\n");
+    (void)snprintf(resp, cap, "ok bye\n");
   } else {
-    snprintf(resp, cap, "error: unknown command '%s'\n", cmd);
+    (void)snprintf(resp, cap, "error: unknown command '%s'\n", cmd);
   }
 }
 
@@ -696,7 +696,7 @@ static void ipc_handler(void *ud, const char *cmd, char *resp, size_t cap) {
   svc *d = (svc *)ud;
   uint64_t start = vt_mono_ms();
   vt_mutex_lock(d->mu);
-  snprintf(d->cmd, sizeof(d->cmd), "%s", cmd);
+  (void)snprintf(d->cmd, sizeof(d->cmd), "%s", cmd);
   d->cmd_pending = 1;
   d->resp_ready = 0;
   vt_mutex_unlock(d->mu);
@@ -706,7 +706,7 @@ static void ipc_handler(void *ud, const char *cmd, char *resp, size_t cap) {
     vt_mutex_lock(d->mu);
     ready = d->resp_ready;
     if (ready) {
-      snprintf(resp, cap, "%s", d->resp);
+      (void)snprintf(resp, cap, "%s", d->resp);
       d->resp_ready = 0;
     }
     vt_mutex_unlock(d->mu);
@@ -715,7 +715,7 @@ static void ipc_handler(void *ud, const char *cmd, char *resp, size_t cap) {
       vt_mutex_lock(d->mu);
       d->cmd_pending = 0;
       vt_mutex_unlock(d->mu);
-      snprintf(resp, cap, "error: timed out\n");
+      (void)snprintf(resp, cap, "error: timed out\n");
       return;
     }
     vt_sleep_ms(1);
@@ -758,7 +758,7 @@ static void tray_open_ui(void *ud) {
 #else
   {
     char ui[1100];
-    snprintf(ui, sizeof(ui), "%s/vibetype-ui", exe);
+    (void)snprintf(ui, sizeof(ui), "%s/vibetype-ui", exe);
     if (sh_quote(line, sizeof(line), ui) != 0) {
       vt_log("cannot open the VibeType window: its folder name is too long");
       return;
@@ -874,7 +874,7 @@ static void check_input_health(svc *d, uint64_t now) {
     vt_platform_stop(d->plat);
   }
   d->input_health = h;
-  snprintf(d->input_warning, sizeof(d->input_warning), "%s", msg);
+  (void)snprintf(d->input_warning, sizeof(d->input_warning), "%s", msg);
 }
 
 static void housekeeping(svc *d, uint64_t now) {
@@ -941,18 +941,18 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
 
   if (!d) return 1;
 #if defined(SIGPIPE)
-  signal(SIGPIPE, SIG_IGN);
+  (void)signal(SIGPIPE, SIG_IGN);
 #endif
   d->no_input = opts->no_input;
   d->no_restart = opts->no_restart;
   vt_dict_init(&d->dict);
-  if (opts->config_path) snprintf(d->config_path, sizeof(d->config_path), "%s", opts->config_path);
+  if (opts->config_path) (void)snprintf(d->config_path, sizeof(d->config_path), "%s", opts->config_path);
   else if (vt_default_config_path(d->config_path, sizeof(d->config_path))) {
     vt_log("cannot determine the configuration directory");
     free(d);
     return 1;
   }
-  if (opts->socket_path) snprintf(d->socket_path, sizeof(d->socket_path), "%s", opts->socket_path);
+  if (opts->socket_path) (void)snprintf(d->socket_path, sizeof(d->socket_path), "%s", opts->socket_path);
   else vt_default_socket_path(d->socket_path, sizeof(d->socket_path));
 
   d->mu = vt_mutex_new();
@@ -968,7 +968,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
   if (load_config(d, err, sizeof(err))) {
     /* Start anyway with an empty dictionary so the user can fix it. */
     vt_log("config error: %s", err);
-    snprintf(d->last_error, sizeof(d->last_error), "%.600s", err);
+    (void)snprintf(d->last_error, sizeof(d->last_error), "%.600s", err);
     if (!d->eng) d->eng = vt_engine_create(&d->dict);
     if (!d->counters) d->counters = (unsigned long *)calloc(1, sizeof(unsigned long));
     if (!d->eng || !d->counters) {
@@ -980,14 +980,14 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
   }
 
   vt_stats_init(&d->stats);
-  snprintf(d->stats_path, sizeof(d->stats_path), "%s", d->config_path);
+  (void)snprintf(d->stats_path, sizeof(d->stats_path), "%s", d->config_path);
   vt_path_dirname(d->stats_path);
   {
     size_t n = strlen(d->stats_path);
 #if defined(_WIN32)
     snprintf(d->stats_path + n, sizeof(d->stats_path) - n, "\\stats.tsv");
 #else
-    snprintf(d->stats_path + n, sizeof(d->stats_path) - n, "/stats.tsv");
+    (void)snprintf(d->stats_path + n, sizeof(d->stats_path) - n, "/stats.tsv");
 #endif
   }
   vt_stats_load(&d->stats, d->stats_path);
@@ -1051,7 +1051,7 @@ int vt_daemon_run(const vt_daemon_opts *opts) {
           /* Usually a missing permission: keep answering requests and try
            * again, so granting access starts VibeType without a restart. */
           if (strcmp(d->input_error, err) != 0) vt_log("input: %s (retrying)", err);
-          snprintf(d->input_error, sizeof(d->input_error), "%.600s", err);
+          (void)snprintf(d->input_error, sizeof(d->input_error), "%.600s", err);
           next_try = t + 3000000u;
         }
       }

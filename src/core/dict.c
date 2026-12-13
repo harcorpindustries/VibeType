@@ -219,7 +219,7 @@ typedef struct {
 static int fail(char *err, size_t errlen, int line, const char *msg,
                 const char *detail) {
   if (err && errlen)
-    snprintf(err, errlen, "line %d: %s%s%s", line, msg, detail ? " " : "",
+    (void)snprintf(err, errlen, "line %d: %s%s%s", line, msg, detail ? " " : "",
              detail ? detail : "");
   return -1;
 }
@@ -320,9 +320,10 @@ static int on_settings_value(load_ctx *c, const char *key,
       return fail(err, errlen, line, "expected a list of up to 8 pack names for", key);
     s->n_packs = 0;
     for (i = 0; i < v->n_items; i++) {
-      if (strlen(v->items[i]) == 0 || strlen(v->items[i]) >= sizeof(s->packs[0]))
+      size_t n = strlen(v->items[i]);
+      if (n == 0 || n >= sizeof(s->packs[0]))
         return fail(err, errlen, line, "invalid pack name", v->items[i]);
-      strcpy(s->packs[s->n_packs++], v->items[i]);
+      memcpy(s->packs[s->n_packs++], v->items[i], n + 1);
     }
     return 0;
   } else if (strcmp(key, "disabled_apps") == 0) {
@@ -332,10 +333,11 @@ static int on_settings_value(load_ctx *c, const char *key,
     s->n_disabled_apps = 0;
     for (i = 0; i < v->n_items; i++) {
       char *q;
-      if (strlen(v->items[i]) == 0 || strlen(v->items[i]) >= sizeof(s->disabled_apps[0]))
+      size_t n = strlen(v->items[i]);
+      if (n == 0 || n >= sizeof(s->disabled_apps[0]))
         return fail(err, errlen, line, "invalid app name", v->items[i]);
       q = s->disabled_apps[s->n_disabled_apps++];
-      strcpy(q, v->items[i]);
+      memcpy(q, v->items[i], n + 1);
       for (; *q; q++)
         if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
     }
@@ -490,7 +492,7 @@ int vt_dict_load_string(vt_dict *d, const char *src, size_t len, char *err,
     dup = find_duplicate(d, e, i);
     if (dup >= 0) {
       char where[32];
-      snprintf(where, sizeof(where), "line %d", d->entries[dup].line);
+      (void)snprintf(where, sizeof(where), "line %d", d->entries[dup].line);
       fail(err, errlen, e->line, "duplicate keys; first defined at", where);
       goto rollback;
     }
@@ -511,23 +513,25 @@ int vt_dict_load_file(vt_dict *d, const char *path, char *err, size_t errlen) {
   size_t got;
   int rc;
   if (!f) {
-    if (err && errlen) snprintf(err, errlen, "cannot open %s", path);
+    if (err && errlen) (void)snprintf(err, errlen, "cannot open %s", path);
     return -1;
   }
   if (fseek(f, 0, SEEK_END) != 0 || (sz = ftell(f)) < 0 || sz > (16L << 20) ||
       fseek(f, 0, SEEK_SET) != 0) {
-    fclose(f);
-    if (err && errlen) snprintf(err, errlen, "cannot read %s", path);
+    (void)fclose(f);
+    if (err && errlen) (void)snprintf(err, errlen, "cannot read %s", path);
     return -1;
   }
   buf = (char *)malloc((size_t)sz + 1);
   if (!buf) {
-    fclose(f);
-    if (err && errlen) snprintf(err, errlen, "out of memory");
+    (void)fclose(f);
+    if (err && errlen) (void)snprintf(err, errlen, "out of memory");
     return -1;
   }
   got = fread(buf, 1, (size_t)sz, f);
-  fclose(f);
+  (void)fclose(f);
+  if (got > (size_t)sz) got = (size_t)sz; /* fread never returns more */
+  /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): got <= sz, and buf holds sz + 1 */
   buf[got] = '\0';
   rc = vt_dict_load_string(d, buf, got, err, errlen);
   free(buf);

@@ -31,7 +31,7 @@ Every requirement has an ID that never changes or gets reused, a "shall" stateme
 | VT-REQ-ENG-006 | When Backspace is pressed straight after a chord and `undo` is on, VibeType shall remove the whole chord output. | T | test_engine |
 | VT-REQ-ENG-007 | While Shift is held during a chord and `auto_capitalize` is on, VibeType shall capitalise the output. | T | test_engine, test_expand |
 | VT-REQ-ENG-008 | The chord lookup shall use AVX2, SSE4.1 or NEON when the CPU supports them, and give the same result as the scalar code. | T | test_simd |
-| VT-REQ-ENG-009 | VibeType shall add no more than 1 ms of latency at the 99th percentile to a key that is not part of a chord. | A | ci:build, gap:step 2 |
+| VT-REQ-ENG-009 | VibeType shall add no more than 1 ms of latency at the 99th percentile to a key that is not part of a chord. | A | bench_engine, ci:build |
 
 ## Output and actions
 
@@ -66,9 +66,9 @@ Every requirement has an ID that never changes or gets reused, a "shall" stateme
 
 | ID | Requirement | Method | Verified by |
 |---|---|---|---|
-| VT-REQ-SEC-001 | The control channel shall accept connections only from processes of the same user. | T | test_service, gap:step 2 |
+| VT-REQ-SEC-001 | The control channel shall accept connections only from processes of the same user. | T | test_service, test_ipc_peer |
 | VT-REQ-SEC-002 | The service shall never contact the network. Only `vibetype update` and the installers download, and only from GitHub releases. | I | doc:docs/architecture.md, test_update |
-| VT-REQ-SEC-003 | The installers and `vibetype update` shall stop if a download's SHA-256 checksum is missing or does not match, unless `VIBETYPE_SKIP_VERIFY=1` is set. | T | ci:install-test, gap:step 2 |
+| VT-REQ-SEC-003 | The installers and `vibetype update` shall stop if a download's SHA-256 checksum is missing or does not match, unless `VIBETYPE_SKIP_VERIFY=1` is set. | T | ci:install-test, doc:tests/install/test_checksum.sh, doc:tests/install/test_checksum.ps1 |
 | VT-REQ-SEC-004 | Statistics shall be off by default. When they are on, VibeType shall store only counts: of chords, of keys, and of words from its built-in list of common words. It shall never store any other text typed. | T | test_stats, test_dict |
 | VT-REQ-SEC-005 | VibeType shall always be on: requests to pause, resume or toggle chords shall be refused with an explanation. | T | test_service |
 

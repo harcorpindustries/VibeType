@@ -34,6 +34,7 @@ add_library(vt_core STATIC
   src/core/words_en.c
   src/core/fingers.c
   src/core/packs.c
+  src/core/num.c
   src/core/stats.c
   src/core/suggest.c
   src/core/interop.c

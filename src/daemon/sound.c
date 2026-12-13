@@ -91,7 +91,7 @@ int vt_sound_configure(vt_sound *s, int on, unsigned volume, int profile, int re
   vt_mixer_free(&s->mix);
   s->profile = -1;
   if (vt_mixer_init(&s->mix, RATE, profile) != 0) {
-    snprintf(err, errlen, "out of memory");
+    (void)snprintf(err, errlen, "out of memory");
     return -1;
   }
   {
@@ -106,14 +106,14 @@ int vt_sound_configure(vt_sound *s, int on, unsigned volume, int profile, int re
     s->head = s->tail = 0;
     r = ma_device_init(NULL, &cfg, &s->dev);
     if (r != MA_SUCCESS) {
-      snprintf(err, errlen, "no sound output (%s)", ma_result_description(r));
+      (void)snprintf(err, errlen, "no sound output (%s)", ma_result_description(r));
       vt_mixer_free(&s->mix);
       return -1;
     }
     s->open = 1;
     r = ma_device_start(&s->dev);
     if (r != MA_SUCCESS) {
-      snprintf(err, errlen, "cannot start sound output (%s)", ma_result_description(r));
+      (void)snprintf(err, errlen, "cannot start sound output (%s)", ma_result_description(r));
       close_device(s);
       vt_mixer_free(&s->mix);
       return -1;

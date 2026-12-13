@@ -104,7 +104,7 @@ static int create_uinput(vt_platform *p, char *err, size_t errlen) {
   int code;
   p->ufd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
   if (p->ufd < 0) {
-    snprintf(err, errlen,
+    (void)snprintf(err, errlen,
              "cannot open /dev/uinput: %s (see 'vibetype doctor' for the udev rule)",
              strerror(errno));
     return -1;
@@ -117,9 +117,9 @@ static int create_uinput(vt_platform *p, char *err, size_t errlen) {
   us.id.vendor = 0x1209;
   us.id.product = 0x5654;
   us.id.version = 1;
-  snprintf(us.name, sizeof(us.name), "%s", VT_UINPUT_NAME);
+  (void)snprintf(us.name, sizeof(us.name), "%s", VT_UINPUT_NAME);
   if (ioctl(p->ufd, UI_DEV_SETUP, &us) < 0 || ioctl(p->ufd, UI_DEV_CREATE) < 0) {
-    snprintf(err, errlen, "cannot create uinput device: %s", strerror(errno));
+    (void)snprintf(err, errlen, "cannot create uinput device: %s", strerror(errno));
     close(p->ufd);
     p->ufd = -1;
     return -1;
@@ -169,7 +169,7 @@ static int try_open_device(vt_platform *p, const char *path, uint64_t now) {
     ioctl(fd, EVIOCSCLOCKID, &clk);
   }
   p->devs[p->ndev].fd = fd;
-  snprintf(p->devs[p->ndev].path, sizeof(p->devs[p->ndev].path), "%s", path);
+  (void)snprintf(p->devs[p->ndev].path, sizeof(p->devs[p->ndev].path), "%s", path);
   p->ndev++;
   return 1;
 }
@@ -185,7 +185,7 @@ static int scan_devices(vt_platform *p) {
     char path[300];
     int r;
     if (strncmp(de->d_name, "event", 5) != 0) continue;
-    snprintf(path, sizeof(path), "/dev/input/%s", de->d_name);
+    (void)snprintf(path, sizeof(path), "/dev/input/%s", de->d_name);
     r = try_open_device(p, path, now);
     if (r > 0) grabbed++;
     else if (r < 0) denied++;
@@ -201,29 +201,29 @@ int vt_platform_create(vt_platform **out, const vt_platform_callbacks *cb,
   *out = NULL;
   p = (vt_platform *)calloc(1, sizeof(*p));
   if (!p) {
-    snprintf(err, errlen, "out of memory");
+    (void)snprintf(err, errlen, "out of memory");
     return -1;
   }
   p->cb = *cb;
   p->ufd = p->stop_fd = p->wake_fd = p->ino_fd = -1;
   if (opt && opt->device_filter)
-    snprintf(p->filter, sizeof(p->filter), "%s", opt->device_filter);
+    (void)snprintf(p->filter, sizeof(p->filter), "%s", opt->device_filter);
 
   if (create_uinput(p, err, errlen)) goto fail;
   p->stop_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
   if (p->stop_fd < 0) {
-    snprintf(err, errlen, "eventfd: %s", strerror(errno));
+    (void)snprintf(err, errlen, "eventfd: %s", strerror(errno));
     goto fail;
   }
   p->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
   if (p->wake_fd < 0) {
-    snprintf(err, errlen, "eventfd: %s", strerror(errno));
+    (void)snprintf(err, errlen, "eventfd: %s", strerror(errno));
     goto fail;
   }
   p->ino_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   if (p->ino_fd >= 0) inotify_add_watch(p->ino_fd, "/dev/input", IN_CREATE | IN_ATTRIB);
   if (scan_devices(p) < 0) {
-    snprintf(err, errlen,
+    (void)snprintf(err, errlen,
              "no permission to read /dev/input/event* (add your user to the "
              "'input' group, then log out and back in)");
     goto fail;
@@ -292,17 +292,17 @@ static void load_layout(vt_platform *p) {
   if (vt_xkb_map_load(&m, layout, variant, err, sizeof(err)) != 0) {
     vt_xkb_map_free(p->xkb);
     p->xkb = NULL;
-    snprintf(p->layout_desc, sizeof(p->layout_desc), "us (built-in; %.100s)", err);
+    (void)snprintf(p->layout_desc, sizeof(p->layout_desc), "us (built-in; %.100s)", err);
     return;
   }
   vt_xkb_map_free(p->xkb);
   p->xkb = m;
-  snprintf(p->layout_desc, sizeof(p->layout_desc), "%.40s%s%.40s%s (from %.40s)", layout,
+  (void)snprintf(p->layout_desc, sizeof(p->layout_desc), "%.40s%s%.40s%s (from %.40s)", layout,
            variant[0] ? "(" : "", variant, variant[0] ? ")" : "", source);
 }
 
 void vt_platform_set_layout(vt_platform *p, const char *setting) {
-  snprintf(p->layout_setting, sizeof(p->layout_setting), "%s", setting ? setting : "");
+  (void)snprintf(p->layout_setting, sizeof(p->layout_setting), "%s", setting ? setting : "");
   load_layout(p);
 }
 
@@ -313,7 +313,7 @@ void vt_platform_check_layout(vt_platform *p) {
 }
 
 void vt_platform_layout_desc(vt_platform *p, char *buf, size_t cap) {
-  snprintf(buf, cap, "%s", p->layout_desc[0] ? p->layout_desc : "us (built-in)");
+  (void)snprintf(buf, cap, "%s", p->layout_desc[0] ? p->layout_desc : "us (built-in)");
 }
 
 /* Next code point of UTF-8 text, or 0xFFFD for a broken sequence. */

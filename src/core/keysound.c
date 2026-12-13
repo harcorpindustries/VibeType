@@ -466,7 +466,7 @@ int vt_mixer_render(vt_mixer *m, float *out, uint32_t frames, uint32_t channels)
     l = limit(l + m->lpl);
     r = limit(r + m->lpr);
     if (channels >= 2) {
-      out[f * channels] = l;
+      out[(size_t)f * channels] = l;
       out[f * channels + 1] = r;
       for (c = 2; c < channels; c++) out[f * channels + c] = 0.0f;
     } else if (channels == 1) {

@@ -27,7 +27,7 @@ jobs:
           - { name: macos-arm64,      os: macos-latest,   cc: clang }
           - { name: macos-x86_64,     os: macos-15-intel, cc: clang }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Install UI dependencies (Linux)
         if: runner.os == 'Linux'
@@ -52,6 +52,10 @@ jobs:
           VT_XKB_REQUIRED: ${{ runner.os == 'Linux' && '1' || '' }}
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Control channel refuses other users (as root)
+        if: matrix.name == 'linux-gcc' || matrix.name == 'macos-arm64'
+        run: sudo ./build/tests/test_ipc_peer
+
       - name: Guide screenshots
         if: matrix.name == 'linux-gcc'
         run: ./build/tests/ui_docs_shots build/docs-shots
@@ -73,14 +77,14 @@ jobs:
 
       - name: Upload key sound samples
         if: always() && matrix.name == 'linux-gcc'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: key-sound-samples
           path: build/key-sounds/*.wav
 
       - name: Upload guide screenshots
         if: matrix.name == 'linux-gcc'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: guide-screenshots
           path: |
@@ -89,7 +93,7 @@ jobs:
 
       - name: UI screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ui-screenshots-${{ matrix.name }}
           path: build/ui-shots/
@@ -121,12 +125,16 @@ jobs:
           exe=build/bench/bench_scan
           [ -f build/bench/Release/bench_scan.exe ] && exe=build/bench/Release/bench_scan.exe
           "$exe" 3000
+          # VT-REQ-ENG-009: the engine adds under 1 ms per key at p99.
+          eng=build/bench/bench_engine
+          [ -f build/bench/Release/bench_engine.exe ] && eng=build/bench/Release/bench_engine.exe
+          "$eng" 200000
 
   linux-e2e:
     name: linux-e2e
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install UI dependencies
         run: .github/scripts/linux-deps.sh
       - name: Enable uinput
@@ -151,7 +159,7 @@ jobs:
           - { name: macos, os: macos-latest }
           - { name: windows, os: windows-latest }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install UI dependencies (Linux)
         if: runner.os == 'Linux'
         run: .github/scripts/linux-deps.sh
@@ -167,6 +175,14 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVT_BUILD_TESTS=OFF -DVT_BUILD_BENCH=OFF
           cmake --build build --config Release --parallel
           echo "ARCHIVE=$(install/package.sh build)" >> "$GITHUB_ENV"
+
+      - name: Installer refuses unchecked downloads (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: sh tests/install/test_checksum.sh
+      - name: Installer refuses unchecked downloads (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tests/install/test_checksum.ps1
 
       - name: Prepare a user session (Linux)
         if: runner.os == 'Linux'
@@ -268,11 +284,98 @@ jobs:
           if (Get-ScheduledTask -TaskName VibeType -ErrorAction SilentlyContinue) { throw 'task still registered' }
           if (Get-Process vibetype-service -ErrorAction SilentlyContinue) { throw 'service still running' }
 
+  static-analysis:
+    name: static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install tools and UI dependencies
+        run: |
+          .github/scripts/linux-deps.sh
+          sudo apt-get install -y clang-tidy cppcheck
+          clang-tidy --version; cppcheck --version
+      - name: Configure
+        run: CC=clang cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Generate sources
+        run: cmake --build build --parallel
+      - name: SEI CERT C and bug checks (clang-tidy)
+        run: |
+          # VibeType's own code; vendored single-header libraries are excluded
+          files=$(git ls-files 'src/*.c' 'tools/*.c' | grep -v -e 'stb_impl.c' -e 'miniaudio_impl.c')
+          run-clang-tidy -quiet -p build $files 2>&1 | tee clang-tidy.txt
+          n=$(grep -c ': \(warning\|error\): ' clang-tidy.txt || true)
+          echo "clang-tidy findings: $n"
+          test "$n" -eq 0
+      - name: MISRA C guidance (cppcheck, report only)
+        if: always()
+        run: |
+          # MISRA C is followed as guidance (see docs/standards.md): findings
+          # are reported for review, and accepted ones go in docs/deviations.md.
+          cppcheck --project=build/compile_commands.json --addon=misra \
+            --enable=warning,style,portability,performance --inline-suppr \
+            -i build -i src/ui/stb_impl.c --suppress='*:*/_deps/*' \
+            --template='{file}:{line}: {severity}: {message} [{id}]' 2> cppcheck.txt || true
+          echo "cppcheck findings by rule:"
+          sed -n 's/.*\[\(.*\)\]$/\1/p' cppcheck.txt | sort | uniq -c | sort -rn | head -40
+          grep -v 'misra-' cppcheck.txt | grep -E ': (warning|error|portability|performance):' || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: static-analysis
+          path: |
+            clang-tidy.txt
+            cppcheck.txt
+          retention-days: 14
+
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install UI dependencies
+        run: .github/scripts/linux-deps.sh
+      - name: Configure
+        run: |
+          CC=clang cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVT_BUILD_BENCH=OFF \
+            -DCMAKE_C_FLAGS="-fprofile-instr-generate -fcoverage-mapping" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fprofile-instr-generate"
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        env:
+          LLVM_PROFILE_FILE: ${{ github.workspace }}/prof/%p-%m.profraw
+        run: ctest --test-dir build --output-on-failure -E e2e
+      - name: Report
+        run: |
+          # the LLVM tools that match the compiler (Ubuntu adds a version suffix)
+          v=$(clang --version | sed -n 's/.*clang version \([0-9]*\).*/\1/p' | head -1)
+          pd=$(command -v "llvm-profdata-$v" || command -v llvm-profdata)
+          cov=$(command -v "llvm-cov-$v" || command -v llvm-cov)
+          "$pd" merge -sparse prof/*.profraw -o vt.profdata
+          # the first test program is named directly, the rest with -object
+          objs=""
+          for t in $(find build/tests -maxdepth 1 -type f -perm -u+x -name 'test_*' | sort); do
+            if [ -z "$objs" ]; then objs="$t"; else objs="$objs -object $t"; fi
+          done
+          "$cov" report $objs -instr-profile=vt.profdata src/core src/daemon | tee coverage.txt
+          "$cov" show $objs -instr-profile=vt.profdata -format=html -output-dir=coverage-html src/core src/daemon
+          # docs/test-plan.md: at least 85% of vt_core's lines are tested
+          pct=$("$cov" report $objs -instr-profile=vt.profdata src/core | awk '/^TOTAL/ {gsub("%", "", $10); print $10}')
+          echo "vt_core line coverage: $pct%"
+          awk -v p="$pct" 'BEGIN { exit !(p >= 85) }' || { echo "::error::vt_core line coverage $pct% is under 85%"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage
+          path: |
+            coverage.txt
+            coverage-html
+          retention-days: 14
+
   sanitizers:
     name: linux-sanitizers
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install UI dependencies
         run: .github/scripts/linux-deps.sh
       - name: Configure
@@ -291,7 +394,7 @@ jobs:
     name: package-homebrew
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Signing certificate (macOS)
         env:
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
@@ -328,7 +431,7 @@ jobs:
     name: package-aur
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install UI dependencies
         run: .github/scripts/linux-deps.sh
       - name: Build and package

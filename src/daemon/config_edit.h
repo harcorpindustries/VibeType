@@ -29,7 +29,7 @@ int vt_cfg_remove_entry(const char *path, int line, char *err, size_t errlen);
 /* How many chords one import adds at most, unless told otherwise. */
 #define VT_IMPORT_LIMIT 2000
 /* The largest file an import reads. */
-#define VT_IMPORT_MAX_BYTES (16u * 1024u * 1024u)
+#define VT_IMPORT_MAX_BYTES ((size_t)16 * 1024 * 1024)
 
 enum {
   VT_IMPORT_DRY_RUN = 1,       /* write nothing */

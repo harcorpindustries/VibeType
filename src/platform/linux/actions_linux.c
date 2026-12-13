@@ -150,6 +150,7 @@ static char *read_reply(int fd, size_t want) {
     if (n <= 0) break;
     len += (size_t)n;
   }
+  /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): the loop keeps len + 1 <= cap */
   if (buf) buf[len] = '\0';
   return buf;
 }
@@ -177,7 +178,7 @@ static int hyprland_focused(char *buf, size_t cap) {
   char path[512], *reply;
   int fd, rc = -1;
   if (!sig || !run) return -1;
-  snprintf(path, sizeof(path), "%s/hypr/%s/.socket.sock", run, sig);
+  (void)snprintf(path, sizeof(path), "%s/hypr/%s/.socket.sock", run, sig);
   fd = unix_connect(path);
   if (fd < 0) return -1;
   if (write_all(fd, "j/activewindow", 14) == 0) {
@@ -250,14 +251,14 @@ static int x11_focused(char *buf, size_t cap) {
   if (cap == 0 || !x11_init()) return -1;
   if (!x11_prop_ulong(g_x.root(g_x.dpy), g_x.net_active, &win) || !win) return -1;
   if (!x11_prop_ulong(win, g_x.net_pid, &pid) || !pid) return -1;
-  snprintf(path, sizeof(path), "/proc/%lu/comm", pid);
+  (void)snprintf(path, sizeof(path), "/proc/%lu/comm", pid);
   f = fopen(path, "r");
   if (!f) return -1;
   if (!fgets(buf, (int)cap, f)) {
-    fclose(f);
+    (void)fclose(f);
     return -1;
   }
-  fclose(f);
+  (void)fclose(f);
   for (i = 0; buf[i]; i++) {
     if (buf[i] == '\n') {
       buf[i] = '\0';

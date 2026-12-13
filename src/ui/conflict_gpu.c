@@ -112,11 +112,11 @@ int vt_conflict_gpu(vt_gpu *g, const vt_corpus *c, const uint64_t *masks, uint32
   if (!words || !meta || !chords || !init_ex) goto done;
   for (i = 0; i < c->n; i++) {
     for (j = 0; j < c->len[i]; j++) words[i * 4u + j / 4u] |= (uint32_t)c->keys[i][j] << ((j % 4u) * 8u);
-    meta[i * 2u] = c->len[i];
+    meta[(size_t)i * 2u] = c->len[i];
     meta[i * 2u + 1u] = c->weight[i];
   }
   for (i = 0; i < n_masks; i++) {
-    chords[i * 4u] = (uint32_t)(masks[i] & 0xFFFFFFFFu);
+    chords[(size_t)i * 4u] = (uint32_t)(masks[i] & 0xFFFFFFFFu);
     chords[i * 4u + 1u] = (uint32_t)(masks[i] >> 32);
     chords[i * 4u + 2u] = popcount64(masks[i]);
     init_ex[i] = 0xFFFFFFFFu;

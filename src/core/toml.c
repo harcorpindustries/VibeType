@@ -30,7 +30,7 @@ static void set_err(parser *ps, const char *fmt, ...) {
   n = snprintf(ps->err, ps->errlen, "line %d: ", ps->line);
   if (n < 0 || (size_t)n >= ps->errlen) return;
   va_start(ap, fmt);
-  vsnprintf(ps->err + n, ps->errlen - (size_t)n, fmt, ap);
+  (void)vsnprintf(ps->err + n, ps->errlen - (size_t)n, fmt, ap);
   va_end(ap);
 }
 

@@ -34,7 +34,7 @@ int vt_dict_apply_packs(vt_dict *d, char *err, size_t errlen) {
     vt_dict tmp;
     size_t k;
     if (!p) {
-      snprintf(err, errlen, "unknown chord pack '%s'", name);
+      (void)snprintf(err, errlen, "unknown chord pack '%s'", name);
       return -1;
     }
     vt_dict_init(&tmp);
