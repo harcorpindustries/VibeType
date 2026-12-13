@@ -18,6 +18,7 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - Each release includes a software bill of materials, `vibetype-<version>.cdx.json` (CycloneDX 1.6).
 - A threat model that checks VibeType against all of the 2025 CWE Top 25 (`docs/threat-model.md`).
 - CI runs SEI CERT C static analysis, measures test coverage (at least 85% of the engine's lines), runs OpenSSF Scorecard, and keeps GitHub Actions pinned and up to date.
+- The chord-file, CSV and Plover parsers and the key syntax are fuzzed with libFuzzer (ClusterFuzzLite, `fuzz/`): 5 minutes on every change to them, an hour every day.
 - New tests: the control channel refuses other users, the installers refuse unchecked downloads, saving keeps a symbolic link, and the engine adds under 1 ms per key.
 
 ### Changed
