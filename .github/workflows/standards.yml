@@ -49,7 +49,7 @@ jobs:
       - name: The release SBOM can be generated from the build files
         run: |
           python3 tools/sbom.py v0.0.0 > sbom.json
-          python3 -c "import json; b = json.load(open('sbom.json')); assert b['specVersion'] == '1.6'; assert len(b['components']) == 6; print(*[c['name'] + ' ' + c['version'] for c in b['components']], sep='\n')"
+          python3 -c "import json; b = json.load(open('sbom.json')); assert b['specVersion'] == '1.6'; assert len(b['components']) == 7; print(*[c['name'] + ' ' + c['version'] for c in b['components']], sep='\n')"
 
   tokens:
     name: tokens
@@ -60,3 +60,12 @@ jobs:
         run: python3 tools/gen_tokens.py --check
       - name: No new literal colours in the window's code
         run: python3 tools/check_ui_literals.py
+      - name: The icon font matches its pinned source
+        run: |
+          # fontTools as one pure-Python wheel, checked against its hash
+          curl -fsSLo fonttools-4.69.1-py3-none-any.whl \
+            https://files.pythonhosted.org/packages/py3/f/fonttools/fonttools-4.69.1-py3-none-any.whl
+          echo "20e9dfac71694d9eeae48bb53c877bdf43b914794d69a769940728a1929cc835  fonttools-4.69.1-py3-none-any.whl" | sha256sum -c -
+          python3 -m venv /tmp/icons
+          /tmp/icons/bin/pip install --no-deps --no-index ./fonttools-4.69.1-py3-none-any.whl
+          /tmp/icons/bin/python tools/make_icons.py --check

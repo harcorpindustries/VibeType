@@ -90,6 +90,9 @@ float cv_text_n(vt_canvas *c, int font, float x, float y, const char *s, size_t 
 /* Centred inside a box. */
 void cv_text_center(vt_canvas *c, int font, float x, float y, float w, float h,
                     const char *s, uint32_t color);
+/* A Harc icon (a VT_ICON_* code point from icons.h), 24 px, centred on
+ * (cx, cy): outlined, or filled when the thing it marks is active. */
+void cv_icon(vt_canvas *c, uint32_t icon, int filled, float cx, float cy, uint32_t color);
 void cv_clip_push(vt_canvas *c, float x, float y, float w, float h);
 void cv_clip_pop(vt_canvas *c);
 void cv_free(vt_canvas *c);

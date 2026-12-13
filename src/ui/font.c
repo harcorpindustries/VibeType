@@ -16,13 +16,20 @@ extern const unsigned char vt_font_sans_semi[];
 extern const size_t vt_font_sans_semi_size;
 extern const unsigned char vt_font_mono[];
 extern const size_t vt_font_mono_size;
+extern const unsigned char vt_font_icons[];
+extern const size_t vt_font_icons_size;
 
-/* Sizes in logical px; headings are semibold. */
-static const float k_sizes[VT_FONT_COUNT] = {12.0f, 14.0f, 18.0f, 24.0f, 48.0f, 18.0f, 28.0f};
+/* Sizes in logical px; headings and button labels are semibold. */
+static const float k_sizes[VT_FONT_COUNT] = {12.0f, 14.0f, 18.0f, 24.0f, 48.0f,
+                                             18.0f, 28.0f, 15.0f, 24.0f, 24.0f};
 
-static int style_of(int idx) { /* 0 sans, 1 semibold, 2 mono */
+/* 0 sans, 1 semibold, 2 mono, 3 icons (outline), 4 icons (filled) */
+static int style_of(int idx) {
+  if (idx == VT_FONT_ICON) return 3;
+  if (idx == VT_FONT_ICON_FILL) return 4;
   if (idx == VT_FONT_MONO || idx == VT_FONT_MONO_LG) return 2;
-  if (idx == VT_FONT_HEAD || idx == VT_FONT_TITLE || idx == VT_FONT_HUGE) return 1;
+  if (idx == VT_FONT_HEAD || idx == VT_FONT_TITLE || idx == VT_FONT_HUGE || idx == VT_FONT_BUTTON)
+    return 1;
   return 0;
 }
 
@@ -64,7 +71,7 @@ uint32_t vt_utf8_next(const char **ps) {
 static void set_axes(FT_Library lib, vt_face *fc, int style, float px) {
   FT_Face face = (FT_Face)fc->ft;
   FT_MM_Var *mm = NULL;
-  hb_variation_t vars[2];
+  hb_variation_t vars[3];
   unsigned nv = 0, i;
   if (!FT_HAS_MULTIPLE_MASTERS(face) || FT_Get_MM_Var(face, &mm) != 0) return;
   {
@@ -84,13 +91,16 @@ static void set_axes(FT_Library lib, vt_face *fc, int style, float px) {
       } else if (ax->tag == FT_MAKE_TAG('o', 'p', 's', 'z')) {
         want = px;
         tag = HB_TAG('o', 'p', 's', 'z');
+      } else if (ax->tag == FT_MAKE_TAG('F', 'I', 'L', 'L')) { /* icons */
+        want = style == 4 ? 1.0 : 0.0;
+        tag = HB_TAG('F', 'I', 'L', 'L');
       } else {
         continue;
       }
       if (want < (double)ax->minimum / 65536.0) want = (double)ax->minimum / 65536.0;
       if (want > (double)ax->maximum / 65536.0) want = (double)ax->maximum / 65536.0;
       co[i] = (FT_Fixed)(want * 65536.0);
-      if (nv < 2) {
+      if (nv < 3) {
         vars[nv].tag = tag;
         vars[nv].value = (float)want;
         nv++;
@@ -141,8 +151,18 @@ static void close_face(vt_face *fc) {
 }
 
 static hb_blob_t *builtin_blob(int style) {
-  const unsigned char *d = style == 2 ? vt_font_mono : style == 1 ? vt_font_sans_semi : vt_font_sans;
-  size_t n = style == 2 ? vt_font_mono_size : style == 1 ? vt_font_sans_semi_size : vt_font_sans_size;
+  const unsigned char *d = vt_font_sans;
+  size_t n = vt_font_sans_size;
+  if (style >= 3) {
+    d = vt_font_icons;
+    n = vt_font_icons_size;
+  } else if (style == 2) {
+    d = vt_font_mono;
+    n = vt_font_mono_size;
+  } else if (style == 1) {
+    d = vt_font_sans_semi;
+    n = vt_font_sans_semi_size;
+  }
   return hb_blob_create((const char *)d, (unsigned)n, HB_MEMORY_MODE_READONLY, NULL, NULL);
 }
 
@@ -417,7 +437,7 @@ int vt_fonts_build(vt_fonts *fs, float scale) {
 }
 
 int vt_fonts_build_from(vt_fonts *fs, float scale, int source) {
-  hb_blob_t *sys[3] = {NULL, NULL, NULL}, *builtin[3] = {NULL, NULL, NULL};
+  hb_blob_t *sys[3] = {NULL, NULL, NULL}, *builtin[5] = {NULL, NULL, NULL, NULL, NULL};
   int sys_index[3] = {0, 0, 0}, i, id = 0, rc = 0;
   vt_fonts_free(fs);
   fs->scale = scale < 1.0f ? 1.0f : scale;
@@ -442,6 +462,8 @@ int vt_fonts_build_from(vt_fonts *fs, float scale, int source) {
     fs->ft = lib;
   }
   atlas_reset(fs);
+  builtin[3] = builtin_blob(3);
+  builtin[4] = hb_blob_reference(builtin[3]);
   for (i = 0; i < 3; i++) {
     builtin[i] = builtin_blob(i);
     (void)snprintf(fs->family[i], sizeof(fs->family[i]), "%s",
@@ -456,7 +478,7 @@ int vt_fonts_build_from(vt_fonts *fs, float scale, int source) {
     hb_font_extents_t ext;
     f->size = k_sizes[i];
     f->nfaces = 0;
-    if (sys[st] && open_face(fs, &f->faces[0], sys[st], sys_index[st], st, dev, k_sizes[i]) == 0)
+    if (st < 3 && sys[st] && open_face(fs, &f->faces[0], sys[st], sys_index[st], st, dev, k_sizes[i]) == 0)
       f->nfaces = 1;
     if (open_face(fs, &f->faces[f->nfaces], builtin[st], 0, st, dev, k_sizes[i]) == 0) f->nfaces++;
     if (f->nfaces == 0) {
@@ -472,10 +494,9 @@ int vt_fonts_build_from(vt_fonts *fs, float scale, int source) {
     f->ascent = (float)ext.ascender / 64.0f / fs->scale;
     f->descent = (float)-ext.descender / 64.0f / fs->scale;
   }
-  for (i = 0; i < 3; i++) {
+  for (i = 0; i < 3; i++)
     if (sys[i]) hb_blob_destroy(sys[i]);
-    hb_blob_destroy(builtin[i]);
-  }
+  for (i = 0; i < 5; i++) hb_blob_destroy(builtin[i]);
   if (rc != 0) vt_fonts_free(fs);
   return rc;
 }

@@ -341,6 +341,29 @@ void cv_text_center(vt_canvas *c, int font, float x, float y, float w, float h,
   cv_text(c, font, x + (w - tw) * 0.5f, y + (h - th) * 0.5f, s, color);
 }
 
+void cv_icon(vt_canvas *c, uint32_t icon, int filled, float cx, float cy, uint32_t color) {
+  /* The icons fill a square em from the baseline up (Material Symbols:
+   * 960 units), so the em box is centred on (cx, cy). */
+  int font = filled ? VT_FONT_ICON_FILL : VT_FONT_ICON;
+  const vt_font *f = &c->fonts->f[font];
+  char s[4];
+  size_t n;
+  if (icon < 0x800) return; /* icons live in the private-use area */
+  if (icon < 0x10000) {
+    s[0] = (char)(0xE0 | (icon >> 12));
+    s[1] = (char)(0x80 | ((icon >> 6) & 0x3F));
+    s[2] = (char)(0x80 | (icon & 0x3F));
+    n = 3;
+  } else {
+    s[0] = (char)(0xF0 | (icon >> 18));
+    s[1] = (char)(0x80 | ((icon >> 12) & 0x3F));
+    s[2] = (char)(0x80 | ((icon >> 6) & 0x3F));
+    s[3] = (char)(0x80 | (icon & 0x3F));
+    n = 4;
+  }
+  (void)cv_text_n(c, font, cx - f->size * 0.5f, cy + f->size * 0.5f - f->ascent, s, n, color);
+}
+
 void cv_clip_push(vt_canvas *c, float x, float y, float w, float h) {
   vt_clip n;
   n.x = x;

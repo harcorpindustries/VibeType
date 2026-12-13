@@ -31,6 +31,9 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - The window follows the system's reduced-motion setting on Linux too (GNOME and KDE), and checks it again whenever it comes to the front.
 - Text uses the system's own interface font: San Francisco and SF Mono on macOS, Segoe UI Variable and Cascadia Mono on Windows, and the desktop's chosen fonts on Linux. HarfBuzz shapes the text (kerning, ligatures, accents, every script) and FreeType draws it. The built-in Noto fonts fill in any missing characters, and are used when the system's fonts cannot be found.
 - Glyphs are drawn as they are needed, so text in any language shows up instead of question marks.
+- Controls follow Harc Design: the white filled button (one per screen) and lens buttons, both shrinking to 96% when pressed; the 51 × 31 px switch with no border; the 6 px slider with a 28 px thumb; the segmented control's sliding thumb; text fields with a lens fill instead of an outline.
+- Icons are Harc Design's Material Symbols Rounded: outlined, and filled for the page you are on.
+- Borders, divider lines and the cyan-to-violet gradient are gone; progress, streaks and bests use the white tint.
 - Design tokens live in `design/tokens.json` (W3C Design Tokens Format 2025.10); CI checks their contrast and keeps colours in the window's code coming from them.
 
 ### Fixed
