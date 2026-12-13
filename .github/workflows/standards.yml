@@ -1,0 +1,42 @@
+name: Standards
+
+# Checks that do not need a build: the pull request title follows
+# Conventional Commits 1.0.0 (it becomes the commit title on main), and every
+# requirement in docs/requirements.md is traced to a test that exists.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-title:
+    name: pr-title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Title follows Conventional Commits 1.0.0
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+          if printf '%s' "$TITLE" | grep -Eq "^(${types})(\([a-z0-9._/-]+\))?!?: [^A-Z].*[^.]$"; then
+            echo "OK: $TITLE"
+          else
+            echo "::error::The title '$TITLE' does not follow Conventional Commits 1.0.0."
+            echo "Use: <type>(<optional scope>): <summary>, where type is one of ${types//|/, }."
+            echo "Start the summary with a lower-case letter and leave out the full stop. See CONTRIBUTING.md."
+            exit 1
+          fi
+
+  traceability:
+    name: traceability
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Every requirement is verified
+        run: python3 tools/check_trace.py
