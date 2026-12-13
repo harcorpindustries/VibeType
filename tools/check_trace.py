@@ -21,13 +21,15 @@ def read(path):
 
 def ctest_names(root):
     names = set()
-    for rel in ("tests/CMakeLists.txt", "CMakeLists.txt"):
+    for rel in ("tests/CMakeLists.txt", "CMakeLists.txt", "bench/CMakeLists.txt"):
         path = os.path.join(root, rel)
         if not os.path.exists(path):
             continue
         text = read(path)
         names.update(re.findall(r"vt_add_test\(\s*([A-Za-z0-9_]+)", text))
         names.update(re.findall(r"add_test\(\s*NAME\s+([A-Za-z0-9_]+)", text))
+        if rel.startswith("bench/"):  # benchmarks CI runs directly
+            names.update(re.findall(r"add_executable\(\s*(bench_[A-Za-z0-9_]+)", text))
     return names
 
 

@@ -1,0 +1,11 @@
+# Static analysis for VibeType: SEI CERT C (cert-*), likely bugs (bugprone-*)
+# and the Clang static analyzer. Any finding fails CI. A check that is turned
+# off here is a deviation, recorded with its reason in docs/deviations.md.
+Checks: >
+  -*,
+  cert-*,
+  bugprone-*,
+  clang-analyzer-*,
+  -bugprone-easily-swappable-parameters
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(src|include)/.*'

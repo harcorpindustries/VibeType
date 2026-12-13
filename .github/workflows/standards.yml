@@ -37,6 +37,16 @@ jobs:
     name: traceability
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Every requirement is verified
         run: python3 tools/check_trace.py
+
+  sbom:
+    name: sbom
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: The release SBOM can be generated from the build files
+        run: |
+          python3 tools/sbom.py v0.0.0 > sbom.json
+          python3 -c "import json; b = json.load(open('sbom.json')); assert b['specVersion'] == '1.6'; assert len(b['components']) == 5; print(*[c['name'] + ' ' + c['version'] for c in b['components']], sep='\n')"
