@@ -798,7 +798,9 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
       } else {
         cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, kr, bg);
       }
-      if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 34.0f) {
+      /* the finger's name under the letter, where two lines fit (the
+       * page's legend names the colours on smaller keyboards) */
+      if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 48.0f) {
         /* The key, and below it the finger that presses it. */
         cv_text_center(u->cv,
                        k->width > 1.0f ? VT_FONT_SMALL

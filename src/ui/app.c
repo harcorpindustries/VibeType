@@ -2424,10 +2424,12 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
                        u->th.warn);
       ui_keyboard_guide(u, cx - kbw * 0.5f, py + top, unit, e->keys.w, a->held, fingers);
       {
-        /* Colour legend, where the page is tall enough for it. */
-        float ly = py + top + unit * 5.0f + 42.0f, lw = 0.0f, lx;
-        int f;
-        if (ly + 16.0f <= y + h - 130.0f) {
+        /* Colour legend. Keys under 48 px have no room for finger names,
+         * so then it must show (colour is never the only signal): on short
+         * windows it moves up, and steps aside while a result shows. */
+        float ly = py + top + unit * 5.0f + 42.0f - 26.0f * c, lw = 0.0f, lx;
+        int f, result_up = a->result[0] && a->now - a->result_time < 3.0;
+        if (ly + 16.0f <= y + h - 130.0f && !(c > 0.0f && result_up)) {
           for (f = VT_FINGER_L_PINKY; f <= VT_FINGER_L_THUMB; f++)
             lw += 14.0f + vt_text_width(u->cv->fonts, VT_FONT_SMALL, vt_finger_short_name(f)) +
                   22.0f;
