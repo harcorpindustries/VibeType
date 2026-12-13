@@ -27,8 +27,8 @@
 #include "vibetype/keys.h"
 #include "vibetype/platform.h"
 
-#define LW 1180.0f
-#define LH 780.0f
+#define LW ((float)VT_UI_DEFAULT_WIDTH)
+#define LH ((float)VT_UI_DEFAULT_HEIGHT)
 #define SCALE 2.0f
 #define FPS 15.0
 
@@ -263,8 +263,8 @@ int main(int argc, char **argv) {
   type_into(a, a->f_keys, sizeof(a->f_keys), "c+l+;", 9.0);
   hold(a, 0.2);
   type_into(a, a->f_output, sizeof(a->f_output), "Can I call you back later?", 22.0);
-  g_mx = 1080.0f; /* the Add button */
-  g_my = 94.0f;
+  g_mx = LW - 28.0f - 20.0f - 50.0f; /* the Add button: 100 px wide, ending 20 px inside the card */
+  g_my = VT_UI_PAGE_TOP + 66.0f;
   hold(a, 0.5);
   g_click = 1;
   frame_text(a, NULL);

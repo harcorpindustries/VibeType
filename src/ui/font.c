@@ -1,4 +1,5 @@
 #include "font.h"
+#include "harc_tokens.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -19,18 +20,28 @@ extern const size_t vt_font_mono_size;
 extern const unsigned char vt_font_icons[];
 extern const size_t vt_font_icons_size;
 
-/* Sizes in logical px; headings and button labels are semibold. */
-static const float k_sizes[VT_FONT_COUNT] = {12.0f, 14.0f, 18.0f, 24.0f, 48.0f,
-                                             18.0f, 28.0f, 15.0f, 24.0f, 24.0f};
+/* Harc Design's type scale (design/tokens.json): size in logical px,
+ * weight, and letter spacing in px. Monospace and icons keep their own
+ * spacing. */
+static const float k_sizes[VT_FONT_COUNT] = {
+    HARC_TYPE_FOOTNOTE_SIZE, HARC_TYPE_BODY_SIZE,   HARC_TYPE_TITLE3_SIZE,
+    HARC_TYPE_TITLE1_SIZE,   HARC_TYPE_LARGE_TITLE_SIZE, HARC_TYPE_BODY_SIZE,
+    HARC_TYPE_TITLE1_SIZE,   HARC_TYPE_HEADLINE_SIZE, 24.0f, 24.0f};
+static const float k_weights[VT_FONT_COUNT] = {
+    HARC_TYPE_FOOTNOTE_WEIGHT, HARC_TYPE_BODY_WEIGHT,   HARC_TYPE_TITLE3_WEIGHT,
+    HARC_TYPE_TITLE1_WEIGHT,   HARC_TYPE_LARGE_TITLE_WEIGHT, HARC_TYPE_BODY_WEIGHT,
+    HARC_TYPE_BODY_WEIGHT,     HARC_TYPE_HEADLINE_WEIGHT, 400, 400};
+static const float k_tracking[VT_FONT_COUNT] = {
+    HARC_TYPE_FOOTNOTE_TRACKING, HARC_TYPE_BODY_TRACKING,   HARC_TYPE_TITLE3_TRACKING,
+    HARC_TYPE_TITLE1_TRACKING,   HARC_TYPE_LARGE_TITLE_TRACKING, 0.0f,
+    0.0f,                        HARC_TYPE_HEADLINE_TRACKING, 0.0f, 0.0f};
 
 /* 0 sans, 1 semibold, 2 mono, 3 icons (outline), 4 icons (filled) */
 static int style_of(int idx) {
   if (idx == VT_FONT_ICON) return 3;
   if (idx == VT_FONT_ICON_FILL) return 4;
   if (idx == VT_FONT_MONO || idx == VT_FONT_MONO_LG) return 2;
-  if (idx == VT_FONT_HEAD || idx == VT_FONT_TITLE || idx == VT_FONT_HUGE || idx == VT_FONT_BUTTON)
-    return 1;
-  return 0;
+  return k_weights[idx] >= 600.0f ? 1 : 0; /* the built-in fallback: semibold for 600 and up */
 }
 
 uint32_t vt_utf8_next(const char **ps) {
@@ -68,7 +79,8 @@ uint32_t vt_utf8_next(const char **ps) {
 
 /* Variable fonts: the weight for the style, and the optical size for the
  * pixel size (as CSS does with font-optical-sizing: auto). */
-static void set_axes(FT_Library lib, vt_face *fc, int style, float px) {
+static void set_axes(FT_Library lib, vt_face *fc, int idx, float px) {
+  int style = style_of(idx);
   FT_Face face = (FT_Face)fc->ft;
   FT_MM_Var *mm = NULL;
   hb_variation_t vars[3];
@@ -86,7 +98,7 @@ static void set_axes(FT_Library lib, vt_face *fc, int style, float px) {
       hb_tag_t tag;
       co[i] = ax->def;
       if (ax->tag == FT_MAKE_TAG('w', 'g', 'h', 't')) {
-        want = style == 1 ? 600.0 : 400.0;
+        want = (double)k_weights[idx];
         tag = HB_TAG('w', 'g', 'h', 't');
       } else if (ax->tag == FT_MAKE_TAG('o', 'p', 's', 'z')) {
         want = px;
@@ -114,7 +126,7 @@ static void set_axes(FT_Library lib, vt_face *fc, int style, float px) {
 }
 
 /* Opens a face from a blob at a pixel size (device px). */
-static int open_face(vt_fonts *fs, vt_face *fc, hb_blob_t *blob, int index, int style, float dev_px,
+static int open_face(vt_fonts *fs, vt_face *fc, hb_blob_t *blob, int index, int idx, float dev_px,
                      float logical_px) {
   unsigned int len = 0;
   const char *data = hb_blob_get_data(blob, &len);
@@ -139,7 +151,7 @@ static int open_face(vt_fonts *fs, vt_face *fc, hb_blob_t *blob, int index, int 
   fc->ft = face;
   fc->hb = hb;
   fc->blob = hb_blob_reference(blob);
-  set_axes((FT_Library)fs->ft, fc, style, logical_px);
+  set_axes((FT_Library)fs->ft, fc, idx, logical_px);
   return 0;
 }
 
@@ -328,6 +340,7 @@ static int shape_run(vt_fonts *fs, const vt_font *f, int face, const char *s, si
     g->x = *pen + pos[i].x_offset;
     g->y = -pos[i].y_offset;
     *pen += pos[i].x_advance;
+    if (i + 1 == count || info[i + 1].cluster != info[i].cluster) *pen += f->track; /* letter spacing */
   }
   return 0;
 }
@@ -477,10 +490,11 @@ int vt_fonts_build_from(vt_fonts *fs, float scale, int source) {
     float dev = k_sizes[i] * fs->scale;
     hb_font_extents_t ext;
     f->size = k_sizes[i];
+    f->track = (int32_t)lroundf(k_tracking[i] * fs->scale * 64.0f);
     f->nfaces = 0;
-    if (st < 3 && sys[st] && open_face(fs, &f->faces[0], sys[st], sys_index[st], st, dev, k_sizes[i]) == 0)
+    if (st < 3 && sys[st] && open_face(fs, &f->faces[0], sys[st], sys_index[st], i, dev, k_sizes[i]) == 0)
       f->nfaces = 1;
-    if (open_face(fs, &f->faces[f->nfaces], builtin[st], 0, st, dev, k_sizes[i]) == 0) f->nfaces++;
+    if (open_face(fs, &f->faces[f->nfaces], builtin[st], 0, i, dev, k_sizes[i]) == 0) f->nfaces++;
     if (f->nfaces == 0) {
       rc = -1;
       break;

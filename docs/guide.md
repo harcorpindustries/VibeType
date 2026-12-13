@@ -71,7 +71,7 @@ access is granted.
 ### Check setup
 
 To see that everything works, open **Check setup**. You can open it by clicking the
-status light under the sidebar icons, from **Check setup** on Home or in Settings, or
+status light at the right of the top bar, from **Check setup** on Home or in Settings, or
 by searching the command palette (⌘K / Ctrl+K). It has one row for each thing chords
 need, and each row has a tick:
 
@@ -117,10 +117,10 @@ tray: **Open VibeType**. On Linux the icon shows on KDE, XFCE, Cinnamon, MATE,
 LXQt and most panels; GNOME needs the *AppIndicator and KStatusNotifierItem
 Support* extension, which Ubuntu includes.)
 
-The sidebar on the left is a column of icons for the pages: **Home**, **Chords**,
-**Practice**, **Speed test**, **Stats** and **Settings**. Point at an icon to see its name.
-The page you are on is named in the window's title bar, and the light at the bottom
-shows whether VibeType is running.
+The bar along the top has a tab for each page: **Home**, **Chords**, **Practice**,
+**Speed test**, **Stats** and **Settings**. The page you are on is underlined, and is
+also named in the window's title bar. At the right of the bar, the light and the word
+beside it show whether VibeType is running.
 
 **Home** is where the window opens. Until everything is set up it shows a short
 **Get started** checklist (keyboard access, some chords, a first practice), each step
@@ -132,8 +132,8 @@ with a button that does it. Then it shows:
 
 ![Home](images/home.png)
 
-**Search anything** with **Cmd+K** (macOS) or **Ctrl+K**, or the magnifier at the bottom
-of the sidebar:
+**Search anything** with **Cmd+K** (macOS) or **Ctrl+K**, or the magnifier at the right
+of the top bar:
 - type part of a page, an action (new speed test, record a chord, key sounds on or
   off, reload or open the chord file) or a chord's text or keys;
 - **Up** and **Down** choose, **Enter** runs, **Esc** closes;
@@ -260,7 +260,7 @@ underlined in red. A faint line marks words you have a chord for, and words you
 chorded are underlined in green. A chord types its word and the space after it; if
 you press space anyway, it is ignored. **Backspace** goes back into a word only if it
 was wrong. **Ctrl+Backspace** (Option+Backspace on a Mac) deletes the whole word.
-Once you start, the sidebar and controls slide away so only the words remain. Move the
+Once you start, the top bar and controls slide away so only the words remain. Move the
 mouse to bring them back.
 
 **Keys:**
@@ -588,8 +588,8 @@ update to 0.4.2 from an older version (or if you installed a build from elsewher
 2. Click **+**, press **⌘⇧G**, enter `~/.local/bin/vibetype` and click **Open**.
 3. Do the same under **Input Monitoring**.
 
-VibeType notices within a few seconds. The window's sidebar also shows a warning
-with a **Fix it** button whenever chords only work inside the window. The button
+VibeType notices within a few seconds. The window's top bar also shows **Needs
+access** with a **Fix it** button whenever chords only work inside the window. The button
 opens **Check setup**, which shows which permission is missing.
 
 **macOS: no chords fire anywhere, and key sounds only play for shortcuts such as

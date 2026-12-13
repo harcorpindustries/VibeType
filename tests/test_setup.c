@@ -169,7 +169,7 @@ int main(void) {
 
   /* The status light opens it, and so does the palette. */
   service(a, "");
-  click(a, 21.0f + 20.0f, 740.0f - 26.0f);
+  click(a, a->status_box[0] + a->status_box[2] * 0.5f, a->status_box[1] + a->status_box[3] * 0.5f);
   VT_CHECK(a->setup_open);
   frame_with(a, UI_KEY_ESCAPE, NULL);
   VT_CHECK(!a->setup_open);

@@ -395,7 +395,7 @@ int main(int argc, char **argv) {
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
   glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
   if (see) glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
-  win = glfwCreateWindow(1180, 780, "VibeType", NULL, NULL);
+  win = glfwCreateWindow(VT_UI_DEFAULT_WIDTH, VT_UI_DEFAULT_HEIGHT, "VibeType", NULL, NULL);
   if (!win) {
     (void)fprintf(stderr, "cannot create a window\n");
     glfwTerminate();

@@ -132,10 +132,10 @@ int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *l
 /* Returns 1 while the value changes. */
 int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, float min,
               float max);
-/* A sidebar tab; its label starts 44 px in (room for an icon the caller
- * draws) and fades with label_alpha (0 when the sidebar is collapsed). */
+/* Harc's text tab, its label centred in the box. The caller draws the
+ * underline under the chosen tab (it springs between tabs). */
 int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
-           int selected, float label_alpha);
+           int selected);
 /* Harc's segmented control: n choices on a lens track; the selected one
  * sits on a stronger thumb that slides to it. Returns 1 when *selected
  * changes. */

@@ -10,14 +10,15 @@
 #include <stdint.h>
 
 enum {
-  VT_FONT_SMALL = 0, /* 12 px */
-  VT_FONT_BODY,      /* 14 px */
-  VT_FONT_HEAD,      /* 18 px semibold */
-  VT_FONT_TITLE,     /* 24 px semibold */
-  VT_FONT_HUGE,      /* 48 px semibold */
-  VT_FONT_MONO,      /* 18 px monospace */
+  /* Harc Design's type scale */
+  VT_FONT_SMALL = 0, /* footnote: 13 px */
+  VT_FONT_BODY,      /* body: 17 px */
+  VT_FONT_HEAD,      /* title 3: 20 px semibold */
+  VT_FONT_TITLE,     /* title 1: 28 px bold */
+  VT_FONT_HUGE,      /* large title: 34 px bold (big numbers) */
+  VT_FONT_MONO,      /* 17 px monospace */
   VT_FONT_MONO_LG,   /* 28 px monospace: the speed test's words */
-  VT_FONT_BUTTON,    /* 15 px semibold: button labels (Harc's small button) */
+  VT_FONT_BUTTON,    /* headline: 17 px semibold (button labels) */
   VT_FONT_ICON,      /* 24 px Material Symbols Rounded, outline (inactive) */
   VT_FONT_ICON_FILL, /* 24 px Material Symbols Rounded, filled (active) */
   VT_FONT_COUNT
@@ -40,6 +41,7 @@ typedef struct vt_face {
 
 typedef struct vt_font {
   float size;    /* logical px */
+  int32_t track; /* letter spacing added after each character, device 26.6 px */
   float ascent;  /* logical px above baseline */
   float descent; /* logical px below baseline (positive) */
   vt_face faces[VT_FONT_FACES];

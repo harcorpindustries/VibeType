@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "font.h"
+#include "harc_tokens.h"
 #include "icons.h"
 #include "vt_test.h"
 
@@ -19,6 +20,13 @@ int main(void) {
   VT_CHECK_EQ_INT(vt_fonts_build_from(&g_fs, 1.0f, VT_FONTS_BUILTIN), 0);
   VT_CHECK(g_fs.f[VT_FONT_BODY].ascent > 8.0f && g_fs.f[VT_FONT_BODY].descent > 1.0f);
   VT_CHECK(g_fs.f[VT_FONT_HUGE].ascent > g_fs.f[VT_FONT_BODY].ascent);
+  /* Harc Design's type scale: 17 px body, 13 px footnote, 28 px title 1,
+   * with its negative letter spacing on text (none on monospace). */
+  VT_CHECK(g_fs.f[VT_FONT_BODY].size == HARC_TYPE_BODY_SIZE && HARC_TYPE_BODY_SIZE == 17.0f);
+  VT_CHECK(g_fs.f[VT_FONT_SMALL].size == HARC_TYPE_FOOTNOTE_SIZE);
+  VT_CHECK(g_fs.f[VT_FONT_TITLE].size == HARC_TYPE_TITLE1_SIZE);
+  VT_CHECK(g_fs.f[VT_FONT_BUTTON].size == HARC_TYPE_HEADLINE_SIZE);
+  VT_CHECK(g_fs.f[VT_FONT_BODY].track < 0 && g_fs.f[VT_FONT_MONO].track == 0);
 
   /* Widths: nothing is 0; text is the sum of its parts, less kerning. */
   VT_CHECK(vt_text_width(&g_fs, VT_FONT_BODY, "") == 0.0f);
