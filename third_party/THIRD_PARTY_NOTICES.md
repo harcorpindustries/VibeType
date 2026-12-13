@@ -12,6 +12,12 @@ VibeType uses the following components. They are downloaded at build time
 | [HarfBuzz](https://harfbuzz.github.io/) | 15.2.0 | MIT ("Old MIT") | [licenses/HarfBuzz-COPYING.txt](licenses/HarfBuzz-COPYING.txt) |
 | [miniaudio](https://miniaud.io/) (sound output, in the `vibetype` service) | 0.11.26 | Public domain / MIT-0 | in the header itself |
 | [Noto Sans (Regular, SemiBold), Noto Sans Mono](https://notofonts.github.io/) | 2.x | SIL Open Font License 1.1 | [licenses/NotoSans-OFL.txt](licenses/NotoSans-OFL.txt) |
+| [Material Symbols Rounded](https://github.com/google/material-design-icons) (icons, the style Harc Design uses) | commit `10ecc14` | Apache License 2.0 | [licenses/MaterialSymbols-LICENSE.txt](licenses/MaterialSymbols-LICENSE.txt) |
 
 Portions of this software are copyright © 2026 The FreeType Project
 (https://freetype.org). All rights reserved.
+
+Material Symbols Rounded is copyright 2026 Google LLC. VibeType ships a
+modified copy (`design/icons/MaterialSymbolsRounded-VibeType.ttf`, built
+by `tools/make_icons.py`): cut down to the 23 icons the window uses and
+fixed at weight 400, grade 0 and optical size 24, keeping the fill axis.

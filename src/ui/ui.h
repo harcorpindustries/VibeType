@@ -7,6 +7,7 @@
 
 #include "canvas.h"
 #include "harc_tokens.h"
+#include "icons.h"
 
 /* Spacing on Harc Design's 4 px grid (VT_SP(4) is 16 px, the token
  * space.4) and its corner radii (design/tokens.json). */
@@ -15,13 +16,12 @@
 #define VT_R_SM HARC_RADIUS_BTN   /* controls: 10 */
 #define VT_R HARC_RADIUS_LG       /* cards and panels: 12 */
 
+/* Harc Design's colours (design/tokens.json). No borders: space and the
+ * two surface levels separate things. */
 typedef struct vt_theme {
-  uint32_t bg, panel, panel2, border, text, text_dim, accent, accent_text, good, bad,
+  uint32_t bg, panel, panel2, text, text_dim, text_3, accent, accent_text, good, bad, bad_fill,
       warn, key, key_text, key_target, key_down;
-  uint32_t glass, glass_hi; /* glass tints (alpha = how much tint) */
-  /* achievement colour, a gradient from a to b: progress, streaks, bests
-   * only (white stays the colour of what you can click) */
-  uint32_t vivid_a, vivid_b;
+  uint32_t glass, glass_hi, glass_press; /* lens fills: normal, hover/strong, pressed */
 } vt_theme;
 
 enum { UI_KEY_BACKSPACE = 1, UI_KEY_ENTER = 2, UI_KEY_TAB = 4, UI_KEY_ESCAPE = 8,
@@ -110,17 +110,24 @@ void ui_focus_ring(vt_ui *u, float x, float y, float w, float h, float radius, f
 
 /* Harc's lens shadow under a box (material.shadow.lens: two layers). */
 void ui_lens_shadow(vt_ui *u, float x, float y, float w, float h, float radius, float amount);
-/* A small glass button (e.g. delete) that shows fully only while reveal
- * (0..1, e.g. its row's hover) is up; turns red while hovered if danger. */
-int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
+/* Harc's flat icon button (inside a container): transparent until hovered
+ * or pressed. icon: a VT_ICON_* code point (icons.h). It shows fully only
+ * while reveal (0..1, e.g. its row's hover) is up; danger turns it red
+ * while hovered. */
+int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, uint32_t icon,
                    float reveal, int danger);
 /* colour with its alpha scaled by f */
 uint32_t ui_fade(uint32_t c, float f);
+/* Harc's buttons. primary: the one filled button of a view (white, black
+ * label). Otherwise a lens button: the material, stronger on hover and
+ * press. Both shrink to 96% while pressed. */
 int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
               int primary);
 /* Single-line UTF-8 editor. Returns 1 when Enter was pressed. */
 int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, char *buf,
                   size_t cap, const char *placeholder, int mono);
+/* Harc's switch, 51 x 31, no border and no rim, with its label after it,
+ * centred on a 22 px row starting at y. Returns 1 when *value changes. */
 int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *label);
 /* Returns 1 while the value changes. */
 int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, float min,
@@ -129,9 +136,9 @@ int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, fl
  * draws) and fades with label_alpha (0 when the sidebar is collapsed). */
 int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,
            int selected, float label_alpha);
-/* A row of n choices on one piece of glass; the selection is a drop of
- * liquid glass that glides between them and flows towards the hovered one.
- * Returns 1 when *selected changes. */
+/* Harc's segmented control: n choices on a lens track; the selected one
+ * sits on a stronger thumb that slides to it. Returns 1 when *selected
+ * changes. */
 int ui_segmented(vt_ui *u, uint32_t id, float x, float y, float w, float h,
                  const char *const *labels, int n, int *selected);
 void ui_badge(vt_ui *u, float x, float y, const char *label, uint32_t bg, uint32_t fg);

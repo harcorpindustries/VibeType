@@ -1,10 +1,12 @@
 /* Text: shaping (kerning, combining marks), the shape and glyph caches,
- * the atlas filling up and starting over, and the system's fonts. */
+ * the atlas filling up and starting over, the system's fonts, and Harc's
+ * icons (outlined and filled). */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "font.h"
+#include "icons.h"
 #include "vt_test.h"
 
 static vt_fonts g_fs;
@@ -71,6 +73,44 @@ int main(void) {
   /* A space has nothing to draw. */
   a = vt_text_shape(&g_fs, VT_FONT_BODY, " ", 1, &n1, &w1);
   VT_CHECK(n1 == 1 && w1 > 0.0f && vt_font_glyph(&g_fs, VT_FONT_BODY, &a[0]) == NULL);
+
+  /* Icons: one 24 px glyph per code point; filled and outlined differ
+   * (FILL axis), and both ink more than nothing. */
+  {
+    static const char home[] = "\xEE\xA6\xB2"; /* U+E9B2, VT_ICON_HOME */
+    const vt_glyph *go, *gf;
+    vt_shaped so, sf;
+    float area_o, area_f;
+    VT_CHECK(VT_ICON_HOME == 0xE9B2u);
+    a = vt_text_shape(&g_fs, VT_FONT_ICON, home, 3, &n1, &w1);
+    VT_CHECK(a != NULL && n1 == 1 && fabsf(w1 - 24.0f) < 0.5f && a[0].gid != 0);
+    so = a[0];
+    a = vt_text_shape(&g_fs, VT_FONT_ICON_FILL, home, 3, &n2, &w2);
+    VT_CHECK(a != NULL && n2 == 1 && a[0].gid == so.gid);
+    sf = a[0];
+    go = vt_font_glyph(&g_fs, VT_FONT_ICON, &so);
+    VT_CHECK(go != NULL);
+    area_o = go ? (go->x1 - go->x0) * (go->y1 - go->y0) : 0.0f;
+    gf = vt_font_glyph(&g_fs, VT_FONT_ICON_FILL, &sf);
+    VT_CHECK(gf != NULL && gf != go);
+    area_f = gf ? (gf->x1 - gf->x0) * (gf->y1 - gf->y0) : 0.0f;
+    VT_CHECK(area_o > 100.0f && area_f > 100.0f);
+    {
+      /* filled inks more of its box than outlined */
+      size_t ink_o = 0, ink_f = 0;
+      int x, y;
+      if (go && gf) {
+        for (y = (int)(go->v0 * (float)g_fs.ah); y < (int)(go->v1 * (float)g_fs.ah); y++)
+          for (x = (int)(go->u0 * (float)g_fs.aw); x < (int)(go->u1 * (float)g_fs.aw); x++)
+            ink_o += g_fs.atlas[(size_t)y * (size_t)g_fs.aw + (size_t)x];
+        for (y = (int)(gf->v0 * (float)g_fs.ah); y < (int)(gf->v1 * (float)g_fs.ah); y++)
+          for (x = (int)(gf->u0 * (float)g_fs.aw); x < (int)(gf->u1 * (float)g_fs.aw); x++)
+            ink_f += g_fs.atlas[(size_t)y * (size_t)g_fs.aw + (size_t)x];
+      }
+      printf("icon ink: outline %zu, filled %zu\n", ink_o, ink_f);
+      VT_CHECK(ink_f > ink_o + ink_o / 4);
+    }
+  }
 
   /* The atlas fills up: it starts over and still draws. */
   {

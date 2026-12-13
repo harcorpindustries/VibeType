@@ -17,6 +17,9 @@ enum {
   VT_FONT_HUGE,      /* 48 px semibold */
   VT_FONT_MONO,      /* 18 px monospace */
   VT_FONT_MONO_LG,   /* 28 px monospace: the speed test's words */
+  VT_FONT_BUTTON,    /* 15 px semibold: button labels (Harc's small button) */
+  VT_FONT_ICON,      /* 24 px Material Symbols Rounded, outline (inactive) */
+  VT_FONT_ICON_FILL, /* 24 px Material Symbols Rounded, filled (active) */
   VT_FONT_COUNT
 };
 

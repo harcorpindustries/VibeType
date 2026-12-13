@@ -162,3 +162,6 @@ endfunction()
 vt_embed_file(${VT_UI_GEN}/NotoSans-Regular.ttf vt_font_sans ${VT_UI_GEN}/font_sans.c)
 vt_embed_file(${VT_UI_GEN}/NotoSans-SemiBold.ttf vt_font_sans_semi ${VT_UI_GEN}/font_sans_semi.c)
 vt_embed_file(${VT_UI_GEN}/NotoSansMono-Regular.ttf vt_font_mono ${VT_UI_GEN}/font_mono.c)
+# Harc Design's icons: Material Symbols Rounded, cut down by tools/make_icons.py.
+vt_embed_file(${PROJECT_SOURCE_DIR}/design/icons/MaterialSymbolsRounded-VibeType.ttf vt_font_icons
+  ${VT_UI_GEN}/font_icons.c)

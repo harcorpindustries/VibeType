@@ -84,7 +84,7 @@ Values are from Harc Design as published on 2026-12-13.
 | Radius | 2, 4, 6, 8, 10, 12 px, never rounder. Buttons 8, 10 or 12 px (small, regular, large). Containers 12 px. Fully round only for switches and sliders. A nested corner uses the parent's radius minus the inset |
 | Motion | Spring easing `cubic-bezier(0.32, 0.72, 0, 1)`, 280 ms. When the system asks for reduced motion, changes are instant and nothing loops |
 | Focus | A 3 px ring of the tint at 70%, 2 px outside the control, shown for keyboard focus only |
-| Icons | Material Symbols Rounded (Apache License 2.0). Outline when inactive, filled when active, 24 px |
+| Icons | Material Symbols Rounded (Apache License 2.0). Outline when inactive, filled when active, 24 px. Weight 400, grade 0, optical size 24. `tools/make_icons.py` cuts the pinned font down to the icons the window uses (`design/icons/`, `src/ui/icons.h`); CI checks the result matches |
 
 ### Structure rules
 

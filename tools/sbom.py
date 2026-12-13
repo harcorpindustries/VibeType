@@ -67,6 +67,9 @@ def main():
     hb_sha = one(r"harfbuzz-[^\n]*\.tar\.xz\n\s*URL_HASH SHA256=([0-9a-f]{64})", ui,
                  "the HarfBuzz checksum")
     noto = one(r"set\(_noto_commit\s+([0-9a-f]{40})\)", ui, "the Noto commit")
+    icons = read("tools/make_icons.py")
+    ms = one(r'COMMIT = "([0-9a-f]{40})"', icons, "the Material Symbols commit")
+    ms_sha = one(r'FONT_SHA = "([0-9a-f]{64})"', icons, "the Material Symbols checksum")
     ma = one(r"set\(VT_MINIAUDIO_VERSION\s+(\S+)\)", audio, "the miniaudio version")
     ma_sha = one(r"EXPECTED_HASH SHA256=([0-9a-f]{64})", audio, "the miniaudio checksum")
 
@@ -84,6 +87,9 @@ def main():
         component("noto-fonts", noto, "OFL-1.1",
                   f"https://github.com/notofonts/notofonts.github.io/tree/{noto}",
                   purl=f"pkg:github/notofonts/notofonts.github.io@{noto}"),
+        component("material-symbols", ms, "Apache-2.0",
+                  f"https://github.com/google/material-design-icons/tree/{ms}", ms_sha,
+                  f"pkg:github/google/material-design-icons@{ms}"),
     ]
     version = tag[1:]
     bom = {
