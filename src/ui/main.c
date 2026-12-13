@@ -456,7 +456,7 @@ int main(int argc, char **argv) {
     s = (float)fbw / (float)ww;
     if (fabsf(s - scale) > 0.01f) {
       scale = s;
-      if (vt_fonts_build(&fonts, scale) == 0) vt_gpu_set_atlas(&gpu, fonts.atlas, fonts.aw, fonts.ah);
+      if (vt_fonts_build(&fonts, scale) == 0) vt_gpu_use_fonts(&gpu, &fonts);
     }
     if ((uint32_t)fbw != gpu.width || (uint32_t)fbh != gpu.height)
       vt_gpu_resize(&gpu, (uint32_t)fbw, (uint32_t)fbh);
@@ -483,6 +483,10 @@ int main(int argc, char **argv) {
       glfwSetCursor(win, shown == UI_CURSOR_HAND ? hand : shown == UI_CURSOR_TEXT ? ibeam : NULL);
     }
     g_redraw = 0;
+    if (fonts.atlas_reset) { /* the glyph atlas started over mid-frame */
+      fonts.atlas_reset = 0;
+      g_redraw = 1;
+    }
     /* one-shot inputs are consumed by this frame */
     g_in.mouse_pressed = g_in.mouse_released = 0;
     g_in.ntext = 0;

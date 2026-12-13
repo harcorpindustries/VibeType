@@ -30,6 +30,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - Every animation follows Harc's spring curve and lasts 280 ms (120 ms for presses).
 - Text fields show Harc's focus ring: 3 px, 2 px outside the field.
 - The window follows the system's reduced-motion setting on Linux too (GNOME and KDE), and checks it again whenever it comes to the front.
+- Text uses the system's own interface font: San Francisco and SF Mono on macOS, Segoe UI Variable and Cascadia Mono on Windows, and the desktop's chosen fonts on Linux. HarfBuzz shapes the text (kerning, ligatures, accents, every script) and FreeType draws it. The built-in Noto fonts fill in any missing characters, and are used when the system's fonts cannot be found.
+- Glyphs are drawn as they are needed, so text in any language shows up instead of question marks.
 - Design tokens live in `design/tokens.json` (W3C Design Tokens Format 2025.10); CI checks their contrast and keeps colours in the window's code coming from them.
 
 ### Fixed

@@ -157,27 +157,23 @@ else()
 endif()
 
 # ---- Graphical interface (wgpu-native + GLFW) --------------------------------
-option(VT_BUILD_UI "Build the graphical interface (downloads wgpu-native, GLFW and fonts)" ON)
+option(VT_BUILD_UI "Build the graphical interface (downloads wgpu-native, GLFW, FreeType, HarfBuzz and fonts)" ON)
 if(VT_BUILD_UI)
   include(cmake/UiDeps.cmake)
 
-  add_library(vt_stb STATIC src/ui/stb_impl.c)
-  target_include_directories(vt_stb SYSTEM PUBLIC ${VT_UI_GEN})
-  if(UNIX AND NOT APPLE)
-    target_link_libraries(vt_stb PUBLIC m)
-  endif()
-  if(MSVC)
-    target_compile_options(vt_stb PRIVATE /W0)
-  else()
-    target_compile_options(vt_stb PRIVATE -w)
-  endif()
-
   add_library(vt_ui_core STATIC
-    src/ui/gpu.c src/ui/font.c src/ui/canvas.c src/ui/ui.c src/ui/app.c
+    src/ui/gpu.c src/ui/font.c src/ui/sysfont.c src/ui/canvas.c src/ui/ui.c src/ui/app.c
     src/ui/conflict_gpu.c
     ${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_sans_semi.c ${VT_UI_GEN}/font_mono.c)
   target_include_directories(vt_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
-  target_link_libraries(vt_ui_core PUBLIC vt_service vt_wgpu vt_stb)
+  target_link_libraries(vt_ui_core PUBLIC vt_service vt_wgpu vt_freetype vt_harfbuzz)
+  if(APPLE)
+    target_link_libraries(vt_ui_core PUBLIC "-framework CoreText" "-framework CoreFoundation")
+    # Apple's framework headers use C23 enum syntax that -Wpedantic flags.
+    set_source_files_properties(src/ui/sysfont.c PROPERTIES COMPILE_OPTIONS "-Wno-pedantic")
+  elseif(UNIX)
+    target_link_libraries(vt_ui_core PUBLIC ${CMAKE_DL_LIBS} m)
+  endif()
   vt_set_warnings(vt_ui_core)
   # Generated font arrays are data, not code worth warning about.
   set_source_files_properties(${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_sans_semi.c

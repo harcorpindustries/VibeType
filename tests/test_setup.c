@@ -67,7 +67,7 @@ int main(void) {
   vt_app *a = (vt_app *)calloc(1, sizeof(vt_app));
   int r;
 
-  VT_CHECK_EQ_INT(vt_fonts_build(&g_fonts, 1.0f), 0);
+  VT_CHECK_EQ_INT(vt_fonts_build_from(&g_fonts, 1.0f, VT_FONTS_BUILTIN), 0);
   g_cv.fonts = &g_fonts;
 #if defined(_WIN32)
   snprintf(dir, sizeof(dir), "%s\\vt-setup-%u", getenv("TEMP") ? getenv("TEMP") : ".",

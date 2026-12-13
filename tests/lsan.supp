@@ -1,0 +1,3 @@
+# LeakSanitizer: memory that system libraries keep for the whole process.
+# fontconfig parses its configuration once and keeps it (see sysfont.c).
+leak:libfontconfig.so

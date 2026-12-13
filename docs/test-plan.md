@@ -8,7 +8,7 @@ It is the testing part of the [V&V plan](vv-plan.md). Requirements and their tes
 | Item | Value |
 |---|---|
 | Test items | `vt_core` (chord engine, chord file, SIMD lookup, expansion, typing risk, speed test, stats, import and export); `vt_platform` (Linux, Windows and macOS input backends); `vt_service` (service, control channel, command line, configuration, update); `vt_ui_core` and `vibetype-ui` (the window); the installers |
-| Out of scope | Third-party code (wgpu-native, GLFW, stb_truetype, miniaudio), except through VibeType's own use of it |
+| Out of scope | Third-party code (wgpu-native, GLFW, FreeType, HarfBuzz, miniaudio), except through VibeType's own use of it |
 | Test basis | [requirements.md](requirements.md), [architecture.md](architecture.md), [DESIGN.md](../DESIGN.md) |
 | Risks that drive testing | Lost or reordered keystrokes; chords firing while typing; a chord file from someone else running commands; the control channel opened by another user; an install that leaves the system half set up; a window that is unusable without a mouse |
 

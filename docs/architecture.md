@@ -131,7 +131,7 @@ flowchart TB
 - `vt_core` has no operating-system calls, so every part of it is tested in CI from recorded key-timing traces.
 - Platform code sits behind `include/vibetype/platform.h`, one backend per system.
 - The window never reads the keyboard globally. It gets keys only while it has focus.
-- Third-party code is fetched at configure time and pinned by SHA-256: wgpu-native, GLFW, stb_truetype, miniaudio and the Noto fonts.
+- Third-party code is fetched at configure time and pinned by SHA-256: wgpu-native, GLFW, FreeType, HarfBuzz, miniaudio and the Noto fonts.
 
 ## 7. Deployment view
 

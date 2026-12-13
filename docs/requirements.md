@@ -87,6 +87,7 @@ Every requirement has an ID that never changes or gets reused, a "shall" stateme
 | VT-REQ-UI-009 | Every control in the window shall be reachable and usable with the keyboard alone. | T | test_ui_render, gap:step 7 |
 | VT-REQ-UI-010 | Every control in the window shall have a name, role, value and state that screen readers can read. | T | gap:step 7 |
 | VT-REQ-UI-011 | The window shall follow the system's reduced-motion setting. | T | test_ui_anim, doc:src/ui/main.c |
+| VT-REQ-UI-012 | The window shall draw text in the system's interface fonts (Harc Design's `system-ui` and `ui-monospace`), shaped with OpenType rules, and use the built-in Noto fonts for characters they lack or when they cannot be found. | T | test_fonts |
 
 ## Installation and operation
 

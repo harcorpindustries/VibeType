@@ -99,8 +99,8 @@ int main(void) {
     return (req && *req) ? 1 : 77;
   }
   printf("adapter: %s\n", gpu.adapter_name);
-  VT_CHECK_EQ_INT(vt_fonts_build(&fonts, 1.0f), 0);
-  vt_gpu_set_atlas(&gpu, fonts.atlas, fonts.aw, fonts.ah);
+  VT_CHECK_EQ_INT(vt_fonts_build_from(&fonts, 1.0f, VT_FONTS_BUILTIN), 0);
+  vt_gpu_use_fonts(&gpu, &fonts);
   cv.fonts = &fonts;
 
 #if defined(_WIN32)

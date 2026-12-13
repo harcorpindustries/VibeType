@@ -42,6 +42,7 @@ It supports the security requirements VT-REQ-SEC-001 to SEC-005 in [requirements
 | T-13 | Linux input access | E | The `input` group lets the user's other programs read all keyboards | Documented as the cost of evdev access; the installer asks before adding it | `doc:README.md` |
 | T-14 | Build | T | A dependency or a CI action is replaced upstream | Third-party sources are pinned by version and SHA-256; CI actions are pinned to full commit hashes; Dependabot proposes updates as reviewed pull requests | `ci:build`, Scorecard |
 | T-15 | Anything | R | A user cannot tell what VibeType did | The service log records start-up, reloads, errors (including a failed action and the chord-file command it ran) and the apps where chords turn off; it never records keys or typed text | Code review of every `vt_log` call |
+| T-16 | Fonts | T, E | A crafted font file where the desktop's font setting points | Only the system's chosen interface fonts and the built-in Noto fonts are opened, read-only; they are parsed by FreeType and HarfBuzz, both fuzzed continuously by OSS-Fuzz and pinned to their current releases; on Linux the font setting is read from files and gsettings output, never passed to a shell | `test_fonts`, `doc:src/ui/sysfont.c` |
 
 ## The 2025 CWE Top 25
 

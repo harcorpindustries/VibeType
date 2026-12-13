@@ -72,10 +72,60 @@ add_library(vt_glfw INTERFACE)
 target_link_libraries(vt_glfw INTERFACE glfw)
 target_include_directories(vt_glfw SYSTEM INTERFACE ${_glfw_inc})
 
-# stb_truetype and the fonts, embedded as C arrays.
+# Text: FreeType draws glyphs, HarfBuzz shapes text. Both are built from
+# pinned release sources, with no optional dependencies.
+set(VT_FREETYPE_VERSION 2.15.0)
+set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_ALL ON CACHE BOOL "" FORCE)
+FetchContent_Declare(freetype
+  URL https://github.com/freetype/freetype/archive/refs/tags/VER-2-15-0.tar.gz
+  URL_HASH SHA256=87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(freetype)
+# Third-party C: its own language mode, no link-time optimisation, no
+# warnings from its headers in VibeType's builds.
+set_target_properties(freetype PROPERTIES C_STANDARD 99 C_EXTENSIONS ON
+  INTERPROCEDURAL_OPTIMIZATION OFF)
+get_target_property(_ft_inc freetype INTERFACE_INCLUDE_DIRECTORIES)
+add_library(vt_freetype INTERFACE)
+target_link_libraries(vt_freetype INTERFACE freetype)
+set_target_properties(vt_freetype PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_ft_inc}")
+
+set(VT_HARFBUZZ_VERSION 15.2.0)
+FetchContent_Declare(harfbuzz
+  URL https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz
+  URL_HASH SHA256=e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  SOURCE_SUBDIR not-built-with-its-own-cmake)
+FetchContent_MakeAvailable(harfbuzz)
+enable_language(CXX)
+# HarfBuzz's single-file build: its own OpenType code only (no FreeType,
+# ICU or GLib glue), C++11 without exceptions or RTTI, as upstream builds it.
+add_library(vt_harfbuzz STATIC ${harfbuzz_SOURCE_DIR}/src/harfbuzz.cc)
+target_include_directories(vt_harfbuzz SYSTEM PUBLIC ${harfbuzz_SOURCE_DIR}/src)
+set_target_properties(vt_harfbuzz PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON
+  CXX_EXTENSIONS OFF INTERPROCEDURAL_OPTIMIZATION OFF)
+if(MSVC)
+  target_compile_options(vt_harfbuzz PRIVATE /W0 /bigobj /utf-8)
+else()
+  target_compile_options(vt_harfbuzz PRIVATE -w -fno-exceptions -fno-rtti
+    -fno-threadsafe-statics -fvisibility-inlines-hidden)
+endif()
+if(UNIX)
+  target_compile_definitions(vt_harfbuzz PRIVATE HAVE_PTHREAD HAVE_MMAP HAVE_UNISTD_H
+    HAVE_SYS_MMAN_H)
+  find_package(Threads REQUIRED)
+  target_link_libraries(vt_harfbuzz PUBLIC Threads::Threads)
+endif()
+
+# The built-in fonts (Noto), embedded as C arrays: used where the system's
+# fonts cannot be found or lack a character, and for reproducible images.
 set(VT_UI_GEN ${CMAKE_BINARY_DIR}/ui_gen)
 file(MAKE_DIRECTORY ${VT_UI_GEN})
-set(_stb_commit 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
 set(_noto_commit 7a35fe3411ec512a8a0ed9f9e7ace74a24ea3444)
 set(_noto_base https://raw.githubusercontent.com/notofonts/notofonts.github.io/${_noto_commit}/fonts)
 
@@ -90,8 +140,6 @@ function(vt_download url dest sha)
   endif()
 endfunction()
 
-vt_download(https://raw.githubusercontent.com/nothings/stb/${_stb_commit}/stb_truetype.h
-  ${VT_UI_GEN}/stb_truetype.h 428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f)
 vt_download(${_noto_base}/NotoSans/hinted/ttf/NotoSans-Regular.ttf
   ${VT_UI_GEN}/NotoSans-Regular.ttf 478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823)
 vt_download(${_noto_base}/NotoSans/hinted/ttf/NotoSans-SemiBold.ttf
