@@ -20,6 +20,12 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - CI runs SEI CERT C static analysis, measures test coverage (at least 85% of the engine's lines), runs OpenSSF Scorecard, and keeps GitHub Actions pinned and up to date.
 - New tests: the control channel refuses other users, the installers refuse unchecked downloads, saving keeps a symbolic link, and the engine adds under 1 ms per key.
 
+### Changed
+
+- The window uses Harc Design's colours: a near-black page, two surface levels, white as the one accent, and Harc's status colours. Controls use Harc's corner radii (10 px, cards 12 px).
+- Finger colours come from the Okabe–Ito palette, which stays distinct with colour-vision deficiencies; keys in a finger colour have black labels (at least 6:1).
+- Design tokens live in `design/tokens.json` (W3C Design Tokens Format 2025.10); CI checks their contrast and keeps colours in the window's code coming from them.
+
 ### Fixed
 
 - The chord pop-up could write past its buffer if an action name were very long.

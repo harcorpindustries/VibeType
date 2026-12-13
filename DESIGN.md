@@ -57,7 +57,7 @@ Every pull request that changes the window answers these seven questions in its 
 
 The window uses **Harc Design**, the Harcorp Industries design system: <https://harc-design.vercel.app/>.
 Harc Design is dark, monochrome and deliberately flat. Its shape language is tight and precise, and its surfaces are a clear glass material it calls the lens.
-Its tokens are the only source of colour, size, radius, spacing and timing in the window. From step 3 on, they are kept in the W3C Design Tokens Format (2025.10) and turned into a C header at build time.
+Its tokens are the only source of colour, size, radius, spacing and timing in the window. They are kept in [design/tokens.json](design/tokens.json), in the W3C Design Tokens Format (2025.10). `tools/gen_tokens.py` checks them (format, aliases, and the WCAG contrast of every colour pair the window uses) and generates `src/ui/harc_tokens.h`. CI fails if the header is out of date, or if the window's code gains a colour typed in as numbers (`tools/check_ui_literals.py`; the colours still typed in are removed in steps 4 to 6).
 
 ### VibeType's rules on top of Harc Design
 

@@ -6,13 +6,14 @@
 #include <stdint.h>
 
 #include "canvas.h"
+#include "harc_tokens.h"
 
-/* Design tokens, after Tailwind CSS: spacing in 4 px steps (VT_SP(4) is
- * 16 px, Tailwind's "4") and corner radii: slightly rounded, never pills. */
+/* Spacing on Harc Design's 4 px grid (VT_SP(4) is 16 px, the token
+ * space.4) and its corner radii (design/tokens.json). */
 #define VT_SP(n) ((float)(n) * 4.0f)
-#define VT_R_NONE 0.0f /* rounded-none */
-#define VT_R_SM 8.0f   /* rounded-lg: controls */
-#define VT_R 12.0f     /* rounded-xl: panels */
+#define VT_R_NONE 0.0f            /* square */
+#define VT_R_SM HARC_RADIUS_BTN   /* controls: 10 */
+#define VT_R HARC_RADIUS_LG       /* cards and panels: 12 */
 
 typedef struct vt_theme {
   uint32_t bg, panel, panel2, border, text, text_dim, accent, accent_text, good, bad,
