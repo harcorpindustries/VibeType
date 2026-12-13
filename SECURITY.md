@@ -38,6 +38,9 @@ These are examples, not a complete list:
 - **A private control channel.** The socket or pipe only accepts your own user, and both ends check the user of the other.
 - **Imports cannot run things.** Chords that launch, open, run commands or press keys wait for your yes.
 - **Checked downloads.** Installs and updates stop if the SHA-256 checksum is missing or does not match.
-- **A checked build.** All warnings are errors, and CI runs AddressSanitizer and UndefinedBehaviorSanitizer on every change.
+- **Verifiable releases.** From v0.20.0, every release file has signed build provenance (`gh attestation verify <file> --repo harcorpindustries/VibeType`) and the release lists every third-party component in a CycloneDX SBOM.
+- **A checked build.** All warnings are errors. CI runs SEI CERT C static analysis, AddressSanitizer and UndefinedBehaviorSanitizer on every change, and every GitHub Action is pinned to a commit.
+
+The [threat model](docs/threat-model.md) lists the threats VibeType defends against and checks it against the 2025 CWE Top 25.
 
 Our secure development practices follow NIST SP 800-218 (SSDF) version 1.1. The [standards registry](docs/standards.md) lists the rest, and what is still planned.
