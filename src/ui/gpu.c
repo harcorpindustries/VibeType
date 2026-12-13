@@ -70,11 +70,10 @@ static const char k_shader_glass[] =
     "  let c = mix(sharp, soft, clamp(frost, 0.0, 1.0));\n"
     "  var rgb = c.rgb * (1.0 - lens_tint);\n"
     "  rgb = mix(rgb, tint.rgb, tint.a);\n"
-    /* See-through windows: what lies beneath may be partly transparent
-     * (the desktop shows there). The lens covers a part of the rest, set
-     * by the transparency setting (flags.y: the glass floor, 55% on a
-     * solid window down to 10% at full transparency). */
-    "  let a = select(1.0, clamp(c.a + (1.0 - c.a) * u.flags.y, 0.0, 1.0), u.flags.x > 0.5);\n"
+    /* See-through windows: the lens is blended over what is already drawn
+     * beneath it (which it also sampled), so its own opacity is just how
+     * strongly it shows: flags.y, set by the transparency setting. */
+    "  let a = select(1.0, clamp(u.flags.y, 0.0, 1.0), u.flags.x > 0.5);\n"
     "  return vec4<f32>(min(rgb, vec3<f32>(1.0, 1.0, 1.0)), a);\n"
     "}\n"
     "";

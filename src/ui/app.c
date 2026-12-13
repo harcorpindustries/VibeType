@@ -1279,9 +1279,10 @@ float vt_app_transparency(const vt_app *a) {
 }
 
 float vt_app_glass_floor(const vt_app *a) {
-  /* Glass on a solid window covers everything; the more transparent the
-   * window, the more light from behind comes through the glass too. */
-  return 0.55f - 0.45f * vt_app_transparency(a);
+  /* Glass on a solid window is drawn at full strength; the more
+   * transparent the window, the more the desktop behind comes through the
+   * glass too (a fifth of its strength at 100%). */
+  return 1.0f - 0.8f * vt_app_transparency(a);
 }
 
 double vt_app_next_wakeup(const vt_app *a) {
