@@ -58,7 +58,11 @@ jobs:
 
       - name: Guide screenshots
         if: matrix.name == 'linux-gcc'
-        run: ./build/tests/ui_docs_shots build/docs-shots
+        run: |
+          ./build/tests/ui_docs_shots build/docs-shots
+          # The tool writes uncompressed PNGs; shrink them losslessly so they
+          # can be committed as they are (about 0.15 MB instead of 17 MB each).
+          python3 tools/png_compact.py build/docs-shots/*.png
 
       - name: README demo animation and demo video
         if: matrix.name == 'linux-gcc'

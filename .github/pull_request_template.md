@@ -39,3 +39,5 @@ Tick each item that applies, and explain any you leave open.
 - [ ] Developer documents (architecture, requirements, design) are updated if affected
 - [ ] `CHANGELOG.md` has an entry under **Unreleased**
 - [ ] Plain English: action first, exact numbers, a space between a number and its unit
+
+<!-- markdownlint-disable-file MD041 -->

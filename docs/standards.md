@@ -4,7 +4,7 @@ This is the list of every standard and published guideline that VibeType follows
 For each one it gives the exact edition, where it is applied in the project, and whether that work is done yet.
 When a document names a standard, it cites the standard as written here, and the first mention links to this page.
 
-**Status**
+## Status
 
 - **Applied**: the work is done, and something in the repository or in CI enforces it or records it.
 - **Planned (step N)**: the work is scheduled. The step numbers come from the delivery plan in [DESIGN.md](../DESIGN.md#delivery).

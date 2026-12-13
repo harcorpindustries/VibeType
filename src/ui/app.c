@@ -1326,6 +1326,7 @@ static void overlay(vt_app *a, float w, float h, float x, float y, float pw, flo
   ui_lens_shadow(&a->ui, x, y, pw, ph, VT_R, 1.0f);
   cv_glass(cv, x, y, pw, ph, VT_R, HARC_MATERIAL_LENS_OVERLAY_TINT);
   cv_rect(cv, x, y, pw, ph, VT_R, ui_fade(a->ui.th.panel2, 0.95f));
+  a->ui.flat = 1; /* what follows is on the panel (overlays come last in a frame) */
 }
 
 /* Where something beside a card heading starts: 16 px after the heading. */

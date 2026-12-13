@@ -6,7 +6,7 @@ config:
   MD024:
     siblings_only: true # the changelog repeats "Added", "Fixed" under each release
   MD033:
-    allowed_elements: [div, img, kbd, br, details, summary, sup, sub, a, p, picture, source]
+    allowed_elements: [div, img, kbd, br, details, summary, sup, sub, a, p, picture, source, strong]
   MD060: false # table pipes: aligned and compact tables are both fine
 globs:
   - "**/*.md"

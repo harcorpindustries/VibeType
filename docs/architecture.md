@@ -42,7 +42,7 @@ flowchart LR
   gh[(GitHub releases)] -- only on 'vibetype update' --> cli
 ```
 
-**Trust boundaries**
+### Trust boundaries
 
 - **Keyboard input** is the most sensitive data the system touches. It never leaves the computer. Statistics are off by default. When they are on, only counts are stored: chords, keys, and words from the built-in list of common words. No other text typed is kept.
 - **The control channel** (a Unix domain socket, or a named pipe on Windows) only accepts the same user. The socket's folder is private (0700). Both ends check the other's user ID (`SO_PEERCRED`, `getpeereid`), or the token SID of the other process on Windows, whose pipe also has an owner-only access list.

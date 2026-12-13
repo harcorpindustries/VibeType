@@ -94,7 +94,7 @@ Read [docs/test-plan.md](docs/test-plan.md) before adding tests. In short:
 - Every requirement in `docs/requirements.md` names at least one test that verifies it, and CI fails if one does not.
 - New code comes with unit tests in `tests/`, registered with CTest.
 - Input injection is tested end to end on Linux and Windows in CI. macOS runners cannot grant Accessibility permission, so macOS input is covered by unit tests and by the traced end-to-end run.
-- Window changes come with screenshots. CI renders them offscreen (`tools/ui_docs_shots.c`).
+- Window changes come with screenshots. CI renders them offscreen (`tools/ui_docs_shots.c`), compresses them without loss (`tools/png_compact.py`) and uploads them as the `guide-screenshots` artifact, ready to copy into `docs/images/`.
 
 ## Documentation
 

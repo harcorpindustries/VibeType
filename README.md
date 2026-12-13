@@ -16,7 +16,7 @@ and a speed test to help you learn it.
 
 [Watch the demo video](docs/images/demo.mp4) (MP4, 1920 × 1260)
 
-*powered by Harcorp Industries*
+<sub>powered by Harcorp Industries</sub>
 
 </div>
 
@@ -51,13 +51,13 @@ roll-overs from normal typing pass straight through.
 
 ## Install
 
-**Linux and macOS**
+### Linux and macOS
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/harcorpindustries/VibeType/main/install/install.sh | sh
 ```
 
-**Windows** (PowerShell)
+### Windows (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/harcorpindustries/VibeType/main/install/install.ps1 | iex
@@ -226,4 +226,6 @@ MIT: see [LICENSE](LICENSE). Third-party components: [third_party/THIRD_PARTY_NO
 
 ---
 
-<div align="center">VibeType is built and maintained by <b>Harcorp Industries</b>.</div>
+<div align="center">VibeType is built and maintained by <strong>Harcorp Industries</strong>.</div>
+
+<!-- markdownlint-disable-file MD041 -->
