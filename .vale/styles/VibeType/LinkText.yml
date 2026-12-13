@@ -1,0 +1,7 @@
+extends: existence
+message: "Name where a link goes, not '%s'."
+level: error
+ignorecase: true
+scope: raw
+raw:
+  - '\[(?:click )?here\]\(|\[this link\]\(|\[link\]\('

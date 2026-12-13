@@ -35,7 +35,7 @@ Tick each item that applies, and explain any you leave open.
 
 ## Documentation (ISO/IEC/IEEE 26513:2017)
 
-- [ ] User documents (`README.md`, `docs/guide.md`) match the new behaviour
+- [ ] User documents (`README.md`, the pages under `docs/` linked from `docs/guide.md`) match the new behaviour
 - [ ] Developer documents (architecture, requirements, design) are updated if affected
 - [ ] `CHANGELOG.md` has an entry under **Unreleased**
 - [ ] Plain English: action first, exact numbers, a space between a number and its unit

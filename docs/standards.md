@@ -19,7 +19,7 @@ The editions were checked on 2026-12-13. A newer edition replaces an older one o
 |---|---|---|---|---|
 | STD-12207 | Development process | ISO/IEC/IEEE 12207:2017, *Software life cycle processes* | [CONTRIBUTING.md](../CONTRIBUTING.md#how-our-process-maps-to-isoiecieee-12207) maps our branch, review, CI and release process to its stages | Applied |
 | STD-25010 | Product quality | ISO/IEC 25010:2023, *Product quality model* | The quality checklist in the [pull request template](../.github/pull_request_template.md) | Applied |
-| STD-29119 | Testing | ISO/IEC/IEEE 29119-1:2022, -2:2021, -3:2021 and -4:2021, *Software testing* | [docs/test-plan.md](test-plan.md); coverage reported in CI | Applied (plan); coverage planned (step 2) |
+| STD-29119 | Testing | ISO/IEC/IEEE 29119-1:2022, 29119-2:2021, 29119-3:2021 and 29119-4:2021, *Software testing* | [docs/test-plan.md](test-plan.md); coverage reported in CI (the `coverage` job) | Applied |
 | STD-1012 | Verification and validation | IEEE 1012-2024, *System, software, and hardware verification and validation* (replaces IEEE 1012-2016) | [docs/vv-plan.md](vv-plan.md), with an integrity level assigned | Applied |
 | STD-29148 | Requirements | ISO/IEC/IEEE 29148:2018, *Requirements engineering* | [docs/requirements.md](requirements.md): numbered requirements, each traced to a test and checked in CI | Applied |
 | STD-42010 | Architecture | ISO/IEC/IEEE 42010:2022, *Architecture description* | [docs/architecture.md](architecture.md) | Applied |
@@ -40,7 +40,7 @@ The editions were checked on 2026-12-13. A newer edition replaces an older one o
 
 | ID | Area | Standard (edition) | Where it is applied | Status |
 |---|---|---|---|---|
-| STD-HARC | Design system | Harc Design, the Harcorp Industries design system | [DESIGN.md](../DESIGN.md#harc-design) | Planned (steps 3 to 6) |
+| STD-HARC | Design system | Harc Design, the Harcorp Industries design system | [DESIGN.md](../DESIGN.md#harc-design) | Applied |
 | STD-WCAG | Accessibility | W3C Web Content Accessibility Guidelines (WCAG) 2.2, level AA, applied to software as [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) describes | [docs/accessibility.md](accessibility.md) reports every criterion. Contrast is checked by `tools/gen_tokens.py`; keyboard, focus order, names, roles and target size (2.5.8) by `test_a11y`. Screen readers reach the window through AccessKit | Applied |
 | STD-EN549 | Accessibility | ETSI EN 301 549 V4.1.1 (2026-09). The EU's Official Journal still cites V3.2.1 (2021-03) until V4.1.1 is listed there, so VibeType meets both | Clause 11 (software) in [docs/accessibility.md](accessibility.md): the WCAG criteria above, the platform accessibility services (11.5.2) and the user preferences (11.7: reduced motion, display scale) | Applied |
 | STD-9241-171 | Accessibility | ISO 9241-171:2008, *Guidance on software accessibility* | The accessibility review in [DESIGN.md](../DESIGN.md#accessibility) and the report in [docs/accessibility.md](accessibility.md) | Guide |
@@ -51,9 +51,9 @@ The editions were checked on 2026-12-13. A newer edition replaces an older one o
 | STD-9241-125 | Visual presentation | ISO 9241-125:2017, *Guidance on visual presentation of information* | The same token rules, plus a CI check that rejects values typed directly into the UI code | Applied (tokens and colour check); screens follow in step 6 |
 | STD-DTCG | Design tokens | W3C Design Tokens Community Group, *Design Tokens Format Module 2025.10* | [design/tokens.json](../design/tokens.json) holds every Harc token in this format; `tools/gen_tokens.py` validates it and generates `src/ui/harc_tokens.h`, and the `tokens` CI job fails if the header is out of date | Applied |
 | STD-OFF | Text | ISO/IEC 14496-22:2019, *Open Font Format*, and the Unicode Standard as HarfBuzz 15.2 implements it | Fonts are read with FreeType 2.15 and text is shaped with HarfBuzz 15.2 (kerning, ligatures, combining marks, every script); the system's own interface fonts are used, with built-in Noto as the fallback | Applied |
-| STD-HIG | Platform conventions | Apple Human Interface Guidelines; Microsoft Fluent 2; GNOME Human Interface Guidelines (current online editions) | The macOS menu bar (`src/ui/menu_macos.m`), the top-bar menu on Windows and Linux, each system's shortcuts, and its Open and Save dialogs (`src/ui/dialog_*`); see the guide's [Menus and shortcuts](guide.md#menus-and-shortcuts) | Guide |
-| STD-CIE | Charts and colour | CIE 015:2018, *Colorimetry*. Colour maps use the OKLab colour space (Ottosson, 2020) for even steps. Colour-blind safety is checked with the simulation model of Machado, Oliveira and Fernandes (2009) | The stats heatmap, the finger colours and a colour-blind simulation test on screenshots | Planned (steps 6 and 7) |
-| STD-80000 | Units on screen | ISO 80000-1:2022 and *The International System of Units (SI)*, 9th edition (BIPM, 2019, with its later updates) | A space between a number and its unit ("140 ms"). Units that are not SI, such as words per minute, are spelled out the first time they appear | Planned (step 6) |
+| STD-HIG | Platform conventions | Apple Human Interface Guidelines; Microsoft Fluent 2; GNOME Human Interface Guidelines (current online editions) | The macOS menu bar (`src/ui/menu_macos.m`), the top-bar menu on Windows and Linux, each system's shortcuts, and its Open and Save dialogs (`src/ui/dialog_*`); see the guide's [Menus and shortcuts](reference/keyboard-and-shortcuts.md#menus-and-shortcuts) | Guide |
+| STD-CIE | Charts and colour | CIE 015:2018, *Colorimetry*. Colour maps use the OKLab colour space (Ottosson, 2020) for even steps. Colour-blind safety is checked with the simulation model of Machado, Oliveira and Fernandes (2009) | The finger colours and the key heatmap: `tools/gen_tokens.py` simulates protanopia, deuteranopia and tritanopia (severity 1.0) and requires the finger colours to stay at least 0.05 apart in OKLab, and the heatmap to get steadily lighter, in the `tokens` job | Applied |
+| STD-80000 | Units on screen | ISO 80000-1:2022 and *The International System of Units (SI)*, 9th edition (BIPM, 2019, with its later updates) | A space between a number and its unit ("140 ms"). Units that are not SI, such as words per minute, are spelled out the first time they appear | Applied |
 
 ## 3. Documentation
 
@@ -62,17 +62,17 @@ The editions were checked on 2026-12-13. A newer edition replaces an older one o
 | STD-26514 | User information | ISO/IEC/IEEE 26514:2022, *Design and development of information for users* | The documentation plan for each audience in [CONTRIBUTING.md](../CONTRIBUTING.md#documentation) | Applied |
 | STD-26513 | User information | ISO/IEC/IEEE 26513:2017, *Testers and reviewers of information for users* | The documentation review checklist in the pull request template | Applied |
 | STD-26511 | User information | ISO/IEC/IEEE 26511:2018, *Management of information for users* | Who owns each document, and when it is reviewed, in CONTRIBUTING.md | Applied |
-| STD-DIATAXIS | Structure | Diátaxis (a framework, not a formal standard) | `docs/` arranged as tutorials, how-to guides, reference and explanation | Planned (step 9) |
-| STD-24495 | Plain language | ISO 24495-1:2023, *Plain language: governing principles and guidelines* | Vale, a prose linter, in CI | Planned (step 9) |
-| STD-STE | Controlled English | ASD-STE100 Simplified Technical English, Issue 9 (2025) | Used as a guide for step-by-step instructions | Guide; planned (step 9) |
-| STD-MSSTYLE | Style | Microsoft Writing Style Guide (current online edition) | Vale's Microsoft rule package in CI. It was picked over the Google style guide because it matches Harc Design's writing rules | Planned (step 9) |
-| STD-NOTATION | Units and notation | ISO 80000-1:2022; SI Brochure, 9th edition; NIST SP 811 (2008 edition) | A lint for units and number formats | Planned (step 9) |
+| STD-DIATAXIS | Structure | Diátaxis (a framework, not a formal standard) | The [user guide](guide.md): `docs/tutorials`, `docs/how-to`, `docs/reference` and `docs/explanation` | Applied |
+| STD-24495 | Plain language | ISO 24495-1:2023, *Plain language: governing principles and guidelines* | The writing rules in [CONTRIBUTING.md](../CONTRIBUTING.md#documentation), checked by Vale (`.vale/styles/VibeType`) in the `docs` job | Applied |
+| STD-STE | Controlled English | ASD-STE100 Simplified Technical English, Issue 9 (2025) | Step-by-step instructions (the tutorial and how-to guides): one action per step, in the imperative, no contractions ([deviations.md](deviations.md#writing), W-01) | Guide |
+| STD-MSSTYLE | Style | Microsoft Writing Style Guide (current online edition) | Vale's Microsoft package (v0.16.0) in the `docs` job. It was picked over the Google style guide because it matches Harc Design's writing rules. Two rules give way to higher standards ([deviations.md](deviations.md#writing)) | Applied |
+| STD-NOTATION | Units and notation | ISO 80000-1:2022; SI Brochure, 9th edition; NIST SP 811 (2008 edition) | Vale rules in the `docs` job: a space between a number and its unit (`VibeType.Units`) and dates as YYYY-MM-DD (`VibeType.Dates`) | Applied |
 | STD-690 | References | ISO 690:2021, *Guidelines for bibliographic references and citations* | The citation format used on this page and in the other documents | Applied |
-| STD-MD | Markdown | CommonMark 0.31.2 and GitHub Flavored Markdown | markdownlint and the lychee link checker in CI | Planned (step 9) |
+| STD-MD | Markdown | CommonMark 0.31.2 and GitHub Flavored Markdown | markdownlint (`.markdownlint-cli2.yaml`) and the lychee link and anchor check in the `docs` job; other sites weekly (`docs-links.yml`) | Applied |
 
 ## Citation format (ISO 690:2021)
 
 A standard is cited as: body, number:year, *title*. A web specification is cited as: body, *title*, version, date. For example:
 
 - INTERNATIONAL ORGANIZATION FOR STANDARDIZATION. ISO 9241-110:2020, *Ergonomics of human-system interaction, Part 110: Interaction principles*. Geneva: ISO, 2020.
-- WORLD WIDE WEB CONSORTIUM. *Web Content Accessibility Guidelines (WCAG) 2.2*. W3C Recommendation, 2023-10-05 (updated 2024-12-12). Available from: https://www.w3.org/TR/WCAG22/
+- WORLD WIDE WEB CONSORTIUM. *Web Content Accessibility Guidelines (WCAG) 2.2*. W3C Recommendation, 2023-10-05 (updated 2024-12-12). Available from: <https://www.w3.org/TR/WCAG22/>

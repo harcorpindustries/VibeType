@@ -46,7 +46,7 @@ AccessKit has no library for Linux on 64-bit ARM, so that build has no screen-re
 - **Enter** or **Space** presses a button or flips a switch.
 - **Left** and **Right** move a slider or a segmented control. **Home** and **End** take a slider to its ends.
 - **Esc** closes a panel, or leaves the controls.
-- Every command also has a menu item and most have a shortcut: the macOS menu bar, or the top bar's menu on Windows and Linux (**F10**, then **Up**, **Down** and **Enter**). See the guide's [Menus and shortcuts](guide.md#menus-and-shortcuts).
+- Every command also has a menu item and most have a shortcut: the macOS menu bar, or the top bar's menu on Windows and Linux (**F10**, then **Up**, **Down** and **Enter**). See the guide's [Menus and shortcuts](reference/keyboard-and-shortcuts.md#menus-and-shortcuts).
 - On **Practice** and the **speed test**, the keyboard types into the test, and Tab keeps its meaning there (a new test, repeat).
   **Shift+Tab** moves to the controls and **Esc** goes back to typing, so the keyboard is never trapped.
 
@@ -80,7 +80,7 @@ AccessKit has no library for Linux on 64-bit ARM, so that build has no screen-re
 | 2.2.2 Pause, stop, hide | A | Supports | Nothing moves for more than 5 seconds by itself; reduced motion stops animation. |
 | 2.3.1 Three flashes | A | Supports | Nothing flashes. |
 | 2.4.1 Bypass blocks | A | Not applicable | WCAG2ICT: applies to sets of software programs; the top bar is one Tab stop per page. |
-| 2.4.2 Page titled | A | Supports | The window's title names the page ("VibeType — Chords"). |
+| 2.4.2 Page titled | A | Supports | The window's title names the page (`VibeType — Chords`). |
 | 2.4.3 Focus order | A | Supports | Reading order, checked by `test_a11y`. An open panel takes the focus order to itself. |
 | 2.4.4 Link purpose | A | Supports | Buttons say what they do. |
 | 2.4.5 Multiple ways | AA | Not applicable | WCAG2ICT: applies to sets of software programs. The command palette is a second way anyway. |

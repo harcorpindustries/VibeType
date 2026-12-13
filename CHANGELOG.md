@@ -10,6 +10,10 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ### Added
 
+- A new user guide in four parts: a **Getting started** tutorial, how-to guides, reference pages and explanation (how chords work, privacy and security). `docs/guide.md` is its index, and lists where each section of the old guide went.
+- Every screenshot retaken for the new design, a new README animation, and a demo video (`docs/images/demo.mp4`).
+- The token check also simulates protanopia, deuteranopia and tritanopia (Machado et al., 2009): the finger colours must stay apart and the key heatmap must get steadily lighter.
+- CI checks the documents on every pull request: markdownlint, Vale (house style: units, dates, British spelling, the product name) and lychee (every link and heading anchor inside the repository). Links to other sites are checked weekly.
 - A standards registry (`docs/standards.md`) listing every standard VibeType follows, with its edition and status.
 - `CONTRIBUTING.md`, `DESIGN.md`, `SECURITY.md` and this changelog.
 - An architecture description, a requirements list, a test plan and a V&V plan in `docs/`.
@@ -48,6 +52,7 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - Every colour in the window now comes from the design tokens, and CI rejects any colour typed in as numbers.
 - Design tokens live in `design/tokens.json` (W3C Design Tokens Format 2025.10); CI checks their contrast and keeps colours in the window's code coming from them.
 
+- Numbers in the window have a space before their unit, as SI writes them: `96 %`, `30 s`.
 ### Fixed
 
 - The chord pop-up could write past its buffer if an action name were very long.

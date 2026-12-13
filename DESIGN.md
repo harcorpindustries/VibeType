@@ -155,4 +155,4 @@ The move to Harc Design and the standards in the registry is delivered in nine s
 - INTERNATIONAL ORGANIZATION FOR STANDARDIZATION. ISO 9241-210:2019, *Ergonomics of human-system interaction, Part 210: Human-centred design for interactive systems*. Geneva: ISO, 2019.
 - INTERNATIONAL ORGANIZATION FOR STANDARDIZATION. ISO 9241-11:2018, *Ergonomics of human-system interaction, Part 11: Usability: Definitions and concepts*. Geneva: ISO, 2018.
 - INTERNATIONAL ORGANIZATION FOR STANDARDIZATION. ISO 9241-110:2020, *Ergonomics of human-system interaction, Part 110: Interaction principles*. Geneva: ISO, 2020.
-- OKABE, Masataka and ITO, Kei. *Color Universal Design (CUD): How to make figures and presentations that are friendly to colorblind people*. 2008. Available from: https://jfly.uni-koeln.de/color/
+- OKABE, Masataka and ITO, Kei. *Color Universal Design (CUD): How to make figures and presentations that are friendly to colorblind people*. 2008. Available from: <https://jfly.uni-koeln.de/color/>

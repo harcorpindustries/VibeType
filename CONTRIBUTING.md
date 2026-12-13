@@ -102,11 +102,28 @@ ISO/IEC/IEEE 26514:2022 asks for information designed for each audience. VibeTyp
 
 | Audience | What they need | Where it lives |
 |---|---|---|
-| People who use VibeType | Installing, learning chords, day-to-day use, fixing problems | `README.md`, `docs/guide.md`, `release-notes/`, the window and `vibetype help` |
-| People who package or administer it | Install locations, services, permissions, uninstalling | `docs/guide.md` (Install, Troubleshooting, Uninstall), `install/` |
+| People who use VibeType | Installing, learning chords, day-to-day use, fixing problems | `README.md`, the [user guide](docs/guide.md), `release-notes/`, the window and `vibetype help` |
+| People who package or administer it | Install locations, services, permissions, uninstalling | [Files and services](docs/reference/files-and-services.md), [Update or uninstall](docs/how-to/update-and-uninstall.md), [Troubleshoot](docs/how-to/troubleshoot.md), `install/` |
 | Developers | How it is built, the architecture, standards, tests | `CONTRIBUTING.md`, `DESIGN.md`, `docs/architecture.md`, `docs/requirements.md`, `docs/test-plan.md`, `docs/vv-plan.md`, `docs/standards.md` |
 
 As ISO/IEC/IEEE 26511:2018 requires, each document has an owner and a review point. The maintainers own every document. A pull request that changes behaviour must update the documents that describe that behaviour, and the reviewer checks this with the documentation items in the pull request template (ISO/IEC/IEEE 26513:2017). Before each minor release, every user document is read through against the release.
+
+The user guide follows [Diátaxis](https://diataxis.fr/). Put each new page in the one
+part it belongs to, and link it from [docs/guide.md](docs/guide.md):
+
+| Part | Folder | A page there |
+|---|---|---|
+| Tutorial | `docs/tutorials/` | Teaches a beginner by doing, one path, every step works |
+| How-to guide | `docs/how-to/` | Gets one task done, for someone who knows what they want |
+| Reference | `docs/reference/` | Describes the window, the chord file or the commands, completely and plainly |
+| Explanation | `docs/explanation/` | Says why VibeType works as it does |
+
+Three checks run on every pull request (the `docs` job):
+
+- **markdownlint** checks Markdown structure (`.markdownlint-cli2.yaml`);
+- **Vale** checks the house style below (`.vale.ini`, `.vale/styles/VibeType/`);
+- **lychee** checks that every link and heading anchor inside the repository exists. Links
+  to other sites are checked once a week, so an outage elsewhere never blocks a pull request.
 
 Write in plain English (ISO 24495-1:2023):
 

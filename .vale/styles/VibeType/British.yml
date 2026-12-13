@@ -1,0 +1,24 @@
+extends: substitution
+message: "Use British spelling: '%s', not '%s'."
+level: error
+ignorecase: true
+swap:
+  color: colour
+  colors: colours
+  colored: coloured
+  behavior: behaviour
+  behaviors: behaviours
+  customize: customise
+  customized: customised
+  organize: organise
+  organized: organised
+  recognize: recognise
+  recognized: recognised
+  favorite: favourite
+  favorites: favourites
+  gray: grey
+  centered: centred
+  catalog: catalogue
+  practicing: practising
+  analyze: analyse
+  analyzed: analysed

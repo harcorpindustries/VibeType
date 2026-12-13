@@ -129,7 +129,7 @@ flowchart TB
 **Rules.**
 
 - `vt_core` has no operating-system calls, so every part of it is tested in CI from recorded key-timing traces.
-- Platform code sits behind `include/vibetype/platform.h`, one backend per system.
+- Platform code sits behind `include/vibetype/platform.h`, one implementation per system.
 - The window never reads the keyboard globally. It gets keys only while it has focus.
 - Third-party code is fetched at configure time and pinned by SHA-256: wgpu-native, GLFW, FreeType, HarfBuzz, AccessKit, miniaudio and the Noto fonts. The icon font (Material Symbols Rounded, cut down by `tools/make_icons.py` from a pinned, checksummed copy) is kept in `design/icons/`, and CI checks it still matches its source.
 
