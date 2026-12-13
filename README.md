@@ -205,6 +205,16 @@ then only counts are kept (chords a day, keys pressed, words you might chord), n
 what you typed. The window and `vibetype` talk to the background service over a socket
 or pipe only your account can open.
 
+## Contributing and standards
+
+VibeType is built to published standards for software engineering, accessibility, design and documentation. The [standards registry](docs/standards.md) lists each one with its edition and its status.
+
+- [Contributing](CONTRIBUTING.md): how a change gets from an idea to a release
+- [Design](DESIGN.md): who VibeType is for, and the Harc Design system it uses
+- [Architecture](docs/architecture.md), [requirements](docs/requirements.md), [test plan](docs/test-plan.md) and [V&V plan](docs/vv-plan.md)
+- [Security policy](SECURITY.md): how to report a vulnerability privately
+- [Changelog](CHANGELOG.md)
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Third-party components: [third_party/THIRD_PARTY_NOTICES.md](third_party/THIRD_PARTY_NOTICES.md).
