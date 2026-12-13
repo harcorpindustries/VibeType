@@ -16,6 +16,7 @@ This page lists every check that is turned off, and why. It follows MISRA Compli
 | D-06 | `bugprone-multi-level-implicit-pointer-conversion` | None (style) | Flags `free(char **)` and D-Bus calls that take the address of a string, which are correct C | AddressSanitizer |
 | D-07 | `bugprone-assignment-in-if-condition` | None (style) | `if ((p = strchr(s, '\n')))` is idiomatic C; the compiler already asks for the second pair of brackets (`-Wparentheses`) | Compiler warnings as errors |
 | D-08 | `bugprone-branch-clone` | None (style) | Flags tables written as `if`/`switch` branches where two entries have the same value (for example two keys at the same keyboard position) | Tests of those tables |
+| D-09 | LeakSanitizer: allocations inside `libfontconfig.so` (`tests/lsan.supp`, `test_fonts` only) | None | fontconfig parses its configuration once and keeps it, with its caches, for the life of the process; it has no safe way to release them while other code may use it. Only that library's allocations are suppressed, only for the test that loads it; leaks in VibeType's own code still fail. |
 
 `cert-dcl51-cpp` is also off: it is the C++ version of the reserved-identifier rule, and VibeType is written in C. Reserved identifiers (CERT DCL37-C) are checked, with an allow-list for the names that POSIX and X11 define and that a program must use as they are: `_GNU_SOURCE`, `_POSIX_C_SOURCE`, `_XOPEN_SOURCE`, `_DEFAULT_SOURCE`, `_DARWIN_C_SOURCE` and `_XDisplay`.
 

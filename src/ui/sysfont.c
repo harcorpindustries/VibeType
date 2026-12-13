@@ -105,7 +105,6 @@ typedef struct fc_api {
   int (*get_string)(void *, const char *, int, unsigned char **);
   int (*get_integer)(void *, const char *, int, int *);
   void (*pattern_destroy)(void *);
-  void (*config_destroy)(void *);
 } fc_api;
 
 static int fc_load(fc_api *fc) {
@@ -123,11 +122,10 @@ static int fc_load(fc_api *fc) {
   FC_SYM(get_string, "FcPatternGetString");
   FC_SYM(get_integer, "FcPatternGetInteger");
   FC_SYM(pattern_destroy, "FcPatternDestroy");
-  FC_SYM(config_destroy, "FcConfigDestroy");
 #undef FC_SYM
   if (!fc->init || !fc->pattern_create || !fc->add_string || !fc->add_integer ||
       !fc->substitute || !fc->default_substitute || !fc->match || !fc->get_string ||
-      !fc->get_integer || !fc->pattern_destroy || !fc->config_destroy) {
+      !fc->get_integer || !fc->pattern_destroy) {
     (void)dlclose(fc->lib);
     fc->lib = NULL;
     return -1;
@@ -203,7 +201,13 @@ int vt_sysfont_find(int which, char *path, size_t cap, int *index) {
       gnome_font(which == 2, family, sizeof(family)) != 0)
     (void)snprintf(family, sizeof(family), "%s", which == 2 ? "monospace" : "sans-serif");
   if (fc_load(&fc) != 0) return -1;
-  config = fc.init();
+  /* fontconfig's configuration is loaded once and kept for the process,
+   * as fontconfig itself keeps its caches. */
+  {
+    static void *s_config;
+    if (!s_config) s_config = fc.init();
+    config = s_config;
+  }
   pat = config ? fc.pattern_create() : NULL;
   if (pat) {
     (void)fc.add_string(pat, "family", (const unsigned char *)family);
@@ -222,7 +226,6 @@ int vt_sysfont_find(int which, char *path, size_t cap, int *index) {
     }
     fc.pattern_destroy(pat);
   }
-  if (config) fc.config_destroy(config);
   /* fontconfig stays loaded: unloading a library that keeps process-wide
    * state is not safe. */
   return rc;
