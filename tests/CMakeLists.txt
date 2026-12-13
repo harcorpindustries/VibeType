@@ -193,6 +193,11 @@ if(VT_BUILD_UI)
   vt_set_warnings(test_setup)
   add_test(NAME test_setup COMMAND test_setup)
 
+  add_executable(test_a11y test_a11y.c)
+  target_link_libraries(test_a11y PRIVATE vt_ui_core)
+  vt_set_warnings(test_a11y)
+  add_test(NAME test_a11y COMMAND test_a11y)
+
   add_executable(test_conflict_gpu test_conflict_gpu.c)
   target_link_libraries(test_conflict_gpu PRIVATE vt_ui_core)
   vt_set_warnings(test_conflict_gpu)

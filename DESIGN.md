@@ -123,8 +123,11 @@ These were decided on 2026-12-13.
 
 The window must meet WCAG 2.2 level AA, applied to software as WCAG2ICT describes, and EN 301 549 clause 11. Guidance comes from ISO 9241-171:2008.
 
-- **Screen readers.** VibeType draws its own controls on the GPU, so the operating system cannot see them by itself. From step 7, every control is described to the system through AccessKit: UI Automation on Windows, NSAccessibility on macOS and AT-SPI on Linux. Each control has a name, a role, a value and a state.
-- **Keyboard.** Every action can be reached with Tab, the arrow keys, Enter, Space and Escape. The focus order follows the reading order. Focus is always visible.
+- **Screen readers.** VibeType draws its own controls on the GPU, so the operating system cannot see them by itself. Every control is described to the system through AccessKit: UI Automation on Windows, NSAccessibility on macOS and AT-SPI on Linux. Each control has a name, a role, a value and a state.
+- **Keyboard.** Every action can be reached with Tab, the arrow keys, Enter, Space and Escape. The focus order follows the reading order. Focus is always visible. On Practice and the speed test the keyboard types; Shift+Tab reaches the controls and Escape goes back, so it is never trapped.
+
+The full result, criterion by criterion, is in [docs/accessibility.md](docs/accessibility.md).
+
 - **Contrast.** Text is at least 4.5:1 against its background (3:1 for large text), and controls and focus rings are at least 3:1. This holds on the canvas and on the lens.
 - **Targets.** At least 24 × 24 px (WCAG 2.5.8). Harc Design uses 44 px.
 - **Motion.** Follows the system's reduced-motion setting. Nothing flashes more than three times a second.

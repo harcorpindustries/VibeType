@@ -43,12 +43,56 @@ void ui_theme_dark(vt_theme *t) {
 
 void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in) {
   double dt = u->frame ? in->time - u->last_time : 1.0 / 60.0;
+  int i;
   u->cv = cv;
   u->in = *in;
   u->hot = 0;
   u->cursor = UI_CURSOR_ARROW;
-  u->want_tab = (in->keys & UI_KEY_TAB) != 0;
-  if (in->mouse_pressed) u->focus = 0; /* clicking elsewhere drops focus */
+  if (in->mouse_pressed) { /* clicking elsewhere drops focus; a click is not keyboard focus */
+    u->focus = 0;
+    u->focus_visible = 0;
+  }
+  /* Last frame's controls, in the order they were drawn, are the Tab
+   * order; then this frame starts afresh. */
+  u->norder = 0;
+  for (i = 0; i < u->nnodes; i++)
+    if ((u->nodes[i].flags & UI_NODE_FOCUSABLE) && !(u->nodes[i].flags & UI_NODE_HIDDEN))
+      u->order[u->norder++] = u->nodes[i].id;
+  u->nnodes = 0;
+  u->dropped = 0;
+  u->inert = 0;
+  u->at_click = 0;
+  /* a screen reader's request */
+  if (u->at.kind == UI_AT_FOCUS || u->at.kind == UI_AT_CLICK) {
+    u->focus = u->at.id;
+    u->focus_visible = 1;
+    if (u->at.kind == UI_AT_CLICK) u->at_click = u->at.id;
+  }
+  /* Tab and Shift+Tab: the next or previous control */
+  if ((u->in.keys & (UI_KEY_TAB | UI_KEY_BACKTAB)) && u->norder > 0) {
+    int at = -1, n = u->norder;
+    for (i = 0; i < n; i++)
+      if (u->order[i] == u->focus) at = i;
+    if (u->in.keys & UI_KEY_BACKTAB) at = at < 0 ? n - 1 : (at + n - 1) % n;
+    else at = at < 0 ? 0 : (at + 1) % n;
+    u->focus = u->order[at];
+    u->focus_visible = 1;
+    u->in.keys &= ~(unsigned)(UI_KEY_TAB | UI_KEY_BACKTAB);
+  }
+  if ((u->in.keys & UI_KEY_ESCAPE) && u->focus && u->focus_visible) {
+    u->focus = 0; /* back to the page (typing on Practice and the speed test) */
+    u->focus_visible = 0;
+    /* the key stays: an open panel closes on the same press */
+  }
+  /* Space presses the focused control (a text field types it instead) */
+  if (u->focus && u->focus_visible && u->focus_role != UI_ROLE_TEXT_FIELD) {
+    int k, j = 0;
+    for (k = 0; k < u->in.ntext; k++) {
+      if (u->in.text[k] == ' ') u->in.keys |= UI_KEY_SPACE;
+      else u->in.text[j++] = u->in.text[k];
+    }
+    u->in.ntext = j;
+  }
   /* A long pause (window in the background) does not jump animations
    * further than a tenth of a second. */
   if (dt < 0.0) dt = 0.0;
@@ -63,6 +107,107 @@ void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in) {
 void ui_end(vt_ui *u) {
   if (!u->in.mouse_down) u->active = 0;
   u->snap = 0;
+  u->at.kind = UI_AT_NONE;
+  /* a focused control that is gone (another page) gives focus back */
+  if (u->focus && !ui_node_find(u, u->focus)) {
+    u->focus = 0;
+    u->focus_visible = 0;
+  }
+}
+
+ui_node *ui_node_add(vt_ui *u, uint32_t id, int role, float x, float y, float w, float h,
+                     const char *name) {
+  ui_node *n;
+  if (u->nnodes >= UI_NODES) {
+    u->dropped++;
+    return NULL;
+  }
+  n = &u->nodes[u->nnodes++];
+  memset(n, 0, sizeof(*n));
+  n->id = id;
+  n->role = (uint8_t)role;
+  n->x = x;
+  n->y = y;
+  n->w = w;
+  n->h = h;
+  if (name) (void)snprintf(n->name, sizeof(n->name), "%s", name);
+  if (u->inert) {
+    n->flags |= UI_NODE_HIDDEN;
+    if (id && id == u->focus) { /* behind a panel now: the panel takes the keyboard */
+      u->focus = 0;
+      u->focus_visible = 0;
+    }
+  } else if (role >= UI_ROLE_BUTTON && id) {
+    n->flags |= UI_NODE_FOCUSABLE;
+  }
+  if (id && id == u->focus) {
+    u->focus_box[0] = x;
+    u->focus_box[1] = y;
+    u->focus_box[2] = w;
+    u->focus_box[3] = h;
+    u->focus_role = role;
+  }
+  return n;
+}
+
+void ui_text_node(vt_ui *u, int font, float x, float y, const char *text) {
+  const vt_font *f;
+  if (!text || !text[0] || font < 0 || font >= VT_FONT_COUNT) return;
+  f = &u->cv->fonts->f[font];
+  (void)ui_node_add(u, 0,
+                    font == VT_FONT_HEAD || font == VT_FONT_TITLE ? UI_ROLE_HEADING : UI_ROLE_TEXT,
+                    x, y, vt_text_width(u->cv->fonts, font, text), f->ascent + f->descent, text);
+}
+
+ui_node *ui_node_find(vt_ui *u, uint32_t id) {
+  int i;
+  if (!id) return NULL;
+  for (i = u->nnodes - 1; i >= 0; i--)
+    if (u->nodes[i].id == id) return &u->nodes[i];
+  return NULL;
+}
+
+void ui_describe(vt_ui *u, uint32_t id, const char *name, const char *value) {
+  ui_node *n = ui_node_find(u, id);
+  if (!n) return;
+  if (name) (void)snprintf(n->name, sizeof(n->name), "%s", name);
+  if (value) (void)snprintf(n->value, sizeof(n->value), "%s", value);
+}
+
+int ui_keyboard_focus(const vt_ui *u, uint32_t id) {
+  return id && u->focus == id && u->focus_visible && !u->inert;
+}
+
+int ui_activated(vt_ui *u, uint32_t id) {
+  if (u->inert || !id) return 0;
+  if (u->at_click == id) return 1;
+  return ui_keyboard_focus(u, id) && (u->in.keys & (UI_KEY_ENTER | UI_KEY_SPACE)) != 0;
+}
+
+/* The keyboard's ring, on the one control it is on. Not animated: a
+ * channel per control would crowd the animation table. */
+static void control_ring(vt_ui *u, uint32_t id, float x, float y, float w, float h, float r) {
+  if (ui_keyboard_focus(u, id)) {
+    int pl = u->cv->layer;
+    cv_layer(u->cv, 1); /* over everything around it */
+    ui_focus_ring(u, x, y, w, h, r, 1.0f);
+    cv_layer(u->cv, pl);
+  }
+}
+
+int ui_control(vt_ui *u, uint32_t id, int role, float x, float y, float w, float h,
+               const char *name, float radius) {
+  int hover = ui_hover(u, x, y, w, h), clicked = 0;
+  if (hover) {
+    u->hot = id;
+    u->cursor = UI_CURSOR_HAND;
+  }
+  if (hover && u->in.mouse_pressed) u->active = id;
+  if (u->active == id && u->in.mouse_released && hover) clicked = 1;
+  if (ui_activated(u, id)) clicked = 1;
+  (void)ui_node_add(u, id, role, x, y, w, h, name);
+  control_ring(u, id, x, y, w, h, radius);
+  return clicked;
 }
 
 int ui_hover(const vt_ui *u, float x, float y, float w, float h) {
@@ -204,6 +349,7 @@ int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const c
   }
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
+  if (ui_activated(u, id)) clicked = 1;
   hv = ui_hover_anim(u, id, hover);
   pr = press_anim(u, id);
   s = press_scale(pr);
@@ -212,6 +358,8 @@ int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const c
   bx = x + (w - bw) * 0.5f;
   by = y + (h - bh) * 0.5f;
   r = h >= HARC_SIZE_TAP ? HARC_RADIUS_BTN : HARC_RADIUS_BTN_SM;
+  (void)ui_node_add(u, id, UI_ROLE_BUTTON, x, y, w, h, label);
+  control_ring(u, id, x, y, w, h, r);
   if (primary) {
     /* Filled: stays filled when hovered or pressed; it only dims. */
     cv_rect(u->cv, bx, by, bw, bh, r,
@@ -230,7 +378,7 @@ int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const c
 }
 
 int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, uint32_t icon,
-                   float reveal, int danger) {
+                   const char *name, float reveal, int danger) {
   int hover = ui_hover(u, x, y, w, h), clicked = 0;
   float hv, pr, show, s, bw, bh;
   uint32_t fg;
@@ -240,6 +388,10 @@ int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, ui
   }
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
+  if (ui_activated(u, id)) clicked = 1;
+  (void)ui_node_add(u, id, UI_ROLE_BUTTON, x, y, w, h, name);
+  control_ring(u, id, x, y, w, h, HARC_RADIUS_BTN_SM);
+  if (ui_keyboard_focus(u, id)) reveal = 1.0f; /* shown in full while focused */
   hv = ui_hover_anim(u, id, hover);
   pr = press_anim(u, id);
   show = 0.4f + 0.6f * (reveal > hv ? reveal : hv);
@@ -296,15 +448,12 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
   const vt_font *f = &u->cv->fonts->f[font];
   float ty, caret_x;
   size_t len = strlen(buf);
-  if (hover && u->in.mouse_pressed) {
-    u->focus = id;
+  if (hover && u->in.mouse_pressed) u->focus = id;
+  if (u->focus == id && u->caret_owner != id) { /* just reached: the caret goes to the end */
+    u->caret_owner = id;
     u->caret = len;
   }
-  if (u->focus_next == id) { /* reached by Tab */
-    u->focus = id;
-    u->caret = len;
-    u->focus_next = 0;
-  }
+  if (u->focus != id && u->caret_owner == id) u->caret_owner = 0;
   if (u->focus == id) {
     int i;
     if (u->caret > len) u->caret = len;
@@ -331,15 +480,10 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
     if (u->in.keys & UI_KEY_HOME) u->caret = 0;
     if (u->in.keys & UI_KEY_END) u->caret = strlen(buf);
     if (u->in.keys & UI_KEY_ENTER) entered = 1;
-    if (u->want_tab) {
-      u->want_tab = 0;
-      u->focus = 0;
-      u->focus_next = 1; /* the next field drawn takes focus */
-    }
-  } else if (u->focus_next == 1) {
-    u->focus = id;
-    u->caret = strlen(buf);
-    u->focus_next = 0;
+  }
+  {
+    ui_node *n = ui_node_add(u, id, UI_ROLE_TEXT_FIELD, x, y, w, h, placeholder);
+    if (n) (void)snprintf(n->value, sizeof(n->value), "%s", buf);
   }
   if (hover) u->cursor = UI_CURSOR_TEXT;
   {
@@ -350,6 +494,7 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
                        u->focus == id ? UI_RATE_IN : UI_RATE_OUT);
     float k = hv > fo ? hv : fo;
     cv_rect(u->cv, x, y, w, h, HARC_RADIUS_BTN, ui_mix(u->th.glass, u->th.glass_hi, k));
+    ui_focus_ring(u, x, y, w, h, HARC_RADIUS_BTN, fo); /* a field in use shows the ring too */
   }
   ty = y + (h - (f->ascent + f->descent)) * 0.5f;
   cv_clip_push(u->cv, x + 8.0f, y, w - 16.0f, h);
@@ -375,10 +520,15 @@ int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *l
   hover = ui_hover(u, x, y, w + 12.0f + lw, h);
   if (hover) u->cursor = UI_CURSOR_HAND;
   if (hover && u->in.mouse_pressed) u->active = id;
-  if (u->active == id && u->in.mouse_released && hover) {
+  if ((u->active == id && u->in.mouse_released && hover) || ui_activated(u, id)) {
     *value = !*value;
     changed = 1;
   }
+  {
+    ui_node *n = ui_node_add(u, id, UI_ROLE_SWITCH, x, y, w + 12.0f + lw, h, label);
+    if (n && *value) n->flags |= UI_NODE_TOGGLED;
+  }
+  control_ring(u, id, x, y, w, h, h * 0.5f);
   /* Off: a lens track with a white knob. On: the track fills with the
    * tint and the knob turns to the contrasting colour. The knob widens
    * while pressed. No border and no rim. */
@@ -397,7 +547,7 @@ int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *l
 }
 
 int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, float min,
-              float max) {
+              float max, const char *name) {
   /* Harc's slider: a 6 px pill track, tint up to the value, a 28 px white
    * thumb with its shadow. Laid out in a 22 px row (the thumb overhangs). */
   const float track = 6.0f, thumb = 28.0f, cy = y + 11.0f;
@@ -415,6 +565,41 @@ int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, fl
       changed = 1;
     }
     t = nt;
+  }
+  {
+    /* the keyboard (arrows, Home, End) and screen readers: 2% a step */
+    float step = (max - min) / 50.0f, nv = *value;
+    if (ui_keyboard_focus(u, id)) {
+      if (u->in.keys & (UI_KEY_LEFT | UI_KEY_DOWN)) nv -= step;
+      if (u->in.keys & (UI_KEY_RIGHT | UI_KEY_UP)) nv += step;
+      if (u->in.keys & UI_KEY_HOME) nv = min;
+      if (u->in.keys & UI_KEY_END) nv = max;
+    }
+    if (u->at.id == id) {
+      if (u->at.kind == UI_AT_INCREMENT) nv += step;
+      if (u->at.kind == UI_AT_DECREMENT) nv -= step;
+      if (u->at.kind == UI_AT_SET_VALUE) nv = u->at.value;
+    }
+    if (nv < min) nv = min;
+    if (nv > max) nv = max;
+    if (nv != *value) {
+      *value = nv;
+      changed = 1;
+      t = (nv - min) / (max - min);
+    }
+    {
+      ui_node *n = ui_node_add(u, id, UI_ROLE_SLIDER, x - thumb * 0.5f, cy - thumb * 0.5f,
+                               w + thumb, thumb, name);
+      if (n) {
+        n->flags |= UI_NODE_NUMERIC;
+        n->num = *value;
+        n->min = min;
+        n->max = max;
+        n->step = step;
+        (void)snprintf(n->value, sizeof(n->value), "%.0f", (double)*value);
+      }
+    }
+    control_ring(u, id, x - 14.0f, y - 3.0f, w + 28.0f, 28.0f, 14.0f);
   }
   if (t < 0.0f) t = 0.0f;
   if (t > 1.0f) t = 1.0f;
@@ -436,14 +621,31 @@ int ui_segmented(vt_ui *u, uint32_t id, float x, float y, float w, float h,
   if (n <= 0) return 0;
   for (k = 0; k < n; k++) {
     uint32_t kid = id ^ (uint32_t)(k * 0x9E3779B1u);
+    int pick = ui_activated(u, kid);
+    ui_node *nd;
     if (ui_hover(u, x + sw * (float)k, y, sw, h)) {
       u->cursor = UI_CURSOR_HAND;
       if (u->in.mouse_pressed) u->active = kid;
-      if (u->active == kid && u->in.mouse_released && *selected != k) {
-        *selected = k;
+      if (u->active == kid && u->in.mouse_released) pick = 1;
+    }
+    /* arrows move the choice, and focus with it */
+    if (ui_keyboard_focus(u, kid) && k == *selected) {
+      int to = k;
+      if ((u->in.keys & UI_KEY_LEFT) && k > 0) to = k - 1;
+      if ((u->in.keys & UI_KEY_RIGHT) && k + 1 < n) to = k + 1;
+      if (to != k) {
+        *selected = to;
         changed = 1;
+        u->focus = id ^ (uint32_t)(to * 0x9E3779B1u);
       }
     }
+    if (pick && *selected != k) {
+      *selected = k;
+      changed = 1;
+    }
+    nd = ui_node_add(u, kid, UI_ROLE_SEGMENT, x + sw * (float)k, y, sw, h, labels[k]);
+    if (nd && k == *selected) nd->flags |= UI_NODE_SELECTED;
+    control_ring(u, kid, x + sw * (float)k, y, sw, h, inner);
   }
   /* The track is the lens; the thumb, a stronger fill, slides under the
    * chosen segment. Radii are concentric: 12 outside, 9 inside. */
@@ -468,6 +670,12 @@ int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char
   if (hover && !selected) u->cursor = UI_CURSOR_HAND;
   if (hover && u->in.mouse_pressed) u->active = id;
   if (u->active == id && u->in.mouse_released && hover) clicked = 1;
+  if (ui_activated(u, id)) clicked = 1;
+  {
+    ui_node *n = ui_node_add(u, id, UI_ROLE_TAB, x, y, w, h, label);
+    if (n && selected) n->flags |= UI_NODE_SELECTED;
+  }
+  control_ring(u, id, x, y + 4.0f, w, h - 8.0f, HARC_RADIUS_BTN_SM);
   /* Harc's text tab: the chosen one in the label colour and semibold, the
    * others tertiary, brightening to secondary under the pointer. */
   hv = ui_hover_anim(u, id, hover && !selected);
@@ -480,6 +688,7 @@ void ui_badge(vt_ui *u, float x, float y, const char *label, uint32_t bg, uint32
   float w = vt_text_width(u->cv->fonts, VT_FONT_SMALL, label) + 16.0f;
   cv_rect(u->cv, x, y, w, 22.0f, 11.0f, bg);
   cv_text_center(u->cv, VT_FONT_SMALL, x, y, w, 22.0f, label, fg);
+  (void)ui_node_add(u, 0, UI_ROLE_TEXT, x, y, w, 22.0f, label);
 }
 
 /* ---- keyboard ------------------------------------------------------------ */
@@ -589,7 +798,9 @@ static void kb_draw(vt_ui *u, float x, float y, float unit, const uint64_t targe
       } else {
         cv_rect(u->cv, px + gap, py + gap, w - 2.0f * gap, unit - 2.0f * gap, kr, bg);
       }
-      if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 34.0f) {
+      /* the finger's name under the letter, where two lines fit (the
+       * page's legend names the colours on smaller keyboards) */
+      if (fingers && t && fingers[k->key] != VT_FINGER_NONE && unit >= 48.0f) {
         /* The key, and below it the finger that presses it. */
         cv_text_center(u->cv,
                        k->width > 1.0f ? VT_FONT_SMALL

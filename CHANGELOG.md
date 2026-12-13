@@ -20,6 +20,9 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - CI runs SEI CERT C static analysis, measures test coverage (at least 85% of the engine's lines), runs OpenSSF Scorecard, and keeps GitHub Actions pinned and up to date.
 - The chord-file, CSV and Plover parsers and the key syntax are fuzzed with libFuzzer (ClusterFuzzLite, `fuzz/`): 5 minutes on every change to them, an hour every day.
 - New tests: the control channel refuses other users, the installers refuse unchecked downloads, saving keeps a symbolic link, and the engine adds under 1 ms per key.
+- Screen readers can use the window: every control has a name, role, value and state, given to UI Automation (Windows), NSAccessibility (macOS) and AT-SPI (Linux) through AccessKit. Not on Linux arm64, which AccessKit has no library for.
+- The whole window works from the keyboard: Tab and Shift+Tab move between controls with a visible ring, Enter and Space press, the arrow keys and Home and End move sliders. On Practice and the speed test, Shift+Tab reaches the controls and Esc goes back to typing.
+- An accessibility conformance report against WCAG 2.2 AA and EN 301 549 (`docs/accessibility.md`), checked by the new `test_a11y`.
 
 ### Changed
 

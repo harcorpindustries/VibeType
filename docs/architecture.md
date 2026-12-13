@@ -131,7 +131,7 @@ flowchart TB
 - `vt_core` has no operating-system calls, so every part of it is tested in CI from recorded key-timing traces.
 - Platform code sits behind `include/vibetype/platform.h`, one backend per system.
 - The window never reads the keyboard globally. It gets keys only while it has focus.
-- Third-party code is fetched at configure time and pinned by SHA-256: wgpu-native, GLFW, FreeType, HarfBuzz, miniaudio and the Noto fonts. The icon font (Material Symbols Rounded, cut down by `tools/make_icons.py` from a pinned, checksummed copy) is kept in `design/icons/`, and CI checks it still matches its source.
+- Third-party code is fetched at configure time and pinned by SHA-256: wgpu-native, GLFW, FreeType, HarfBuzz, AccessKit, miniaudio and the Noto fonts. The icon font (Material Symbols Rounded, cut down by `tools/make_icons.py` from a pinned, checksummed copy) is kept in `design/icons/`, and CI checks it still matches its source.
 
 ## 7. Deployment view
 
@@ -153,7 +153,7 @@ The chord file is `~/.config/vibetype/chords.toml` on every system (Windows: `%U
 | Accidental chords (C2) | The typing-risk check scores each chord against common English words (`conflict.c`; the window runs it on the GPU, `conflict_gpu.c`). Rollover replay is part of the engine's design |
 | Consent (C3) | Imports hold back chords that run things. The service never contacts the network |
 | Learnability (C5) | Practice, lessons, explained mistakes and the speed test, all in the window |
-| Accessibility (C6) | From step 7, AccessKit describes every control to the system's screen reader |
+| Accessibility (C6) | AccessKit describes every control to the system's screen reader (`src/ui/a11y.c`); see [accessibility.md](accessibility.md) |
 | Design system (C13) | From step 3, Harc Design tokens are generated into a C header, and CI rejects any value typed directly into the UI code |
 
 ## 9. Decisions

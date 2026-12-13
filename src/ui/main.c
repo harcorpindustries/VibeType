@@ -18,6 +18,12 @@
 #include <GLFW/glfw3native.h>
 #endif
 
+#if defined(__APPLE__)
+#define GLFW_EXPOSE_NATIVE_COCOA
+#include <GLFW/glfw3native.h>
+#endif
+
+#include "a11y.h"
 #include "app.h"
 #include "conflict_gpu.h"
 
@@ -272,15 +278,22 @@ static void on_key(GLFWwindow *w, int key, int scancode, int action, int mods) {
     return;
   }
   if (vt_app_captures_keys(&g_app)) {
+    /* Practice and the speed test own the keyboard (Tab is theirs: a new
+     * test, the round again). Shift+Tab moves to the window's controls
+     * instead, and Esc there comes back, so the keyboard is never trapped. */
+    if (key == GLFW_KEY_TAB && (mods & GLFW_MOD_SHIFT) && !g_app.recording) {
+      if (action == GLFW_PRESS) g_in.keys |= UI_KEY_BACKTAB;
+      return;
+    }
     vt_app_key(&g_app, glfw_to_hid(key), action != GLFW_RELEASE, glfwGetTime());
-    if (key != GLFW_KEY_TAB) return; /* the practice engine owns the keyboard */
+    return;
   }
   if (action == GLFW_RELEASE) return;
   switch (key) {
     case GLFW_KEY_BACKSPACE: g_in.keys |= UI_KEY_BACKSPACE; break;
     case GLFW_KEY_ENTER:
     case GLFW_KEY_KP_ENTER: g_in.keys |= UI_KEY_ENTER; break;
-    case GLFW_KEY_TAB: g_in.keys |= UI_KEY_TAB; break;
+    case GLFW_KEY_TAB: g_in.keys |= (mods & GLFW_MOD_SHIFT) ? UI_KEY_BACKTAB : UI_KEY_TAB; break;
     case GLFW_KEY_ESCAPE: g_in.keys |= UI_KEY_ESCAPE; break;
     case GLFW_KEY_LEFT: g_in.keys |= UI_KEY_LEFT; break;
     case GLFW_KEY_RIGHT: g_in.keys |= UI_KEY_RIGHT; break;
@@ -370,6 +383,7 @@ int main(int argc, char **argv) {
   int i, see, shown = UI_CURSOR_ARROW;
   char shown_title[64] = "VibeType";
   GLFWcursor *hand, *ibeam;
+  vt_a11y *a11y = NULL;
 
   memset(&fonts, 0, sizeof(fonts));
   memset(&cv, 0, sizeof(cv));
@@ -419,6 +433,15 @@ int main(int argc, char **argv) {
   glfwSetScrollCallback(win, on_scroll);
   glfwSetDropCallback(win, on_drop);
   glfwSetWindowFocusCallback(win, on_focus);
+  /* Screen readers: the window tells the system's accessibility service
+   * (UI Automation, NSAccessibility, AT-SPI) what is on it. */
+#if defined(_WIN32)
+  a11y = vt_a11y_new(glfwGetWin32Window(win), glfwPostEmptyEvent);
+#elif defined(__APPLE__)
+  a11y = vt_a11y_new((void *)glfwGetCocoaWindow(win), glfwPostEmptyEvent);
+#else
+  a11y = vt_a11y_new(NULL, glfwPostEmptyEvent);
+#endif
 
   {
     char name[200];
@@ -461,9 +484,26 @@ int main(int argc, char **argv) {
     if ((uint32_t)fbw != gpu.width || (uint32_t)fbh != gpu.height)
       vt_gpu_resize(&gpu, (uint32_t)fbw, (uint32_t)fbh);
 
+    /* a screen reader's request (press, focus, set a value) is acted on in
+     * this frame, one at a time */
+    if (g_app.ui.at.kind == UI_AT_NONE && vt_a11y_poll(a11y, &g_app.ui.at)) g_redraw = 1;
+
     g_in.time = glfwGetTime();
     cv_begin(&cv, (float)ww, (float)wh, scale);
     vt_app_frame(&g_app, &cv, &g_in, (float)ww, (float)wh);
+    if (a11y) {
+      int wx, wy;
+#if defined(__APPLE__)
+      const float at_scale = 1.0f; /* macOS works in points */
+#else
+      const float at_scale = s; /* UI Automation and AT-SPI work in pixels */
+#endif
+      glfwGetWindowPos(win, &wx, &wy);
+      vt_a11y_window_bounds(a11y, wx, wy, fbw, fbh, wx, wy, fbw, fbh);
+      vt_a11y_window_focus(a11y, g_app.focused);
+      vt_a11y_update(a11y, g_app.ui.nodes, g_app.ui.nnodes, g_app.ui.focus, g_app.title,
+                     at_scale, (float)ww, (float)wh);
+    }
     {
       vt_gpu_frame f;
       memset(&f, 0, sizeof(f));
@@ -497,6 +537,7 @@ int main(int argc, char **argv) {
   if (hand) glfwDestroyCursor(hand);
   if (ibeam) glfwDestroyCursor(ibeam);
 
+  vt_a11y_free(a11y);
   vt_app_shutdown(&g_app);
   cv_free(&cv);
   vt_fonts_free(&fonts);

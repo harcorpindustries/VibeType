@@ -459,6 +459,22 @@ command line you can set the limit with `--limit N`, or remove it with `--limit 
 
 The code packs use `,` as their extra key, so they never clash with the English pack.
 
+### Keyboard and screen readers
+
+Everything in the window works from the keyboard. **Tab** and **Shift+Tab** move
+between controls, and a ring shows where you are. **Enter** or **Space** presses
+a button or flips a switch; **Left**, **Right**, **Home** and **End** move a
+slider. **Esc** closes a panel.
+
+On Practice and the speed test your typing goes to the test, so **Tab** keeps
+its meaning there. Press **Shift+Tab** to reach the controls, and **Esc** to go
+back to typing.
+
+VoiceOver (macOS), Narrator and other Windows screen readers, and Orca (Linux)
+can read every control and press it. (Linux on 64-bit ARM is the exception for
+now.) The details are in the
+[accessibility report](accessibility.md).
+
 ## 9. The chord file
 
 Everything you do in the window is stored in one text file you can also edit by

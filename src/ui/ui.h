@@ -27,7 +27,52 @@ typedef struct vt_theme {
 enum { UI_KEY_BACKSPACE = 1, UI_KEY_ENTER = 2, UI_KEY_TAB = 4, UI_KEY_ESCAPE = 8,
        UI_KEY_LEFT = 16, UI_KEY_RIGHT = 32, UI_KEY_DELETE = 64, UI_KEY_HOME = 128,
        UI_KEY_END = 256, UI_KEY_UP = 512, UI_KEY_DOWN = 1024,
-       UI_KEY_PALETTE = 2048 /* Cmd+K / Ctrl+K */, UI_KEY_UNDO = 4096 /* Cmd+Z / Ctrl+Z */ };
+       UI_KEY_PALETTE = 2048 /* Cmd+K / Ctrl+K */, UI_KEY_UNDO = 4096 /* Cmd+Z / Ctrl+Z */,
+       UI_KEY_BACKTAB = 8192 /* Shift+Tab */, UI_KEY_SPACE = 16384 /* on a control */ };
+
+/* ---- accessibility ---------------------------------------------------
+ * Every control, and every piece of text the window draws through the
+ * widgets, leaves a node behind each frame: what it is (role), what it is
+ * called (name), its value and state, and where it is. The nodes give the
+ * keyboard its Tab order and are what screen readers are told about
+ * (a11y.c). */
+enum {
+  UI_ROLE_TEXT = 1, /* static text */
+  UI_ROLE_HEADING,
+  UI_ROLE_STATUS,   /* text that changes by itself (the status light) */
+  UI_ROLE_BUTTON,
+  UI_ROLE_SWITCH,
+  UI_ROLE_SLIDER,
+  UI_ROLE_TAB,      /* a page in the top bar */
+  UI_ROLE_SEGMENT,  /* one choice of a segmented control (a radio button) */
+  UI_ROLE_TEXT_FIELD,
+  UI_ROLE_LIST_ITEM /* a row that can be picked (palette, lessons) */
+};
+enum {
+  UI_NODE_FOCUSABLE = 1, /* in the Tab order */
+  UI_NODE_TOGGLED = 2,   /* a switch that is on */
+  UI_NODE_SELECTED = 4,  /* the chosen tab, segment or row */
+  UI_NODE_HIDDEN = 8,    /* behind an open panel: not shown to screen readers */
+  UI_NODE_NUMERIC = 16   /* num, min, max and step are set */
+};
+#define UI_NODE_NAME 128
+typedef struct ui_node {
+  uint32_t id;
+  uint8_t role, flags;
+  float x, y, w, h; /* logical px in the window */
+  float num, min, max, step;
+  char name[UI_NODE_NAME];
+  char value[UI_NODE_NAME];
+} ui_node;
+#define UI_NODES 640
+
+/* What a screen reader asked for; applied at the next ui_begin. */
+enum { UI_AT_NONE, UI_AT_CLICK, UI_AT_FOCUS, UI_AT_SET_VALUE, UI_AT_INCREMENT, UI_AT_DECREMENT };
+typedef struct ui_at_request {
+  int kind;
+  uint32_t id;
+  float value;
+} ui_at_request;
 
 typedef struct vt_ui_input {
   float mx, my;
@@ -57,8 +102,18 @@ typedef struct vt_ui {
   vt_ui_input in;
   vt_theme th;
   uint32_t hot, active, focus;
-  uint32_t focus_next; /* tab order: the field after the focused one */
-  int want_tab;
+  int focus_visible;   /* focus came from the keyboard: show the focus ring */
+  int inert;           /* drawing the page behind an open panel: hidden, no Tab */
+  float focus_box[4];  /* where the focused control was drawn last frame */
+  /* this frame's nodes, and last frame's Tab order */
+  ui_node nodes[UI_NODES];
+  int nnodes, dropped;
+  uint32_t order[UI_NODES];
+  int norder;
+  int focus_role;      /* the focused control's role (last frame) */
+  uint32_t caret_owner; /* the field the caret was last placed in */
+  ui_at_request at;    /* a screen reader's request for this frame */
+  uint32_t at_click;   /* the control a screen reader pressed (this frame) */
   size_t caret;        /* caret byte offset in the focused field */
   int cursor;          /* UI_CURSOR_* wanted this frame */
   /* animation */
@@ -82,6 +137,24 @@ uint32_t ui_id(const char *s, int n);
 void ui_theme_dark(vt_theme *t);
 void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in);
 void ui_end(vt_ui *u);
+
+/* Adds a node; NULL when there is no room (counted in dropped). Controls
+ * are focusable unless u->inert. */
+ui_node *ui_node_add(vt_ui *u, uint32_t id, int role, float x, float y, float w, float h,
+                     const char *name);
+/* Text the window draws, as a node (headings for the heading fonts). */
+void ui_text_node(vt_ui *u, int font, float x, float y, const char *text);
+/* The node of a control drawn this frame, to name it or give it a value. */
+ui_node *ui_node_find(vt_ui *u, uint32_t id);
+void ui_describe(vt_ui *u, uint32_t id, const char *name, const char *value);
+/* Whether a control has keyboard focus, and the keyboard pressed it
+ * (Enter or Space) or a screen reader did. */
+int ui_keyboard_focus(const vt_ui *u, uint32_t id);
+int ui_activated(vt_ui *u, uint32_t id);
+/* For controls drawn by hand: hover, press and keyboard in one, plus the
+ * node and focus ring. Returns 1 when clicked or activated. */
+int ui_control(vt_ui *u, uint32_t id, int role, float x, float y, float w, float h,
+               const char *name, float radius);
 
 int ui_hover(const vt_ui *u, float x, float y, float w, float h);
 /* Eases a value towards target (0..1 usually) at rate per second
@@ -115,7 +188,7 @@ void ui_lens_shadow(vt_ui *u, float x, float y, float w, float h, float radius, 
  * while reveal (0..1, e.g. its row's hover) is up; danger turns it red
  * while hovered. */
 int ui_icon_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, uint32_t icon,
-                   float reveal, int danger);
+                   const char *name, float reveal, int danger);
 /* colour with its alpha scaled by f */
 uint32_t ui_fade(uint32_t c, float f);
 /* Harc's buttons. primary: the one filled button of a view (white, black
@@ -131,7 +204,7 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
 int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *label);
 /* Returns 1 while the value changes. */
 int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, float min,
-              float max);
+              float max, const char *name);
 /* Harc's text tab, its label centred in the box. The caller draws the
  * underline under the chosen tab (it springs between tabs). */
 int ui_tab(vt_ui *u, uint32_t id, float x, float y, float w, float h, const char *label,

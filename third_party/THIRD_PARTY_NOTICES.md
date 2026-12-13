@@ -12,6 +12,7 @@ VibeType uses the following components. They are downloaded at build time
 | [HarfBuzz](https://harfbuzz.github.io/) | 15.2.0 | MIT ("Old MIT") | [licenses/HarfBuzz-COPYING.txt](licenses/HarfBuzz-COPYING.txt) |
 | [miniaudio](https://miniaud.io/) (sound output, in the `vibetype` service) | 0.11.26 | Public domain / MIT-0 | in the header itself |
 | [Noto Sans (Regular, SemiBold), Noto Sans Mono](https://notofonts.github.io/) | 2.x | SIL Open Font License 1.1 | [licenses/NotoSans-OFL.txt](licenses/NotoSans-OFL.txt) |
+| [AccessKit](https://accesskit.dev/) C bindings (screen readers; not in Linux arm64 builds, which it has no library for) | 0.24.0 | MIT, chosen from MIT or Apache-2.0; parts derived from Chromium under BSD-3-Clause | [licenses/AccessKit-LICENSE-MIT.txt](licenses/AccessKit-LICENSE-MIT.txt), [licenses/AccessKit-LICENSE.chromium.txt](licenses/AccessKit-LICENSE.chromium.txt) |
 | [Material Symbols Rounded](https://github.com/google/material-design-icons) (icons, the style Harc Design uses) | commit `10ecc14` | Apache License 2.0 | [licenses/MaterialSymbols-LICENSE.txt](licenses/MaterialSymbols-LICENSE.txt) |
 
 Portions of this software are copyright © 2026 The FreeType Project

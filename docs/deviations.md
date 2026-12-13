@@ -20,6 +20,12 @@ This page lists every check that is turned off, and why. It follows MISRA Compli
 
 `cert-dcl51-cpp` is also off: it is the C++ version of the reserved-identifier rule, and VibeType is written in C. Reserved identifiers (CERT DCL37-C) are checked, with an allow-list for the names that POSIX and X11 define and that a program must use as they are: `_GNU_SOURCE`, `_POSIX_C_SOURCE`, `_XOPEN_SOURCE`, `_DEFAULT_SOURCE`, `_DARWIN_C_SOURCE` and `_XDisplay`.
 
+## Linking
+
+| ID | What | Where | Reason | What keeps it safe |
+|---|---|---|---|---|
+| L-01 | Two copies of Rust's `rust_eh_personality` in one program | `cmake/UiDeps.cmake`, programs that link AccessKit | AccessKit and wgpu-native are both prebuilt Rust static libraries, and each includes Rust's unwinding personality routine, the one Rust runtime symbol whose name carries no hash. On Linux, AccessKit's copy is made weak with `objcopy`, so wgpu-native's is used. The MSVC linker has no such switch, so on Windows those programs link with `/FORCE:MULTIPLE` and keep the first copy, wgpu-native's. macOS's linker accepts the pair as it is | Both copies implement the platform's unwinding ABI, which Rust keeps stable, and a Rust panic that reaches a C function in either library aborts rather than unwinding into VibeType (the rule since Rust 1.81). Only the programs that link AccessKit are affected, and the same code links without the switch on Linux and macOS, so a real duplicate symbol would still fail there. `test_a11y` runs the AccessKit code on all three systems |
+
 ## Single findings accepted in the code
 
 Each is marked `NOLINTNEXTLINE(check)` next to a comment that says why.
