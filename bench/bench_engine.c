@@ -50,13 +50,18 @@ int main(int argc, char **argv) {
   int held_digit = 0, c;
 
   if (!src || !cost) return 1;
-  /* 300 three-letter chords */
+  /* 300 different three-letter chords: every 8th of the 2600 possible */
   len += (size_t)snprintf(src + len, cap - len, "[settings]\nwindow_ms = 50\nmin_overlap_ms = 30\n");
-  for (c = 0; c < 300; c++) {
-    char a = (char)('a' + rnd(26)), b = (char)('a' + rnd(26)), d = (char)('a' + rnd(26));
-    if (a == b || b == d || a == d) continue;
-    len += (size_t)snprintf(src + len, cap - len,
-                            "[[chord]]\nkeys = \"%c+%c+%c\"\noutput = \"w%d\"\n", a, b, d, c);
+  {
+    int a, b, d, k = 0;
+    c = 0;
+    for (a = 0; a < 26; a++)
+      for (b = a + 1; b < 26; b++)
+        for (d = b + 1; d < 26; d++, k++)
+          if (k % 8 == 0 && c < 300)
+            len += (size_t)snprintf(src + len, cap - len,
+                                    "[[chord]]\nkeys = \"%c+%c+%c\"\noutput = \"w%d\"\n",
+                                    'a' + a, 'a' + b, 'a' + d, c++);
   }
   vt_dict_init(&dict);
   if (vt_dict_load_string(&dict, src, len, err, sizeof(err)) != 0) {

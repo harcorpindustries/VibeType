@@ -17,7 +17,7 @@ This page lists every check that is turned off, and why. It follows MISRA Compli
 | D-07 | `bugprone-assignment-in-if-condition` | None (style) | `if ((p = strchr(s, '\n')))` is idiomatic C; the compiler already asks for the second pair of brackets (`-Wparentheses`) | Compiler warnings as errors |
 | D-08 | `bugprone-branch-clone` | None (style) | Flags tables written as `if`/`switch` branches where two entries have the same value (for example two keys at the same keyboard position) | Tests of those tables |
 
-Reserved identifiers (CERT DCL37-C) are checked, with an allow-list for the names that POSIX and X11 define and that a program must use as they are: `_GNU_SOURCE`, `_POSIX_C_SOURCE`, `_XOPEN_SOURCE`, `_DEFAULT_SOURCE`, `_DARWIN_C_SOURCE` and `_XDisplay`.
+`cert-dcl51-cpp` is also off: it is the C++ version of the reserved-identifier rule, and VibeType is written in C. Reserved identifiers (CERT DCL37-C) are checked, with an allow-list for the names that POSIX and X11 define and that a program must use as they are: `_GNU_SOURCE`, `_POSIX_C_SOURCE`, `_XOPEN_SOURCE`, `_DEFAULT_SOURCE`, `_DARWIN_C_SOURCE` and `_XDisplay`.
 
 ## Single findings accepted in the code
 

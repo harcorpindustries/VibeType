@@ -530,7 +530,8 @@ int vt_dict_load_file(vt_dict *d, const char *path, char *err, size_t errlen) {
   }
   got = fread(buf, 1, (size_t)sz, f);
   (void)fclose(f);
-  if (got > (size_t)sz) got = (size_t)sz; /* fread never returns more; keeps the bound visible */
+  if (got > (size_t)sz) got = (size_t)sz; /* fread never returns more */
+  /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): got <= sz, and buf holds sz + 1 */
   buf[got] = '\0';
   rc = vt_dict_load_string(d, buf, got, err, errlen);
   free(buf);

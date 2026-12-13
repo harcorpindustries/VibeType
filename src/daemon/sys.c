@@ -541,6 +541,7 @@ int vt_self_exe(char *buf, size_t cap) {
 #else
   ssize_t n = readlink("/proc/self/exe", buf, cap - 1);
   if (n <= 0 || (size_t)n >= cap) return -1;
+  /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): 0 < n < cap was just checked */
   buf[n] = '\0';
   return 0;
 #endif

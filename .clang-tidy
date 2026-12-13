@@ -1,7 +1,8 @@
 # Static analysis for VibeType: SEI CERT C (cert-*), likely bugs (bugprone-*)
 # and the Clang static analyzer (clang-analyzer-*). Any finding fails CI.
 # Every check turned off below is a deviation, with its reason, in
-# docs/deviations.md (D-01 to D-08). A single finding that is accepted is
+# docs/deviations.md (D-01 to D-08). cert-dcl51-cpp is a C++ rule (VibeType is C;
+# the C rule, DCL37-C, stays on). A single finding that is accepted is
 # marked in the code with NOLINTNEXTLINE(check) and a comment saying why.
 Checks: >
   -*,
@@ -15,7 +16,8 @@ Checks: >
   -bugprone-casting-through-void,
   -bugprone-multi-level-implicit-pointer-conversion,
   -bugprone-assignment-in-if-condition,
-  -bugprone-branch-clone
+  -bugprone-branch-clone,
+  -cert-dcl51-cpp
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(src|include)/.*'
 CheckOptions:

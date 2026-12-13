@@ -346,7 +346,9 @@ int vt_cfg_import_text(const char *path, const char *text, size_t len, vt_format
     memcpy(combined + n, head, strlen(head));
     n += strlen(head);
     for (i = 0; i < r->added; i++) {
-      size_t bl = blocks[i] ? strlen(blocks[i]) : 0;
+      size_t bl;
+      if (!blocks[i]) continue;
+      bl = strlen(blocks[i]);
       if (i) combined[n++] = '\n';
       memcpy(combined + n, blocks[i], bl);
       n += bl;

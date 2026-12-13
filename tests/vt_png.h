@@ -77,7 +77,11 @@ static int write_png(const char *path, const uint8_t *rgba, uint32_t w, uint32_t
   be32(z + zp, (b << 16) | a);
   zp += 4;
   f = vt_fopen(path, "wb");
-  if (!f) return -1;
+  if (!f) {
+    free(raw);
+    free(z);
+    return -1;
+  }
   fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
   be32(ihdr, w);
   be32(ihdr + 4, h);

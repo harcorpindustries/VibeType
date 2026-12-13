@@ -101,7 +101,7 @@ int main(int argc, char **argv) {
     put16(f, 1);
     put16(f, 2);
     put32(f, RATE);
-    put32(f, (uint32_t)RATE * 4u);
+    put32(f, (unsigned long)RATE * 4u);
     put16(f, 4);
     put16(f, 16);
     (void)fwrite("data", 1, 4, f);

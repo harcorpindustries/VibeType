@@ -332,7 +332,7 @@ int vt_app_lesson_unlocked(const vt_app *a) { return a->unlocked; }
 
 /* When every chord in play is familiar (box >= 2), bring in the next few. */
 static void maybe_unlock(vt_app *a) {
-  int i, first = a->unlocked;
+  int i, first = a->unlocked < 0 ? 0 : a->unlocked; /* a damaged progress file */
   size_t n = 0;
   if (a->unlocked >= a->n_items) return;
   for (i = 0; i < a->unlocked; i++)
@@ -484,6 +484,7 @@ void vt_app_lesson_start(vt_app *a, int l) {
 int vt_app_drill(vt_app *a, const int *items, int n) {
   int i, ok[VT_LESSON_SIZE], k = 0;
   for (i = 0; i < n && k < VT_LESSON_SIZE; i++)
+    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): callers pass n <= their array size */
     if (items[i] >= 0 && items[i] < a->n_items) ok[k++] = items[i];
   if (k == 0) return 0;
   a->pmode = VT_PRACTICE_DRILL;

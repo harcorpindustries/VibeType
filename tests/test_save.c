@@ -1,8 +1,8 @@
 /* Saving the chord file (VT-REQ-CFG and threat T-07 in docs/threat-model.md):
  * a save replaces the whole file at once, keeps its permissions, and a
  * symbolic link stays a link to the same file. */
-#if !defined(_WIN32)
-#define _POSIX_C_SOURCE 200809L
+#if !defined(_WIN32) && !defined(__APPLE__)
+#define _POSIX_C_SOURCE 200809L /* mkdtemp, symlink, lstat (macOS has them by default) */
 #endif
 #include <stdio.h>
 #include <stdlib.h>

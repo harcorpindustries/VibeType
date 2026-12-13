@@ -352,8 +352,11 @@ jobs:
           pd=$(command -v "llvm-profdata-$v" || command -v llvm-profdata)
           cov=$(command -v "llvm-cov-$v" || command -v llvm-cov)
           "$pd" merge -sparse prof/*.profraw -o vt.profdata
+          # the first test program is named directly, the rest with -object
           objs=""
-          for t in $(find build/tests -maxdepth 1 -type f -perm -u+x -name 'test_*'); do objs="$objs -object $t"; done
+          for t in $(find build/tests -maxdepth 1 -type f -perm -u+x -name 'test_*' | sort); do
+            if [ -z "$objs" ]; then objs="$t"; else objs="$objs -object $t"; fi
+          done
           "$cov" report $objs -instr-profile=vt.profdata src/core src/daemon | tee coverage.txt
           "$cov" show $objs -instr-profile=vt.profdata -format=html -output-dir=coverage-html src/core src/daemon
           echo "vt_core:"; "$cov" report $objs -instr-profile=vt.profdata src/core | tail -1
