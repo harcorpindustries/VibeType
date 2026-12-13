@@ -193,6 +193,11 @@ if(VT_BUILD_UI)
   vt_set_warnings(test_setup)
   add_test(NAME test_setup COMMAND test_setup)
 
+  add_executable(test_commands test_commands.c)
+  target_link_libraries(test_commands PRIVATE vt_ui_core)
+  vt_set_warnings(test_commands)
+  add_test(NAME test_commands COMMAND test_commands)
+
   add_executable(test_a11y test_a11y.c)
   target_link_libraries(test_a11y PRIVATE vt_ui_core)
   vt_set_warnings(test_a11y)

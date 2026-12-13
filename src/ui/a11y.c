@@ -73,6 +73,7 @@ static accesskit_role role_of(int role) {
     case UI_ROLE_SEGMENT: return ACCESSKIT_ROLE_RADIO_BUTTON;
     case UI_ROLE_TEXT_FIELD: return ACCESSKIT_ROLE_TEXT_INPUT;
     case UI_ROLE_LIST_ITEM: return ACCESSKIT_ROLE_LIST_ITEM;
+    case UI_ROLE_MENU_ITEM: return ACCESSKIT_ROLE_MENU_ITEM;
     case UI_ROLE_TEXT:
     default: return ACCESSKIT_ROLE_LABEL;
   }

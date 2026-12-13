@@ -829,15 +829,20 @@ void vt_app_shutdown(vt_app *a) {
   a->undo_before = a->undo_after = NULL;
 }
 
+/* A panel over the page: the page takes no input and is hidden. */
+static int panel_up(const vt_app *a) {
+  return a->palette_open || a->setup_open || a->import_open || a->menu_open ||
+         a->shortcuts_open || a->about_open ||
+         (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker);
+}
+
 int vt_app_captures_keys(const vt_app *a) {
   /* recording a chord takes every key; the palette and text fields (the
    * speed test's custom text) take typing when they have it, and so does a
    * control the keyboard moved to (Shift+Tab; Esc goes back) */
   if (a->recording) return 1;
   if (a->ui.focus && a->ui.focus_visible) return 0;
-  if (a->palette_open || a->setup_open || a->import_open ||
-      (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker))
-    return 0;
+  if (panel_up(a)) return 0;
   return a->screen == VT_SCREEN_PRACTICE || (a->screen == VT_SCREEN_SPEED && !a->ui.focus);
 }
 
@@ -1797,10 +1802,10 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   /* chords from a file, and yours to a file */
   if (ui_button(u, ui_id("f_import", 0), x + w - 20.0f - 190.0f, fy + 12.0f, 90.0f, 30.0f,
                 "Import", 0))
-    import_open(a);
+    vt_app_command(a, VT_CMD_IMPORT);
   if (ui_button(u, ui_id("f_export", 0), x + w - 20.0f - 92.0f, fy + 12.0f, 92.0f, 30.0f,
                 "Export", 0))
-    vt_app_export(a, 1, NULL, 0);
+    vt_app_command(a, VT_CMD_EXPORT_CSV);
   {
     float fx = x + 20.0f, fw = w - 40.0f, kw = 170.0f, aw = 110.0f, appw = 120.0f;
     float row_y = fy + 56.0f, ow, ch = HARC_SIZE_TAP;
@@ -2518,7 +2523,7 @@ static int wrap2(vt_app *a, int font, const char *s, float w, char *l1, char *l2
 
 enum { PAL_GOTO, PAL_NEWTEST, PAL_RECORD, PAL_SOUND_ON, PAL_SOUND_OFF, PAL_RELOAD, PAL_OPENCFG,
        PAL_NEXTLESSON, PAL_REPEAT, PAL_REVIEW, PAL_LESSON, PAL_SETUP, PAL_DRILL, PAL_IMPORT,
-       PAL_EXPORT_CSV, PAL_EXPORT_TOML, PAL_CHORD };
+       PAL_EXPORT_CSV, PAL_EXPORT_TOML, PAL_SHORTCUTS, PAL_HELP, PAL_ABOUT, PAL_CHORD };
 
 typedef struct pal_item {
   int kind, arg;
@@ -2566,7 +2571,10 @@ static int palette_items(vt_app *a, pal_item *out) {
               {PAL_EXPORT_CSV, 0, "Export chords as CSV", "action"},
               {PAL_EXPORT_TOML, 0, "Export chords as a chord file", "action"},
               {PAL_RELOAD, 0, "Reload the chord file", "action"},
-              {PAL_OPENCFG, 0, "Open the chord file", "action"}};
+              {PAL_OPENCFG, 0, "Open the chord file", "action"},
+              {PAL_SHORTCUTS, 0, "Keyboard shortcuts", "help"},
+              {PAL_HELP, 0, "Help: the user guide", "help"},
+              {PAL_ABOUT, 0, "About VibeType", "help"}};
   int n = 0;
   size_t i;
   for (i = 0; i < sizeof(cmds) / sizeof(cmds[0]) && n < PAL_MAX; i++) {
@@ -2646,14 +2654,13 @@ static void palette_run(vt_app *a, const pal_item *it) {
       vt_app_lesson_start(a, it->arg);
       break;
     case PAL_SETUP: vt_app_setup(a, 1); break;
-    case PAL_IMPORT:
-      a->screen = VT_SCREEN_CHORDS;
-      import_open(a);
-      break;
+    case PAL_IMPORT: vt_app_command(a, VT_CMD_IMPORT); break;
+    case PAL_SHORTCUTS: vt_app_command(a, VT_CMD_SHORTCUTS); break;
+    case PAL_HELP: vt_app_command(a, VT_CMD_HELP); break;
+    case PAL_ABOUT: vt_app_command(a, VT_CMD_ABOUT); break;
     case PAL_EXPORT_CSV:
     case PAL_EXPORT_TOML:
-      a->screen = VT_SCREEN_CHORDS;
-      vt_app_export(a, it->kind == PAL_EXPORT_CSV, NULL, 0);
+      vt_app_command(a, it->kind == PAL_EXPORT_CSV ? VT_CMD_EXPORT_CSV : VT_CMD_EXPORT_TOML);
       break;
     case PAL_DRILL:
       a->screen = VT_SCREEN_PRACTICE;
@@ -4262,8 +4269,7 @@ static void scroll_page(vt_app *a, float x, float w, float h, float content_bott
   if (ui_hover(u, x, 0.0f, w, h) && u->in.wheel != 0.0f) {
     a->page_scroll[s] -= u->in.wheel * 40.0f;
   }
-  if (u->focus_visible && u->focus && max > 0.0f && !a->focus_in_bar && !a->palette_open &&
-      !a->setup_open && !a->import_open && !(s == VT_SCREEN_PRACTICE && a->lesson_picker)) {
+  if (u->focus_visible && u->focus && max > 0.0f && !a->focus_in_bar && !panel_up(a)) {
     /* keep the control the keyboard is on in view */
     float fy = u->focus_box[1], fh = u->focus_box[3];
     if (fy < VT_UI_BAR_H + 8.0f) a->page_scroll[s] -= VT_UI_BAR_H + 8.0f - fy;
@@ -4337,8 +4343,19 @@ static void top_bar(vt_app *a, float w, float pad) {
   a->tab_x = ix;
   cv_rect(cv, ix, mid + 14.0f, iw, HARC_COMPONENT_TABS_INDICATOR, HARC_COMPONENT_TABS_INDICATOR * 0.5f,
           u->th.accent);
-  /* the right side, from the edge in: search, the status light, fix it */
+  /* the right side, from the edge in: the window's menu (where the system
+   * has no menu bar), search, the status light, fix it */
   rx = w - pad - HARC_SIZE_TAP;
+  if (!a->has_menu_bar) {
+    a->menu_box[0] = rx;
+    a->menu_box[1] = mid - tab_h * 0.5f;
+    if (ui_icon_button(u, ui_id("bar_menu", 0), rx, mid - tab_h * 0.5f, HARC_SIZE_TAP, tab_h,
+                       VT_ICON_MENU, "Main menu", 1.0f, 0)) {
+      a->menu_open = !a->menu_open;
+      a->menu_by_key = u->focus_visible;
+    }
+    rx -= HARC_SPACE_1 + HARC_SIZE_TAP;
+  }
   if (ui_icon_button(u, ui_id("bar_search", 0), rx, mid - tab_h * 0.5f, HARC_SIZE_TAP, tab_h,
                      VT_ICON_SEARCH, "Search (" VT_PALETTE_KEYS ")", 1.0f, 0)) {
     a->palette_open = 1;
@@ -4392,6 +4409,283 @@ static void top_bar(vt_app *a, float w, float pad) {
     if (u->focus && u->nodes[k].id == u->focus) a->focus_in_bar = 1;
 }
 
+/* ---- commands: menus, shortcuts, dialogs ------------------------------ */
+
+#if defined(__APPLE__)
+#define VT_MOD "Cmd"
+#else
+#define VT_MOD "Ctrl"
+#endif
+#define VT_GUIDE_URL "https://github.com/harcorpindustries/VibeType/blob/main/docs/guide.md"
+#define VT_SITE_URL "https://github.com/harcorpindustries/VibeType"
+#define VT_NOTICES_URL                                                                        \
+  "https://github.com/harcorpindustries/VibeType/blob/main/third_party/THIRD_PARTY_NOTICES.md"
+
+static void close_popups(vt_app *a) {
+  a->palette_open = 0;
+  a->menu_open = 0;
+  a->shortcuts_open = 0;
+  a->about_open = 0;
+}
+
+void vt_app_command(vt_app *a, int cmd) {
+  if (cmd >= VT_CMD_PAGE && cmd < VT_CMD_PAGE + VT_SCREEN_COUNT) {
+    close_popups(a);
+    if (a->setup_open) vt_app_setup(a, 0);
+    if (a->import_open && !a->import_cmds) a->import_open = 0; /* a review waits for you */
+    a->screen = cmd - VT_CMD_PAGE;
+    a->ui.focus = 0;
+    return;
+  }
+  switch (cmd) {
+    case VT_CMD_PALETTE: a->cmd_keys |= UI_KEY_PALETTE; break;
+    case VT_CMD_UNDO: a->cmd_keys |= UI_KEY_UNDO; break;
+    case VT_CMD_CUT: a->cmd_keys |= UI_KEY_CUT; break;
+    case VT_CMD_COPY: a->cmd_keys |= UI_KEY_COPY; break;
+    case VT_CMD_PASTE: a->cmd_keys |= UI_KEY_PASTE; break;
+    case VT_CMD_SELECT_ALL: a->cmd_keys |= UI_KEY_SELECT_ALL; break;
+    case VT_CMD_IMPORT:
+      close_popups(a);
+      if (a->import_cmds) break; /* finish the review first */
+      if (a->setup_open) vt_app_setup(a, 0);
+      a->screen = VT_SCREEN_CHORDS;
+      /* the system's Open dialog where there is one; else the panel */
+      if (a->native_dialogs) a->dialog_req = VT_DIALOG_OPEN;
+      else import_open(a);
+      break;
+    case VT_CMD_EXPORT_CSV:
+    case VT_CMD_EXPORT_TOML:
+      close_popups(a);
+      a->screen = VT_SCREEN_CHORDS;
+      if (a->native_dialogs)
+        a->dialog_req = cmd == VT_CMD_EXPORT_CSV ? VT_DIALOG_SAVE_CSV : VT_DIALOG_SAVE_TOML;
+      else
+        (void)vt_app_export(a, cmd == VT_CMD_EXPORT_CSV, NULL, 0);
+      break;
+    case VT_CMD_HELP:
+      close_popups(a);
+      vt_platform_open(VT_GUIDE_URL);
+      break;
+    case VT_CMD_SHORTCUTS:
+      close_popups(a);
+      a->shortcuts_open = 1;
+      break;
+    case VT_CMD_ABOUT:
+      close_popups(a);
+      a->about_open = 1;
+      break;
+    case VT_CMD_MENU:
+      if (!a->has_menu_bar) {
+        int open = !a->menu_open;
+        close_popups(a);
+        a->menu_open = open;
+        a->menu_by_key = 1;
+      }
+      break;
+    default: break;
+  }
+}
+
+int vt_app_take_dialog(vt_app *a) {
+  int d = a->dialog_req;
+  a->dialog_req = VT_DIALOG_NONE;
+  return d;
+}
+
+void vt_app_dialog_done(vt_app *a, int kind, int result, const char *path) {
+  if (result < 0) { /* no dialog on this system after all: the window's own way */
+    a->native_dialogs = 0;
+    if (kind == VT_DIALOG_OPEN) import_open(a);
+    else (void)vt_app_export(a, kind == VT_DIALOG_SAVE_CSV, NULL, 0);
+    return;
+  }
+  if (result == 0 || !path || !path[0]) return; /* cancelled */
+  if (kind == VT_DIALOG_OPEN) vt_app_drop(a, path);
+  else (void)vt_app_export_to(a, path, kind == VT_DIALOG_SAVE_CSV);
+}
+
+int vt_app_export_to(vt_app *a, const char *path, int csv) {
+  char err[600], msg[1400];
+  size_t n = 0;
+  if (vt_cfg_export(a->config_path, path, csv ? VT_FORMAT_CSV : VT_FORMAT_TOML, &n, err,
+                    sizeof(err)) != 0) {
+    (void)snprintf(msg, sizeof(msg), "Not exported: %.300s", err);
+    flash(a, 0, msg);
+    return -1;
+  }
+  (void)snprintf(msg, sizeof(msg), "Exported %zu chord%s to %s", n, n == 1 ? "" : "s", path);
+  flash(a, 1, msg);
+  return 0;
+}
+
+/* The window's menu (Windows and Linux; macOS has the menu bar): under the
+ * button at the right of the top bar. Up and Down move, Enter picks, Esc
+ * closes. */
+static void menu_panel(vt_app *a, float w, float h) {
+  static const struct {
+    const char *label, *keys;
+    int cmd;
+  } items[] = {
+      {"Import chords\xe2\x80\xa6", VT_MOD "+O", VT_CMD_IMPORT},
+      {"Export chord file\xe2\x80\xa6", VT_MOD "+E", VT_CMD_EXPORT_TOML},
+      {"Export as CSV\xe2\x80\xa6", VT_MOD "+Shift+E", VT_CMD_EXPORT_CSV},
+      {"Keyboard shortcuts", VT_MOD "+?", VT_CMD_SHORTCUTS},
+      {"Help", "F1", VT_CMD_HELP},
+      {"About VibeType", "", VT_CMD_ABOUT}};
+  enum { N = (int)(sizeof(items) / sizeof(items[0])) };
+  vt_ui *u = &a->ui;
+  vt_canvas *cv = u->cv;
+  const float pw = 300.0f, rh = HARC_SIZE_TAP, gap = 9.0f;
+  float px = a->menu_box[0] + HARC_SIZE_TAP - pw, py = VT_UI_BAR_H - 6.0f;
+  float ph = HARC_SPACE_2 * 2.0f + rh * (float)N + gap * 2.0f, ry;
+  int i, pick = -1, at = -1;
+  (void)h;
+  if (!a->menu_open) return;
+  if (px < HARC_SPACE_2) px = HARC_SPACE_2;
+  if (px + pw > w - HARC_SPACE_2) px = w - HARC_SPACE_2 - pw;
+  if (u->in.keys & UI_KEY_ESCAPE) {
+    a->menu_open = 0;
+    u->focus = ui_id("bar_menu", 0); /* back to the button */
+    return;
+  }
+  if (u->in.mouse_pressed && !ui_hover(u, px, py, pw, ph)) { /* the menu button too */
+    a->menu_open = 0;
+    return;
+  }
+  for (i = 0; i < N; i++)
+    if (u->focus == ui_id("menu_item", i)) at = i;
+  if (at < 0 && a->menu_by_key) { /* opened from the keyboard: the first item */
+    u->focus = ui_id("menu_item", 0);
+    u->focus_visible = 1;
+    at = 0;
+  }
+  a->menu_by_key = 0;
+  if (at >= 0 && (u->in.keys & (UI_KEY_DOWN | UI_KEY_UP))) {
+    at = (u->in.keys & UI_KEY_DOWN) ? (at + 1) % N : (at + N - 1) % N;
+    u->focus = ui_id("menu_item", at);
+    u->focus_visible = 1;
+  }
+  cv_layer(cv, 1);
+  overlay(a, w, h, px, py, pw, ph, 0);
+  ry = py + HARC_SPACE_2;
+  for (i = 0; i < N; i++) {
+    uint32_t id = ui_id("menu_item", i);
+    float hv;
+    if (i == 3 || i == 4) ry += gap; /* gaps between the file items, shortcuts and help */
+    hv = ui_hover_anim(u, id, ui_hover(u, px + HARC_SPACE_2, ry, pw - 2.0f * HARC_SPACE_2, rh));
+    if (ui_control(u, id, UI_ROLE_MENU_ITEM, px + HARC_SPACE_2, ry, pw - 2.0f * HARC_SPACE_2, rh,
+                   items[i].label, HARC_RADIUS_BTN_SM))
+      pick = i;
+    cv_layer(cv, 1);
+    if (hv > 0.0f || ui_keyboard_focus(u, id))
+      cv_rect(cv, px + HARC_SPACE_2, ry, pw - 2.0f * HARC_SPACE_2, rh, HARC_RADIUS_BTN_SM,
+              ui_fade(u->th.glass_hi, ui_keyboard_focus(u, id) ? 1.0f : hv));
+    cv_text(cv, VT_FONT_BODY, px + HARC_SPACE_2 + HARC_SPACE_3,
+            ry + (rh - (cv->fonts->f[VT_FONT_BODY].ascent + cv->fonts->f[VT_FONT_BODY].descent)) *
+                     0.5f,
+            items[i].label, u->th.text);
+    if (items[i].keys[0]) {
+      float kw = vt_text_width(cv->fonts, VT_FONT_SMALL, items[i].keys);
+      cv_text(cv, VT_FONT_SMALL, px + pw - HARC_SPACE_2 - HARC_SPACE_3 - kw,
+              ry + (rh - (cv->fonts->f[VT_FONT_SMALL].ascent +
+                          cv->fonts->f[VT_FONT_SMALL].descent)) *
+                       0.5f,
+              items[i].keys, u->th.text_3);
+      ui_describe(u, id, NULL, items[i].keys); /* the shortcut, for screen readers */
+    }
+    ry += rh;
+  }
+  cv_layer(cv, 0);
+  if (pick >= 0) {
+    a->menu_open = 0;
+    vt_app_command(a, items[pick].cmd);
+  }
+}
+
+/* A centred panel with a heading and a Close button; returns its content
+ * area, or 0 when it closed this frame. */
+static int dialog_frame(vt_app *a, float w, float h, float pw, float ph, const char *title,
+                        int *open, const char *close_id, float *x, float *y) {
+  vt_ui *u = &a->ui;
+  float px = (w - pw) * 0.5f, py = (h - ph) * 0.5f;
+  if (py < VT_UI_BAR_H) py = VT_UI_BAR_H;
+  if (ph > h - py - HARC_SPACE_4) ph = h - py - HARC_SPACE_4;
+  if ((u->in.keys & UI_KEY_ESCAPE) || (u->in.mouse_pressed && !ui_hover(u, px, py, pw, ph))) {
+    *open = 0;
+    return 0;
+  }
+  cv_layer(u->cv, 1);
+  overlay(a, w, h, px, py, pw, ph, 1);
+  label(a, VT_FONT_HEAD, px + 24.0f, py + 20.0f, title, u->th.text);
+  if (ui_button(u, ui_id(close_id, 0), px + pw - 24.0f - 100.0f, py + ph - 24.0f - 36.0f, 100.0f,
+                36.0f, "Close", 0)) {
+    *open = 0;
+    cv_layer(u->cv, 0);
+    return 0;
+  }
+  cv_layer(u->cv, 1);
+  *x = px + 24.0f;
+  *y = py + 64.0f;
+  return 1;
+}
+
+/* Every shortcut, as the system writes them (Cmd on macOS, else Ctrl). */
+static void shortcuts_panel(vt_app *a, float w, float h) {
+  static const char *const rows[][2] = {
+      {VT_MOD "+1 to " VT_MOD "+6", "Go to Home, Chords, Practice, Speed test, Stats, Settings"},
+      {VT_MOD "+,", "Settings"},
+      {VT_PALETTE_KEYS, "Search pages, actions and chords"},
+      {VT_MOD "+O", "Import chords"},
+      {VT_MOD "+E  /  " VT_MOD "+Shift+E", "Export your chord file  /  as CSV"},
+      {VT_MOD "+Z", "Undo a delete or an import"},
+      {VT_MOD "+A, X, C, V", "Select all, cut, copy, paste (in a text field)"},
+      {"Tab  /  Shift+Tab", "Next  /  previous control"},
+      {"Enter, Space", "Press the control; arrows move a slider or choice"},
+      {"Esc", "Close a panel; on Practice and the speed test, back to typing"},
+#if defined(__APPLE__)
+      {"Cmd+?", "Help"},
+      {"Cmd+W, Cmd+Q", "Close the window"},
+#else
+      {"F1", "Help"},
+#if !defined(_WIN32)
+      {"Ctrl+W, Ctrl+Q", "Close the window"},
+#endif
+#endif
+      {"Practice, speed test", "Your typing goes to the test. Shift+Tab: the controls"}};
+  enum { N = (int)(sizeof(rows) / sizeof(rows[0])) };
+  float x, y;
+  int i;
+  if (!a->shortcuts_open) return;
+  if (!dialog_frame(a, w, h, w - 120.0f > 760.0f ? 760.0f : w - 120.0f,
+                    64.0f + 30.0f * (float)N + 84.0f, "Keyboard shortcuts", &a->shortcuts_open,
+                    "shortcuts_close", &x, &y))
+    return;
+  for (i = 0; i < N; i++) {
+    label(a, VT_FONT_BODY, x, y + 30.0f * (float)i, rows[i][0], a->ui.th.text);
+    label(a, VT_FONT_BODY, x + 230.0f, y + 30.0f * (float)i, rows[i][1], a->ui.th.text_dim);
+  }
+  cv_layer(a->ui.cv, 0);
+}
+
+/* About: name, version, maker, licence, and where to read more. */
+static void about_panel(vt_app *a, float w, float h) {
+  vt_ui *u = &a->ui;
+  float x, y;
+  if (!a->about_open) return;
+  if (!dialog_frame(a, w, h, 640.0f, 300.0f, "VibeType", &a->about_open, "about_close", &x, &y))
+    return;
+  label(a, VT_FONT_BODY, x, y, "Version " VT_VERSION_STRING, u->th.text);
+  label(a, VT_FONT_BODY, x, y + 30.0f, "Press a few keys at once. Get a whole word, a snippet, an app or a shortcut.", u->th.text_dim);
+  label(a, VT_FONT_SMALL, x, y + 62.0f, "Powered by " VT_VENDOR ". MIT licence.", u->th.text_dim);
+  if (ui_button(u, ui_id("about_site", 0), x, y + 104.0f, 120.0f, 36.0f, "Website", 0))
+    vt_platform_open(VT_SITE_URL);
+  cv_layer(u->cv, 1);
+  if (ui_button(u, ui_id("about_notices", 0), x + 132.0f, y + 104.0f, 200.0f, 36.0f,
+                "Third-party notices", 0))
+    vt_platform_open(VT_NOTICES_URL);
+  cv_layer(u->cv, 0);
+}
+
 void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, float h) {
   vt_ui *u = &a->ui;
   vt_ui_input saved_in;
@@ -4418,7 +4712,13 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   /* With less motion (the system setting) every state still changes, but
    * at once. */
   u->reduce_motion = a->os_reduce_motion;
-  ui_begin(u, cv, in);
+  {
+    /* keys that menus and shortcuts asked for (vt_app_command) */
+    vt_ui_input tin = *in;
+    tin.keys |= a->cmd_keys;
+    a->cmd_keys = 0;
+    ui_begin(u, cv, &tin);
+  }
   if (u->in.keys & UI_KEY_PALETTE) { /* Cmd+K / Ctrl+K opens and closes it */
     a->palette_open = !a->palette_open;
     if (a->setup_open) vt_app_setup(a, 0);
@@ -4430,8 +4730,7 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   {
     /* While the palette is open, the page behind it takes no clicks. */
     saved_in = u->in;
-    if (a->palette_open || a->setup_open || a->import_open ||
-        (a->screen == VT_SCREEN_PRACTICE && a->lesson_picker)) {
+    if (panel_up(a)) {
       u->inert = 1; /* hidden from screen readers and out of the Tab order */
       u->in.mx = u->in.my = -10000.0f;
       u->in.mouse_pressed = u->in.mouse_released = 0;
@@ -4505,6 +4804,9 @@ void vt_app_frame(vt_app *a, vt_canvas *cv, const vt_ui_input *in, float w, floa
   import_panel(a, w, h);
   undo_bar(a, w, h);
   palette(a, w, h);
+  menu_panel(a, w, h);
+  shortcuts_panel(a, w, h);
+  about_panel(a, w, h);
   if (u->moving) a->animating = 1; /* hover and press easing */
   ui_end(u);
   cv_finish(cv);

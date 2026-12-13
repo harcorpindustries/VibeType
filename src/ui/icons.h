@@ -27,5 +27,6 @@
 #define VT_ICON_REFRESH 0xE5D5u
 #define VT_ICON_FOLDER_OPEN 0xE2C8u
 #define VT_ICON_STAR 0xF09Au
+#define VT_ICON_MENU 0xE5D2u
 
 #endif

@@ -22,6 +22,9 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - New tests: the control channel refuses other users, the installers refuse unchecked downloads, saving keeps a symbolic link, and the engine adds under 1 ms per key.
 - Screen readers can use the window: every control has a name, role, value and state, given to UI Automation (Windows), NSAccessibility (macOS) and AT-SPI (Linux) through AccessKit. Not on Linux arm64, which AccessKit has no library for.
 - The whole window works from the keyboard: Tab and Shift+Tab move between controls with a visible ring, Enter and Space press, the arrow keys and Home and End move sliders. On Practice and the speed test, Shift+Tab reaches the controls and Esc goes back to typing.
+- Menus and shortcuts where each system keeps them: a full macOS menu bar (VibeType, File, Edit, View, Window, Help), and a menu at the right of the top bar on Windows and Linux (F10). Cmd/Ctrl+1 to 6 open the pages, Cmd/Ctrl+, Settings, Cmd/Ctrl+O imports, Cmd/Ctrl+E and Cmd/Ctrl+Shift+E export, F1 opens help, and Keyboard shortcuts lists them all. About VibeType shows the version.
+- Import and Export use your system's own Open and Save dialogs (the desktop portal on Linux), so you choose where an export goes.
+- Text fields: select all, cut, copy and paste.
 - An accessibility conformance report against WCAG 2.2 AA and EN 301 549 (`docs/accessibility.md`), checked by the new `test_a11y`.
 
 ### Changed

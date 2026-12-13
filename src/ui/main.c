@@ -25,6 +25,7 @@
 
 #include "a11y.h"
 #include "app.h"
+#include "dialog.h"
 #include "conflict_gpu.h"
 
 static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint32_t n,
@@ -42,6 +43,7 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 void *vt_macos_metal_layer(GLFWwindow *window);
 void vt_macos_glass(GLFWwindow *window, int see_through);
 int vt_macos_prefers(int which);
+void vt_macos_menu_install(void (*run)(int cmd));
 #endif
 #if defined(_WIN32)
 #include <windows.h>
@@ -199,6 +201,72 @@ static void system_blur(GLFWwindow *win, int see_through) {
 static vt_app g_app;
 static vt_ui_input g_in;
 static int g_redraw = 1;
+static GLFWwindow *g_win;
+static int g_in_dialog; /* a file dialog is up: the window takes no input */
+
+/* A command from a menu or a shortcut. A paste brings the clipboard in. */
+static void run_command(int cmd) {
+  if (cmd == VT_CMD_PASTE) {
+    const char *s = g_win ? glfwGetClipboardString(g_win) : NULL;
+    (void)snprintf(g_app.ui.clip_in, sizeof(g_app.ui.clip_in), "%s", s ? s : "");
+  }
+  vt_app_command(&g_app, cmd);
+  g_redraw = 1;
+}
+
+/* Shortcuts, as each system writes them: Cmd on macOS (sent by the menu
+ * bar's key equivalents), Ctrl on Windows and Linux (handled here; Ctrl
+ * with Alt is AltGr on many layouts, so it is left for typing). Returns
+ * 1 if the key was a shortcut. */
+static int shortcut(int key, int mods, int typing) {
+#if defined(__APPLE__)
+  (void)key, (void)mods, (void)typing;
+  return 0;
+#else
+  int ctrl = (mods & GLFW_MOD_CONTROL) && !(mods & GLFW_MOD_ALT);
+  int shift = (mods & GLFW_MOD_SHIFT) != 0;
+  if (key == GLFW_KEY_F1 && !mods) {
+    run_command(VT_CMD_HELP);
+    return 1;
+  }
+  if (key == GLFW_KEY_F10 && !mods) { /* the window's menu (Windows, GNOME) */
+    run_command(VT_CMD_MENU);
+    return 1;
+  }
+  if (!ctrl) return 0;
+  if (key >= GLFW_KEY_1 && key < GLFW_KEY_1 + VT_SCREEN_COUNT && !shift) {
+    run_command(VT_CMD_PAGE + (key - GLFW_KEY_1));
+    return 1;
+  }
+  switch (key) {
+    case GLFW_KEY_COMMA: run_command(VT_CMD_PAGE + VT_SCREEN_SETTINGS); return 1;
+    case GLFW_KEY_K: run_command(VT_CMD_PALETTE); return 1;
+    case GLFW_KEY_O: run_command(VT_CMD_IMPORT); return 1;
+    case GLFW_KEY_E: run_command(shift ? VT_CMD_EXPORT_CSV : VT_CMD_EXPORT_TOML); return 1;
+    case GLFW_KEY_SLASH: run_command(VT_CMD_SHORTCUTS); return 1; /* Ctrl+? (GNOME) */
+    case GLFW_KEY_Z:
+      if (shift) return 0;
+      run_command(VT_CMD_UNDO);
+      return 1;
+#if !defined(_WIN32)
+    case GLFW_KEY_Q: /* GNOME: Ctrl+Q quits, Ctrl+W closes the window */
+    case GLFW_KEY_W: glfwSetWindowShouldClose(g_win, GLFW_TRUE); return 1;
+#endif
+    default: break;
+  }
+  if (typing) return 0; /* Practice and the speed test keep the rest */
+  switch (key) {
+    case GLFW_KEY_A: run_command(VT_CMD_SELECT_ALL); return 1;
+    case GLFW_KEY_X: run_command(VT_CMD_CUT); return 1;
+    case GLFW_KEY_C: run_command(VT_CMD_COPY); return 1;
+    case GLFW_KEY_V: run_command(VT_CMD_PASTE); return 1;
+    default: return 0;
+  }
+#endif
+}
+
+/* While a Linux file dialog is up: keep answering the desktop. */
+static void pump_events(void) { glfwPollEvents(); }
 
 static uint8_t glfw_to_hid(int key) {
   if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) return (uint8_t)(VT_KEY_A + (key - GLFW_KEY_A));
@@ -257,26 +325,9 @@ static void on_key(GLFWwindow *w, int key, int scancode, int action, int mods) {
   (void)w;
   (void)scancode;
   g_redraw = 1;
-  /* Cmd+K (macOS) / Ctrl+K: the command palette, from any page */
-#if defined(__APPLE__)
-  if (key == GLFW_KEY_K && action == GLFW_PRESS && (mods & GLFW_MOD_SUPER)) {
-#else
-  if (key == GLFW_KEY_K && action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL)) {
-#endif
-    g_in.keys |= UI_KEY_PALETTE;
-    return;
-  }
-  /* Cmd+Z (macOS) / Ctrl+Z: undo the last delete or import */
-#if defined(__APPLE__)
-  if (key == GLFW_KEY_Z && action == GLFW_PRESS && (mods & GLFW_MOD_SUPER) &&
-      !(mods & GLFW_MOD_SHIFT)) {
-#else
-  if (key == GLFW_KEY_Z && action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL) &&
-      !(mods & GLFW_MOD_SHIFT)) {
-#endif
-    g_in.keys |= UI_KEY_UNDO;
-    return;
-  }
+  if (g_in_dialog) return;
+  /* Shortcuts work on every page, even while Practice has the keyboard */
+  if (action == GLFW_PRESS && shortcut(key, mods, vt_app_captures_keys(&g_app))) return;
   if (vt_app_captures_keys(&g_app)) {
     /* Practice and the speed test own the keyboard (Tab is theirs: a new
      * test, the round again). Shift+Tab moves to the window's controls
@@ -309,6 +360,7 @@ static void on_key(GLFWwindow *w, int key, int scancode, int action, int mods) {
 static void on_char(GLFWwindow *w, unsigned int cp) {
   (void)w;
   g_redraw = 1;
+  if (g_in_dialog) return;
   if (vt_app_captures_keys(&g_app)) return;
   if (g_in.ntext < 32) g_in.text[g_in.ntext++] = cp;
 }
@@ -317,7 +369,7 @@ static void on_mouse(GLFWwindow *w, int button, int action, int mods) {
   (void)w;
   (void)mods;
   g_redraw = 1;
-  if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+  if (button != GLFW_MOUSE_BUTTON_LEFT || g_in_dialog) return;
   if (action == GLFW_PRESS) {
     g_in.mouse_down = 1;
     g_in.mouse_pressed = 1;
@@ -397,6 +449,9 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[i], "--socket")) (void)snprintf(sock, sizeof(sock), "%s", argv[i + 1]);
   }
 
+#if defined(__APPLE__)
+  glfwInitHint(GLFW_COCOA_MENUBAR, GLFW_FALSE); /* VibeType builds its own (menu_macos.m) */
+#endif
   if (!glfwInit()) {
     (void)fprintf(stderr, "cannot open a window (no display?)\n");
     return 1;
@@ -433,6 +488,12 @@ int main(int argc, char **argv) {
   glfwSetScrollCallback(win, on_scroll);
   glfwSetDropCallback(win, on_drop);
   glfwSetWindowFocusCallback(win, on_focus);
+  g_win = win;
+#if defined(__APPLE__)
+  vt_macos_menu_install(run_command);
+  g_app.has_menu_bar = 1;
+#endif
+  g_app.native_dialogs = 1; /* Import and Export use the system's file dialogs */
   /* Screen readers: the window tells the system's accessibility service
    * (UI Automation, NSAccessibility, AT-SPI) what is on it. */
 #if defined(_WIN32)
@@ -513,6 +574,35 @@ int main(int argc, char **argv) {
       f.glass_floor = vt_app_glass_floor(&g_app);
       f.clear = g_app.see_through ? 0u : g_app.ui.th.bg;
       vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, &f);
+    }
+    if (g_app.ui.clip_ready) { /* a cut or copy in a text field */
+      glfwSetClipboardString(win, g_app.ui.clip_out);
+      g_app.ui.clip_ready = 0;
+    }
+    {
+      /* a file dialog the window asked for, shown between frames */
+      int d = vt_app_take_dialog(&g_app);
+      if (d != VT_DIALOG_NONE) {
+        char path[1024], parent[64] = "";
+        void *native = NULL;
+        int r;
+#if defined(_WIN32)
+        native = glfwGetWin32Window(win);
+#elif defined(__APPLE__)
+        native = (void *)glfwGetCocoaWindow(win);
+#else
+        if (glfwGetPlatform() == GLFW_PLATFORM_X11)
+          (void)snprintf(parent, sizeof(parent), "x11:%lx", (unsigned long)glfwGetX11Window(win));
+#endif
+        path[0] = '\0';
+        g_in_dialog = 1;
+        r = vt_dialog_file(native, parent, d != VT_DIALOG_OPEN, d == VT_DIALOG_SAVE_CSV, path,
+                           sizeof(path), pump_events);
+        g_in_dialog = 0;
+        g_in.mouse_down = 0; /* the button went up inside the dialog */
+        vt_app_dialog_done(&g_app, d, r, path);
+        g_redraw = 1;
+      }
     }
     if (strcmp(g_app.title, shown_title) != 0) {
       (void)snprintf(shown_title, sizeof(shown_title), "%s", g_app.title);
