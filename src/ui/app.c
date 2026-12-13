@@ -2380,30 +2380,37 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   } else if (a->target >= 0) {
     const vt_entry *e = &a->dict.entries[a->items[a->target].entry];
     char word[200], keys[160];
-    float tw, py;
+    float tw, py, c, top, below;
     /* The keyboard grows with the window: as wide as the card allows and
-     * as tall as leaves room for the result, legend and progress below. */
+     * as tall as leaves room for the result, legend and progress below.
+     * On short windows the word and the rows below draw closer together
+     * (c, 0 to 1) so the keys stay big enough for their finger names. */
+    c = (40.0f - (h - 236.0f - 190.0f) / 5.0f) * 5.0f / 55.0f;
+    if (c < 0.0f) c = 0.0f;
+    if (c > 1.0f) c = 1.0f;
+    top = 236.0f - 30.0f * c;   /* from py to the keyboard */
+    below = 190.0f - 25.0f * c; /* from the keyboard to the card's foot */
     unit = (w - 80.0f) / 15.0f;
-    if (unit > (h - 236.0f - 190.0f) / 5.0f) unit = (h - 236.0f - 190.0f) / 5.0f;
+    if (unit > (h - top - below) / 5.0f) unit = (h - top - below) / 5.0f;
     if (unit > 66.0f) unit = 66.0f;
     if (unit < 28.0f) unit = 28.0f;
     kbw = ui_keyboard_width(unit);
     /* On tall windows the word and keyboard sit in the middle of the
      * room above the progress bar rather than at the top. */
-    py = (h - 236.0f - unit * 5.0f - 190.0f) * 0.4f;
+    py = (h - top - unit * 5.0f - below) * 0.4f;
     if (py < 0.0f) py = 0.0f;
     py += y;
     one_line(e->payload, word, sizeof(word));
     keys_text(e, keys, sizeof(keys));
     tw = vt_text_width(u->cv->fonts, VT_FONT_HUGE, word);
     if (tw > w - 40.0f) tw = w - 40.0f;
-    cv_clip_push(u->cv, x + 20.0f, py + 100.0f, w - 40.0f, 90.0f);
-    label(a, VT_FONT_HUGE, cx - tw * 0.5f, py + 112.0f, word, u->th.text);
+    cv_clip_push(u->cv, x + 20.0f, py + 100.0f - 12.0f * c, w - 40.0f, 90.0f - 14.0f * c);
+    label(a, VT_FONT_HUGE, cx - tw * 0.5f, py + 112.0f - 12.0f * c, word, u->th.text);
     cv_clip_pop(u->cv);
-    cv_text_center(u->cv, VT_FONT_HEAD, x, py + 186.0f, w, 28.0f, keys, u->th.accent);
+    cv_text_center(u->cv, VT_FONT_HEAD, x, py + 186.0f - 26.0f * c, w, 28.0f, keys, u->th.accent);
     if (a->items[a->target].attempts == 0)
       ui_badge(u, cx - (vt_text_width(u->cv->fonts, VT_FONT_SMALL, "New chord") + 16.0f) * 0.5f,
-               py + 82.0f, "New chord", u->th.accent, u->th.accent_text);
+               py + 82.0f - 8.0f * c, "New chord", u->th.accent, u->th.accent_text);
 
     if (a->finger_guide) {
       /* Which finger presses which key. Keys that share a finger in normal
@@ -2411,14 +2418,14 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
        * all at once. */
       int8_t fingers[256];
       if (vt_finger_plan(e->keys.w, fingers) > 0)
-        cv_text_center(u->cv, VT_FONT_SMALL, x, py + 214.0f, w, 20.0f,
+        cv_text_center(u->cv, VT_FONT_SMALL, x, py + top - 22.0f + 2.0f * c, w, 20.0f,
                        "Some keys share a finger: try a different hand position, or a "
                        "different chord.",
                        u->th.warn);
-      ui_keyboard_guide(u, cx - kbw * 0.5f, py + 236.0f, unit, e->keys.w, a->held, fingers);
+      ui_keyboard_guide(u, cx - kbw * 0.5f, py + top, unit, e->keys.w, a->held, fingers);
       {
         /* Colour legend, where the page is tall enough for it. */
-        float ly = py + 236.0f + unit * 5.0f + 42.0f, lw = 0.0f, lx;
+        float ly = py + top + unit * 5.0f + 42.0f, lw = 0.0f, lx;
         int f;
         if (ly + 16.0f <= y + h - 130.0f) {
           for (f = VT_FINGER_L_PINKY; f <= VT_FINGER_L_THUMB; f++)
@@ -2434,11 +2441,11 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
         }
       }
     } else {
-      ui_keyboard(u, cx - kbw * 0.5f, py + 236.0f, unit, e->keys.w, a->held);
+      ui_keyboard(u, cx - kbw * 0.5f, py + top, unit, e->keys.w, a->held);
     }
 
     if (a->result[0] && a->now - a->result_time < 3.0)
-      cv_text_center(u->cv, VT_FONT_HEAD, x, py + 246.0f + unit * 5.0f, w, 30.0f, a->result,
+      cv_text_center(u->cv, VT_FONT_HEAD, x, py + top + 10.0f + unit * 5.0f, w, 30.0f, a->result,
                      a->result_ok == 1 ? u->th.good : (a->result_ok == 2 ? u->th.warn : u->th.bad));
   }
   for (i = 0; i < a->n_items; i++)
@@ -3959,7 +3966,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     vt_platform_open(a->config_path);
 
   cy += 170.0f;
-  card(a, x, cy, w, 272.0f);
+  card(a, x, cy, w, 282.0f);
   label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Timing and typing", u->th.text);
   (void)snprintf(tmp, sizeof(tmp), "Chord window: %.0f ms (all keys must go down within this)",
            (double)a->set_window);
@@ -3987,7 +3994,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
                 &a->set_undo,
                 "Backspace undoes a chord"))
     a->settings_dirty = 1;
-  if (ui_toggle(u, ui_id("s_popup", 0), x + 20.0f, cy + 190.0f, &a->set_popup,
+  if (ui_toggle(u, ui_id("s_popup", 0), x + 20.0f, cy + 198.0f, &a->set_popup,
                 "Pop-up when a chord fires"))
     a->settings_dirty = 1;
   {
@@ -3996,19 +4003,19 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     float fx = x + 20.0f, fw = w - 190.0f;
 #if defined(__linux__)
     /* Linux types through the keyboard layout, so it must be the right one. */
-    ui_text_field(u, ui_id("s_layout", 0), fx, cy + 226.0f, (w - 40.0f) / 3.0f - 16.0f, 34.0f,
+    ui_text_field(u, ui_id("s_layout", 0), fx, cy + 236.0f, (w - 40.0f) / 3.0f - 16.0f, 34.0f,
                   a->set_layout, sizeof(a->set_layout), "Layout: auto, de, fr, us(intl)", 0);
     if (strcmp(a->set_layout, a->saved_layout) != 0) a->settings_dirty = 1;
     fx += (w - 40.0f) / 3.0f;
     fw -= (w - 40.0f) / 3.0f;
 #endif
-    ui_text_field(u, ui_id("s_apps", 0), fx, cy + 226.0f, fw, 34.0f, a->set_disabled,
+    ui_text_field(u, ui_id("s_apps", 0), fx, cy + 236.0f, fw, 34.0f, a->set_disabled,
                   sizeof(a->set_disabled), "Turn chords off in these apps, e.g. steam, minecraft",
                   0);
   }
   if (strcmp(a->set_disabled, a->saved_disabled) != 0) a->settings_dirty = 1;
   if (a->settings_dirty &&
-      ui_button(u, ui_id("s_save", 0), x + w - 140.0f, cy + 226.0f, 120.0f, 34.0f, "Save", 1)) {
+      ui_button(u, ui_id("s_save", 0), x + w - 140.0f, cy + 236.0f, 120.0f, 34.0f, "Save", 1)) {
     char err[512], v[32];
     int ok = 1;
     (void)snprintf(v, sizeof(v), "%.0f", (double)a->set_window);
@@ -4083,7 +4090,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
           x + w - 20.0f - vt_text_width(u->cv->fonts, VT_FONT_BODY, a->flash), cy + 20.0f,
           a->flash, a->flash_ok ? u->th.good : u->th.bad);
 
-  cy += 288.0f;
+  cy += 298.0f;
   {
     /* Window transparency: applies while dragging, saved on release. */
     card(a, x, cy, w, 112.0f);
