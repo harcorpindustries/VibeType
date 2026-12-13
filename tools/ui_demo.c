@@ -1,7 +1,8 @@
 /* Renders the README demo: the real UI through wgpu, offscreen, driven like a
  * person would (a chord added, chords pressed in practice, a speed test).
  * Writes raw RGBA frames to stdout for ffmpeg:
- *   ui_demo | ffmpeg -f rawvideo -pix_fmt rgba -s 2360x1560 -r 15 -i - ... */
+ *   ui_demo WORKDIR | ffmpeg -f rawvideo -pix_fmt rgba -s "$(ui_demo --size)" -r 15 -i - ...
+ * --size prints the frame size (WIDTHxHEIGHT) and --fps the frame rate. */
 #if !defined(_WIN32) && !defined(__APPLE__)
 #define _POSIX_C_SOURCE 200809L /* chdir */
 #endif
@@ -214,6 +215,14 @@ int main(int argc, char **argv) {
       "[[chord]]\nkeys = \"d+t+;\"\noutput = \"${date}\"\n\n"
       "[[sequence]]\nkeys = \"; g c\"\naction = \"shell\"\ncommand = \"git commit\"\n";
   const char *out = argc > 1 ? argv[1] : "demo-work";
+  if (argc > 1 && !strcmp(argv[1], "--size")) {
+    printf("%dx%d\n", (int)(LW * SCALE), (int)(LH * SCALE));
+    return 0;
+  }
+  if (argc > 1 && !strcmp(argv[1], "--fps")) {
+    printf("%d\n", (int)FPS);
+    return 0;
+  }
   char path[1200], err[512];
   static vt_app app; /* zeroed, and lives as long as the program */
   vt_app *a = &app;

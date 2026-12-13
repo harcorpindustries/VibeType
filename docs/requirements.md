@@ -12,7 +12,7 @@ Every requirement has an ID that never changes or gets reused, a "shall" stateme
 
 **Verification methods** (29148, clause 6.5): **T** test, **A** analysis, **I** inspection, **D** demonstration.
 
-**The "Verified by" column**
+## The "Verified by" column
 
 - `test_name`: a CTest test.
 - `ci:job`: a job in one of the workflows in `.github/workflows/`.

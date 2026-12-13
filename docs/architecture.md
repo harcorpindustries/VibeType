@@ -42,7 +42,7 @@ flowchart LR
   gh[(GitHub releases)] -- only on 'vibetype update' --> cli
 ```
 
-**Trust boundaries**
+### Trust boundaries
 
 - **Keyboard input** is the most sensitive data the system touches. It never leaves the computer. Statistics are off by default. When they are on, only counts are stored: chords, keys, and words from the built-in list of common words. No other text typed is kept.
 - **The control channel** (a Unix domain socket, or a named pipe on Windows) only accepts the same user. The socket's folder is private (0700). Both ends check the other's user ID (`SO_PEERCRED`, `getpeereid`), or the token SID of the other process on Windows, whose pipe also has an owner-only access list.
@@ -129,7 +129,7 @@ flowchart TB
 **Rules.**
 
 - `vt_core` has no operating-system calls, so every part of it is tested in CI from recorded key-timing traces.
-- Platform code sits behind `include/vibetype/platform.h`, one backend per system.
+- Platform code sits behind `include/vibetype/platform.h`, one implementation per system.
 - The window never reads the keyboard globally. It gets keys only while it has focus.
 - Third-party code is fetched at configure time and pinned by SHA-256: wgpu-native, GLFW, FreeType, HarfBuzz, AccessKit, miniaudio and the Noto fonts. The icon font (Material Symbols Rounded, cut down by `tools/make_icons.py` from a pinned, checksummed copy) is kept in `design/icons/`, and CI checks it still matches its source.
 

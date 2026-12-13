@@ -1,6 +1,6 @@
 # Threat model
 
-This document lists what could attack VibeType, what VibeType does about each threat, and how that is verified. Threats are grouped by STRIDE (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) at each trust boundary in the [architecture](architecture.md#context-view). The second part checks VibeType against every entry of the [2025 CWE Top 25](https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html) (MITRE, December 2025).
+This document lists what could attack VibeType, what VibeType does about each threat, and how that is verified. Threats are grouped by STRIDE (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) at each trust boundary in the [architecture](architecture.md#4-context-view). The second part checks VibeType against every entry of the [2025 CWE Top 25](https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html) (MITRE, December 2025).
 
 It supports the security requirements VT-REQ-SEC-001 to SEC-005 in [requirements.md](requirements.md), and the NIST SSDF practices PW.1 (design to meet security requirements) and RV.1 (find vulnerabilities).
 

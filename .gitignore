@@ -4,6 +4,8 @@
 /out/
 /cmake-build-*/
 /third_party/wgpu/
+# Vale's Microsoft style package, fetched by the docs job
+/.vale/styles/Microsoft/
 
 # Editor / OS
 .vscode/

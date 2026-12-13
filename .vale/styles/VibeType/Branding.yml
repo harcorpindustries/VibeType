@@ -1,0 +1,9 @@
+extends: substitution
+message: "Write the name as '%s', not '%s'."
+level: error
+ignorecase: false
+swap:
+  Vibetype: VibeType
+  VIBETYPE: VibeType
+  Vibe Type: VibeType
+  Harcorp industries: Harcorp Industries

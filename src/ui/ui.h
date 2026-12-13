@@ -111,6 +111,10 @@ typedef struct vt_ui {
   uint32_t hot, active, focus;
   int focus_visible;   /* focus came from the keyboard: show the focus ring */
   int inert;           /* drawing the page behind an open panel: hidden, no Tab */
+  /* Drawing on a panel (after an overlay): a lens there paints its tint
+   * instead of sampling the snapshot, which holds the page under the panel
+   * but not the panel. Over a flat panel the two look the same. */
+  int flat;
   float focus_box[4];  /* where the focused control was drawn last frame */
   /* this frame's nodes, and last frame's Tab order */
   ui_node nodes[UI_NODES];

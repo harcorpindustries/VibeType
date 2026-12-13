@@ -47,6 +47,7 @@ void ui_begin(vt_ui *u, vt_canvas *cv, const vt_ui_input *in) {
   u->cv = cv;
   u->in = *in;
   u->hot = 0;
+  u->flat = 0;
   u->cursor = UI_CURSOR_ARROW;
   if (in->mouse_pressed) { /* clicking elsewhere drops focus; a click is not keyboard focus */
     u->focus = 0;
@@ -370,8 +371,12 @@ int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const c
   /* Lens: the material, stronger on hover, strongest while pressed. */
   cv_layer(u->cv, 1);
   ui_lens_shadow(u, bx, by, bw, bh, r, 1.0f);
-  cv_glass(u->cv, bx, by, bw, bh, r,
-           ui_mix(ui_mix(u->th.glass, u->th.glass_hi, hv), u->th.glass_press, pr));
+  if (u->flat)
+    cv_rect(u->cv, bx, by, bw, bh, r,
+            ui_mix(ui_mix(u->th.glass, u->th.glass_hi, hv), u->th.glass_press, pr));
+  else
+    cv_glass(u->cv, bx, by, bw, bh, r,
+             ui_mix(ui_mix(u->th.glass, u->th.glass_hi, hv), u->th.glass_press, pr));
   cv_text_center(u->cv, VT_FONT_BUTTON, x, y, w, h, label, u->th.text);
   cv_layer(u->cv, 0);
   return clicked;

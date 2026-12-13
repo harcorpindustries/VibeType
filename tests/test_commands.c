@@ -165,8 +165,11 @@ int main(void) {
   VT_CHECK(a->about_open);
   VT_CHECK(has_text(a, "Version " VT_VERSION_STRING));
   VT_CHECK(has_text(a, VT_VENDOR));
+  VT_CHECK(a->ui.flat); /* its buttons paint on the panel, not the page under it */
   frame_with(a, UI_KEY_ESCAPE, NULL);
   VT_CHECK(!a->about_open);
+  frame(a);
+  VT_CHECK(!a->ui.flat); /* no panel: lenses show the page again */
 
   /* macOS: the menu bar has it all, so no menu button */
   a->has_menu_bar = 1;

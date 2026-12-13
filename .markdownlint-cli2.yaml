@@ -1,0 +1,17 @@
+# Markdown structure checks (markdownlint), run by the docs job in
+# .github/workflows/standards.yml. Rules: https://github.com/DavidAnson/markdownlint
+config:
+  default: true
+  MD013: false # prose is wrapped by hand, and tables cannot be
+  MD024:
+    siblings_only: true # the changelog repeats "Added", "Fixed" under each release
+  MD033:
+    allowed_elements: [div, img, kbd, br, details, summary, sup, sub, a, p, picture, source, strong]
+  MD060: false # table pipes: aligned and compact tables are both fine
+globs:
+  - "**/*.md"
+ignores:
+  - "build/**"
+  - "third_party/**"
+  - "node_modules/**"
+  - ".vale/**"

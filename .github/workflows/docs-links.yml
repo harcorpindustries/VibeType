@@ -1,0 +1,32 @@
+name: Links
+
+# Every link in the documents, to other sites too, once a week. Pull requests
+# only check links inside the repository (the docs job in standards.yml), so
+# that a site being down never blocks one.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Every link and heading anchor (lychee)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # higher rate limit for github.com links
+        run: |
+          curl -fsSLo lychee.tar.gz \
+            https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          echo "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a  lychee.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/lychee && tar -xzf lychee.tar.gz -C /tmp/lychee && rm lychee.tar.gz
+          lychee=$(find /tmp/lychee -type f -name lychee | head -n 1)
+          "$lychee" --include-fragments --no-progress --max-retries 3 --accept '200..=299,429' \
+            --exclude-path build --exclude-path third_party \
+            './**/*.md'

@@ -10,6 +10,10 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ### Added
 
+- A new user guide in four parts: a **Getting started** tutorial, how-to guides, reference pages and explanation (how chords work, privacy and security). `docs/guide.md` is its index, and lists where each section of the old guide went.
+- Every screenshot retaken for the new design, a new README animation, and a demo video (`docs/images/demo.mp4`).
+- The token check also simulates protanopia, deuteranopia and tritanopia (Machado et al., 2009): the finger colours must stay apart and the key heatmap must get steadily lighter.
+- CI checks the documents on every pull request: markdownlint, Vale (house style: units, dates, British spelling, the product name) and lychee (every link and heading anchor inside the repository). Links to other sites are checked weekly.
 - A standards registry (`docs/standards.md`) listing every standard VibeType follows, with its edition and status.
 - `CONTRIBUTING.md`, `DESIGN.md`, `SECURITY.md` and this changelog.
 - An architecture description, a requirements list, a test plan and a V&V plan in `docs/`.
@@ -47,6 +51,7 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 - Panels, the palette and the Undo bar are Harc overlays: one lens, with the overlay tint and shadow.
 - Every colour in the window now comes from the design tokens, and CI rejects any colour typed in as numbers.
 - Design tokens live in `design/tokens.json` (W3C Design Tokens Format 2025.10); CI checks their contrast and keeps colours in the window's code coming from them.
+- Numbers in the window have a space before their unit, as SI writes them: `96 %`, `30 s`.
 
 ### Fixed
 
@@ -399,7 +404,7 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
   - **Where the layout comes from:** your desktop (GNOME, KDE) or the system keyboard setting.
   - **Switching layouts:** VibeType follows the change.
   - **Checking it:** `vibetype status` and `vibetype doctor` show the layout in use.
-  - **If it's wrong:** set it under **Keyboard layout** in Settings, or in the chord file: ```toml [settings] keyboard_layout = "de" ``` Windows and macOS already typed every character exactly and are unchanged.
+  - **If it's wrong:** set it under **Keyboard layout** in Settings, or in the chord file (`keyboard_layout = "de"` under `[settings]`). Windows and macOS already typed every character exactly and are unchanged.
 - **Pop-up when a chord fires.** It shows the keys and what they did (for example `t+h+e → the`) for a moment in the bottom-right corner. On Linux it is a short desktop notification. It never takes focus and never slows down typing. Turn it on in Settings, or with `popup = true`; it is off by default.
 
 ### Changed
@@ -411,7 +416,7 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ### Added
 
-- **Turn chords off in chosen apps.** Add apps in Settings → "Turn chords off in these apps", or in your chord file: ```toml disabled_apps = ["steam", "minecraft"] ``` Chords switch off while one of them is in front and come back when you switch away.
+- **Turn chords off in chosen apps.** Add apps in Settings → "Turn chords off in these apps", or in your chord file (`disabled_apps = ["steam", "minecraft"]`). Chords switch off while one of them is in front and come back when you switch away.
 - `vibetype status` shows why chords are paused (`you`, `practice` or `app`).
 
 ### Fixed

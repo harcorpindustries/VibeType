@@ -14,7 +14,9 @@ and a speed test to help you learn it.
 
 <img src="docs/images/demo.gif" alt="VibeType: adding a chord, practising chords and taking a speed test" width="860">
 
-*powered by Harcorp Industries*
+[Watch the demo video](docs/images/demo.mp4) (MP4, 1920 × 1260)
+
+<sub>powered by Harcorp Industries</sub>
 
 </div>
 
@@ -24,38 +26,38 @@ Hold <kbd>T</kbd>+<kbd>H</kbd>+<kbd>E</kbd> together and VibeType types **the**.
 typing keeps working: a chord only fires when its keys go down together, and quick
 roll-overs from normal typing pass straight through.
 
-- **Words and phrases** — common English words ready to go in a built-in pack.
-- **Code snippets** — whole functions, with `$1` / `$0` cursor stops, dates, the clipboard
+- **Words and phrases**: common English words ready to go in a built-in pack.
+- **Code snippets**: whole functions, with `$1` / `$0` cursor stops, dates, the clipboard
   or the selected text, and per-app chords (only in VS Code, say).
-- **Actions** — launch apps, open URLs and folders, run shell commands, control media,
+- **Actions**: launch apps, open URLs and folders, run shell commands, control media,
   or press shortcuts like <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>.
-- **Sequences** — tap keys one after another (<kbd>;</kbd> <kbd>g</kbd> <kbd>c</kbd>) instead of together.
-- **Practice** — lessons with stars, spaced review, mistakes explained (wrong key, too far
+- **Sequences**: tap keys one after another (<kbd>;</kbd> <kbd>g</kbd> <kbd>c</kbd>) instead of together.
+- **Practice**: lessons with stars, spaced review, mistakes explained (wrong key, too far
   apart, too slow) and drills for the chords that trip you up.
-- **Speed test** — words, time or your own text, with or without chords.
-- **Statistics** — chords a day, keystrokes saved, a key heatmap, and suggestions for
+- **Speed test**: words, time or your own text, with or without chords.
+- **Statistics**: chords a day, keystrokes saved, a key heatmap, and suggestions for
   words worth a chord, all kept on your computer.
-- **Always on** — starts at login, restarts itself if it stops, works on X11, Wayland,
+- **Always on**: starts at login, restarts itself if it stops, works on X11, Wayland,
   the Linux console, Windows and macOS, with any keyboard layout.
-- **Plain-text chord file** — edit `chords.toml` and it reloads instantly; import CSV or
+- **Plain-text chord file**: edit `chords.toml` and it reloads instantly; import CSV or
   Plover dictionaries and export to share.
 
 | | |
 |:-:|:-:|
 | ![Your chords](docs/images/chords.png) | ![Practice](docs/images/practice.png) |
-| **Your chords** — add, edit, test and check how risky each one is | **Practice** — the keyboard shows what to press |
+| **Your chords**: add, edit, test and check how risky each one is | **Practice**: the keyboard shows what to press |
 | ![Speed test](docs/images/speed-results.png) | ![Statistics](docs/images/stats.png) |
-| **Speed test** — words per minute, accuracy and chords used | **Statistics** — what you chord most and what to chord next |
+| **Speed test**: words per minute, accuracy and chords used | **Statistics**: what you chord most and what to chord next |
 
 ## Install
 
-**Linux and macOS**
+### Linux and macOS
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/harcorpindustries/VibeType/main/install/install.sh | sh
 ```
 
-**Windows** (PowerShell)
+### Windows (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/harcorpindustries/VibeType/main/install/install.ps1 | iex
@@ -72,7 +74,9 @@ The installer puts `vibetype` in your user folder, registers it to start at logi
 Check everything with `vibetype doctor`. Remove it with `vibetype uninstall`
 (your chords in `~/.config/vibetype` are kept).
 
-**New here? Read the [user guide](docs/guide.md)** — every page, with screenshots.
+**New here? Start with [Getting started](docs/tutorials/getting-started.md)**: your
+first chord in about 15 minutes. The [user guide](docs/guide.md) has everything
+else: how-to guides, reference and explanation, with screenshots.
 
 ## Use
 
@@ -218,8 +222,10 @@ VibeType is built to published standards for software engineering, accessibility
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Third-party components: [third_party/THIRD_PARTY_NOTICES.md](third_party/THIRD_PARTY_NOTICES.md).
+MIT: see [LICENSE](LICENSE). Third-party components: [third_party/THIRD_PARTY_NOTICES.md](third_party/THIRD_PARTY_NOTICES.md).
 
 ---
 
-<div align="center">VibeType is built and maintained by <b>Harcorp Industries</b>.</div>
+<div align="center">VibeType is built and maintained by <strong>Harcorp Industries</strong>.</div>
+
+<!-- markdownlint-disable-file MD041 -->

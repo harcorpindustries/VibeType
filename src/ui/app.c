@@ -1326,6 +1326,7 @@ static void overlay(vt_app *a, float w, float h, float x, float y, float pw, flo
   ui_lens_shadow(&a->ui, x, y, pw, ph, VT_R, 1.0f);
   cv_glass(cv, x, y, pw, ph, VT_R, HARC_MATERIAL_LENS_OVERLAY_TINT);
   cv_rect(cv, x, y, pw, ph, VT_R, ui_fade(a->ui.th.panel2, 0.95f));
+  a->ui.flat = 1; /* what follows is on the panel (overlays come last in a frame) */
 }
 
 /* Where something beside a card heading starts: 16 px after the heading. */
@@ -2193,10 +2194,10 @@ static void lesson_results(vt_app *a, float x, float y, float w, float h) {
   if (slow >= 0) {
     one_line(a->dict.entries[a->items[a->round_items[slow]].entry].payload, word, sizeof(word));
     (void)snprintf(tmp, sizeof(tmp),
-             "Accuracy %d%%   \xc2\xb7   Average %.0f ms   \xc2\xb7   Slowest \"%.30s\" %.0f ms", acc,
+             "Accuracy %d %%   \xc2\xb7   Average %.0f ms   \xc2\xb7   Slowest \"%.30s\" %.0f ms", acc,
              avg, word, a->round_item_ms[slow]);
   } else {
-    (void)snprintf(tmp, sizeof(tmp), "Accuracy %d%%", acc);
+    (void)snprintf(tmp, sizeof(tmp), "Accuracy %d %%", acc);
   }
   cv_text_center(u->cv, VT_FONT_BODY, cx0, cy0 + 136.0f, cw, 24.0f, tmp, u->th.text_dim);
   if (drill)
@@ -2332,7 +2333,7 @@ static void lesson_panel(vt_app *a, float w, float h) {
     cv_clip_pop(cv);
     for (k = 0; k < 3; k++) draw_star(a, tx + 22.0f + (float)k * 20.0f, ty + 76.0f, 7.0f, k < r->stars);
     if (r->stars > 0) {
-      (void)snprintf(best, sizeof(best), "%d%%  \xc2\xb7  %.0f ms", r->best_acc, (double)r->best_ms);
+      (void)snprintf(best, sizeof(best), "%d %%  \xc2\xb7  %.0f ms", r->best_acc, (double)r->best_ms);
       label(a, VT_FONT_SMALL, tx + tw - 14.0f - vt_text_width(cv->fonts, VT_FONT_SMALL, best),
             ty + 68.0f, best, u->th.text_dim);
     }
@@ -2488,7 +2489,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
       cv_text_center(u->cv, VT_FONT_BODY, x, by - 52.0f, w, 24.0f, a->unlocked_msg, u->th.good);
   }
   (void)snprintf(tmp, sizeof(tmp),
-           "Accuracy %d%%   \xc2\xb7   Average %.0f ms   \xc2\xb7   Streak %d (best %d)   \xc2\xb7   "
+           "Accuracy %d %%   \xc2\xb7   Average %.0f ms   \xc2\xb7   Streak %d (best %d)   \xc2\xb7   "
            "Learned %d / %d",
            a->total_attempts ? a->total_correct * 100 / a->total_attempts : 0,
            a->total_correct ? a->total_ms / a->total_correct : 0.0, a->streak, a->best_streak,
@@ -2992,7 +2993,7 @@ static void speed_chart(vt_app *a, float x, float y, float w, float h) {
     label(a, VT_FONT_SMALL, gx - 10.0f - vt_text_width(u->cv->fonts, VT_FONT_SMALL, tmp),
           ly - 7.0f, tmp, u->th.text_dim);
   }
-  (void)snprintf(tmp, sizeof(tmp), "%ds", n);
+  (void)snprintf(tmp, sizeof(tmp), "%d s", n);
   label(a, VT_FONT_SMALL, gx + gw - vt_text_width(u->cv->fonts, VT_FONT_SMALL, tmp), gy + gh + 8.0f,
         tmp, u->th.text_dim);
   label(a, VT_FONT_SMALL, gx, gy + gh + 8.0f, "1s", u->th.text_dim);
@@ -3029,7 +3030,7 @@ static void speed_chart(vt_app *a, float x, float y, float w, float h) {
     if (kk < 0) kk = 0;
     if (kk >= n) kk = n - 1;
     cv_rect(u->cv, PX(kk), gy, 1.0f, gh, VT_R_NONE, ui_fade(u->th.text, 0.24f));
-    (void)snprintf(tmp, sizeof(tmp), "%ds   %.0f wpm   raw %.0f   %d error%s", kk + 1,
+    (void)snprintf(tmp, sizeof(tmp), "%d s   %.0f wpm   raw %.0f   %d error%s", kk + 1,
              (double)t->s[kk].wpm, (double)t->s[kk].raw, t->s[kk].errors,
              t->s[kk].errors == 1 ? "" : "s");
     tx = PX(kk) + 12.0f;
@@ -3078,7 +3079,7 @@ static void speed_results(vt_app *a, float x, float y, float w, float h) {
     }
   }
   label(a, VT_FONT_BODY, x, y + 82.0f, "acc", u->th.text_dim);
-  (void)snprintf(tmp, sizeof(tmp), "%.0f%%", r.accuracy);
+  (void)snprintf(tmp, sizeof(tmp), "%.0f %%", r.accuracy);
   label(a, VT_FONT_HUGE, x, y + 100.0f, tmp, u->th.text);
   speed_chart(a, x + 160.0f, y, w - 160.0f, ch);
   y += ch + 12.0f;
@@ -3088,12 +3089,12 @@ static void speed_results(vt_app *a, float x, float y, float w, float h) {
     float tx = x + (float)(k % per_row) * (tw + 12.0f), ty = y + (float)row * 76.0f;
     switch (k) {
       case 0: (void)snprintf(tmp, sizeof(tmp), "%.0f", r.raw); (void)snprintf(what, sizeof(what), "raw wpm"); break;
-      case 1: (void)snprintf(tmp, sizeof(tmp), "%.0f%%", r.consistency); (void)snprintf(what, sizeof(what), "consistency"); break;
+      case 1: (void)snprintf(tmp, sizeof(tmp), "%.0f %%", r.consistency); (void)snprintf(what, sizeof(what), "consistency"); break;
       case 2:
         (void)snprintf(tmp, sizeof(tmp), "%d/%d/%d/%d", r.correct, r.incorrect, r.extra, r.missed);
         (void)snprintf(what, sizeof(what), "correct / wrong / extra / missed");
         break;
-      case 3: (void)snprintf(tmp, sizeof(tmp), "%.1fs", r.seconds); (void)snprintf(what, sizeof(what), "time"); break;
+      case 3: (void)snprintf(tmp, sizeof(tmp), "%.1f s", r.seconds); (void)snprintf(what, sizeof(what), "time"); break;
       case 4: {
         int m = a->tt.opt.mode;
         if (m == VT_TT_TIME) (void)snprintf(tmp, sizeof(tmp), "time %d", a->tt.opt.length);
@@ -3167,13 +3168,13 @@ static void screen_speed(vt_app *a, float x, float y, float w, float h) {
       double left = (double)t->opt.length - el;
       (void)snprintf(tmp, sizeof(tmp), "%.0f", left > 0.0 ? ceil(left) : 0.0);
     } else if (t->opt.mode == VT_TT_ZEN) {
-      (void)snprintf(tmp, sizeof(tmp), "%.0fs", el);
+      (void)snprintf(tmp, sizeof(tmp), "%.0f s", el);
     } else {
       (void)snprintf(tmp, sizeof(tmp), "%d/%d", t->cur, t->n);
     }
     label(a, VT_FONT_TITLE, wx, y + 172.0f, tmp, u->th.accent);
     if (t->started && a->tt_live && el > 1.0) {
-      (void)snprintf(tmp, sizeof(tmp), "%.0f wpm   %.0f%%", r.wpm, r.accuracy);
+      (void)snprintf(tmp, sizeof(tmp), "%.0f wpm   %.0f %%", r.wpm, r.accuracy);
       label(a, VT_FONT_HEAD, wx + ww - vt_text_width(u->cv->fonts, VT_FONT_HEAD, tmp), y + 178.0f,
             tmp, u->th.text_dim);
     }

@@ -3,13 +3,17 @@
 
 It also checks the tokens: every value must be valid for its type, every
 alias must resolve, and every pair of colours that VibeType puts text or
-controls on must meet its WCAG 2.2 contrast minimum.
+controls on must meet its WCAG 2.2 contrast minimum. Colours that carry
+meaning on their own (the finger colours, the key heatmap) must also stay
+apart for people with protanopia, deuteranopia or tritanopia (STD-CIE).
 
     python3 tools/gen_tokens.py           write the header
     python3 tools/gen_tokens.py --check   fail if the header is out of date
                                           or a check fails (CI)
 """
+import itertools
 import json
+import math
 import os
 import re
 import sys
@@ -174,6 +178,78 @@ def ratio(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
+# Colour vision. Each deficiency is simulated with the severity 1.0 matrix of
+# Machado, Oliveira and Fernandes (2009), applied in linear sRGB, and colours
+# are compared in OKLab (Ottosson, 2020), where a distance of about 0.02 is
+# just noticeable. Colours told apart by colour alone must stay CVD_MIN_DE
+# apart under every simulation.
+CVD = {
+    "protanopia": [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216],
+                   [-0.003882, -0.048116, 1.051998]],
+    "deuteranopia": [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413],
+                     [-0.011820, 0.042940, 0.968881]],
+    "tritanopia": [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602],
+                   [0.004733, 0.691367, 0.303900]],
+}
+CVD_MIN_DE = 0.05
+# Told apart by colour: the finger colours on the practice keyboard.
+CVD_SETS = [("finger colours", ["finger.pinky", "finger.ring", "finger.middle", "finger.index",
+                                "finger.thumb"])]
+# Read as "more" or "less": the key heatmap, a mix from the key colour to the
+# tint (ui.c, ui_keyboard_heat). It must get steadily lighter or darker.
+CVD_RAMPS = [("key heatmap", "color.surface-2", "color.tint")]
+
+
+def to_linear(x):
+    return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+
+
+def oklab(lin):
+    r, g, b = lin
+    lms = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+           0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+           0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    l, m, s = (math.copysign(abs(x) ** (1 / 3), x) for x in lms)
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+
+
+def seen(c255, matrix):
+    """OKLab of an sRGB colour (0-255) as seen with a deficiency (None: normal)."""
+    lin = [to_linear(x / 255) for x in c255[:3]]
+    if matrix:
+        lin = [min(1.0, max(0.0, sum(matrix[i][j] * lin[j] for j in range(3)))) for i in range(3)]
+    return oklab(lin)
+
+
+def check_colour_vision(resolved):
+    failed = 0
+    print(f"Colour vision (Machado et al. 2009, OKLab distance, needs {CVD_MIN_DE}):")
+    for name, paths in CVD_SETS:
+        cols = {p: rgba(resolved[p][1]) for p in paths}
+        for vision, matrix in [("normal", None)] + list(CVD.items()):
+            pts = {p: seen(c, matrix) for p, c in cols.items()}
+            de, a, b = min((math.dist(pts[a], pts[b]), a, b)
+                           for a, b in itertools.combinations(paths, 2))
+            ok = de >= CVD_MIN_DE
+            failed += not ok
+            print(f"  {'ok  ' if ok else 'FAIL'} {de:.3f} {name}, {vision}: closest {a} and {b}")
+    for name, lo, hi in CVD_RAMPS:
+        a, b = rgba(resolved[lo][1]), rgba(resolved[hi][1])
+        steps = [[round(a[i] + (b[i] - a[i]) * t / 20) for i in range(3)] for t in range(21)]
+        for vision, matrix in [("normal", None)] + list(CVD.items()):
+            light = [seen(c, matrix)[0] for c in steps]
+            d = [y - x for x, y in zip(light, light[1:])]
+            monotonic = all(x >= 0 for x in d) or all(x <= 0 for x in d)
+            span = abs(light[-1] - light[0])
+            ok = monotonic and span >= CVD_MIN_DE
+            failed += not ok
+            print(f"  {'ok  ' if ok else 'FAIL'} {span:.3f} {name}, {vision}: lightness "
+                  f"{'changes steadily' if monotonic else 'turns back'} from {lo} to {hi}")
+    return failed
+
+
 def c_name(path):
     return "HARC_" + re.sub(r"[.-]", "_", path).upper()
 
@@ -260,6 +336,8 @@ def main():
         ok = r >= need
         failed += not ok
         print(f"  {'ok  ' if ok else 'FAIL'} {r:5.2f}:1 (needs {need}) {fg} on {' + '.join(bgs)}: {why}")
+
+    failed += check_colour_vision(resolved)
 
     text = header(resolved)
     if check_only:

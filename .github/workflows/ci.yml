@@ -58,18 +58,27 @@ jobs:
 
       - name: Guide screenshots
         if: matrix.name == 'linux-gcc'
-        run: ./build/tests/ui_docs_shots build/docs-shots
+        run: |
+          ./build/tests/ui_docs_shots build/docs-shots
+          # The tool writes uncompressed PNGs; shrink them losslessly so they
+          # can be committed as they are (about 0.15 MB instead of 17 MB each).
+          python3 tools/png_compact.py build/docs-shots/*.png
 
-      - name: README demo animation
+      - name: README demo animation and demo video
         if: matrix.name == 'linux-gcc'
         shell: bash
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq ffmpeg; }
+          # One render, two files: the README animation (GIF, 960 px) and the
+          # demo video (H.264 MP4, 1920 px, plays in any browser).
+          size=$(./build/tests/ui_demo --size)
+          fps=$(./build/tests/ui_demo --fps)
           ./build/tests/ui_demo build/demo-work |
-            ffmpeg -hide_banner -loglevel error -f rawvideo -pix_fmt rgba -s 2360x1560 -r 15 -i - \
-              -vf "scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" \
-              -loop 0 build/docs-shots/demo.gif
-          ls -l build/docs-shots/demo.gif
+            ffmpeg -hide_banner -loglevel error -f rawvideo -pix_fmt rgba -s "$size" -r "$fps" -i - \
+              -filter_complex "[0:v]split[g][v];[g]scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle[gif];[v]scale=1920:-2:flags=lanczos,format=yuv420p[mp4]" \
+              -map "[gif]" -loop 0 build/docs-shots/demo.gif \
+              -map "[mp4]" -c:v libx264 -preset slow -crf 24 -r 30 -movflags +faststart build/docs-shots/demo.mp4
+          ls -l build/docs-shots/demo.gif build/docs-shots/demo.mp4
 
       - name: Key sound samples
         if: always() && matrix.name == 'linux-gcc'
@@ -90,6 +99,7 @@ jobs:
           path: |
             build/docs-shots/*.png
             build/docs-shots/demo.gif
+            build/docs-shots/demo.mp4
 
       - name: UI screenshots
         if: always()

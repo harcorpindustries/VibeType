@@ -1,4 +1,4 @@
-/* Renders the screenshots used in docs/guide.md: the real UI through wgpu,
+/* Renders the screenshots used in the user documentation (docs/): the real UI through wgpu,
  * offscreen at 2x, with a realistic demo setup.
  *   ui_docs_shots OUTPUT_DIR */
 #include <stdio.h>
@@ -370,6 +370,22 @@ int main(int argc, char **argv) {
   a->palette_sel = 0;
   shot(a, out, "palette", -100.0f, -100.0f);
   a->palette_open = 0;
+
+  /* 7b. the window's menu (Windows and Linux), opened with F10, and the
+   * panels it leads to. The first frame places the menu, the second
+   * shows it with the first item focused. */
+  a->has_menu_bar = 0;
+  vt_app_command(a, VT_CMD_MENU);
+  shot(a, out, "menu", -100.0f, -100.0f);
+  shot(a, out, "menu", -100.0f, -100.0f);
+  vt_app_command(a, VT_CMD_MENU);
+  a->ui.focus = 0;
+  vt_app_command(a, VT_CMD_SHORTCUTS);
+  shot(a, out, "shortcuts", -100.0f, -100.0f);
+  a->shortcuts_open = 0;
+  vt_app_command(a, VT_CMD_ABOUT);
+  shot(a, out, "about", -100.0f, -100.0f);
+  a->about_open = 0;
 
   /* 8. Check setup, partway: typing reached the service, a chord to try */
   a->keys_known = 1;

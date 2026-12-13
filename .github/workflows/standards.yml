@@ -1,8 +1,9 @@
 name: Standards
 
 # Checks that do not need a build: the pull request title follows
-# Conventional Commits 1.0.0 (it becomes the commit title on main), and every
-# requirement in docs/requirements.md is traced to a test that exists.
+# Conventional Commits 1.0.0 (it becomes the commit title on main), every
+# requirement in docs/requirements.md is traced to a test that exists, and
+# the documents pass markdownlint, Vale and an offline link check.
 
 on:
   push:
@@ -69,3 +70,35 @@ jobs:
           python3 -m venv /tmp/icons
           /tmp/icons/bin/pip install --no-deps --no-index ./fonttools-4.69.1-py3-none-any.whl
           /tmp/icons/bin/python tools/make_icons.py --check
+
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Markdown structure (markdownlint)
+        run: npx --yes markdownlint-cli2@0.24.2
+      - name: House style (Vale)
+        run: |
+          curl -fsSLo vale.tar.gz \
+            https://github.com/errata-ai/vale/releases/download/v3.31.0/vale_3.31.0_Linux_64-bit.tar.gz
+          echo "78a1eb4c3ba135e90867cad31d4c3833aa14fb996a1ac1c8c15b1bdadf95c407  vale.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/vale && tar -xzf vale.tar.gz -C /tmp/vale vale && rm vale.tar.gz
+          # The Microsoft Writing Style Guide package (STD-MSSTYLE), pinned
+          curl -fsSLo Microsoft.zip \
+            https://github.com/errata-ai/Microsoft/releases/download/v0.16.0/Microsoft.zip
+          echo "ea6d6cea67410996754ac856df365568c0c2f069eef8fb57e25a7d0be7919123  Microsoft.zip" | sha256sum -c -
+          unzip -q Microsoft.zip -d .vale/styles && rm Microsoft.zip
+          /tmp/vale/vale README.md CONTRIBUTING.md SECURITY.md docs
+      - name: Links and heading anchors inside the repository (lychee)
+        run: |
+          curl -fsSLo lychee.tar.gz \
+            https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          echo "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a  lychee.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/lychee && tar -xzf lychee.tar.gz -C /tmp/lychee && rm lychee.tar.gz
+          lychee=$(find /tmp/lychee -type f -name lychee | head -n 1)
+          # Links to other sites are checked weekly (docs-links.yml), so an
+          # outage elsewhere never blocks a pull request.
+          "$lychee" --offline --include-fragments --no-progress \
+            --exclude-path build --exclude-path third_party \
+            './**/*.md'

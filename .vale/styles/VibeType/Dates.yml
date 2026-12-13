@@ -1,0 +1,7 @@
+extends: existence
+message: "Write dates as YYYY-MM-DD, not '%s'."
+level: error
+nonword: true
+scope: text
+tokens:
+  - '\b\d{1,2}/\d{1,2}/\d{2,4}\b'
