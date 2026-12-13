@@ -82,6 +82,26 @@ if(VT_ACCESSKIT)
   else()
     set(_ak_lib ${accesskit_c_SOURCE_DIR}/lib/linux/${_ak_arch}/static/libaccesskit.a)
   endif()
+  if(EXISTS ${_ak_lib} AND NOT WIN32 AND NOT APPLE)
+    # AccessKit and wgpu-native are both Rust static libraries, and each
+    # carries Rust's unwinding personality routine (rust_eh_personality,
+    # the one Rust runtime symbol without a hash in its name). Both copies
+    # implement the same platform unwinding ABI. AccessKit's copy is made
+    # weak so wgpu-native's is used; nothing else in either is touched
+    # (docs/deviations.md, L-01).
+    if(NOT CMAKE_OBJCOPY)
+      message(FATAL_ERROR "objcopy is needed to link AccessKit next to wgpu-native")
+    endif()
+    set(_ak_weak ${CMAKE_BINARY_DIR}/accesskit/libaccesskit.a)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/accesskit)
+    execute_process(COMMAND ${CMAKE_OBJCOPY} --weaken-symbol=rust_eh_personality ${_ak_lib}
+                            ${_ak_weak}
+                    RESULT_VARIABLE _ak_rc)
+    if(NOT _ak_rc EQUAL 0)
+      message(FATAL_ERROR "objcopy could not prepare ${_ak_lib}")
+    endif()
+    set(_ak_lib ${_ak_weak})
+  endif()
   if(EXISTS ${_ak_lib})
     add_library(vt_accesskit INTERFACE)
     target_include_directories(vt_accesskit SYSTEM INTERFACE ${accesskit_c_SOURCE_DIR}/include)
@@ -90,6 +110,13 @@ if(VT_ACCESSKIT)
     if(WIN32)
       target_link_libraries(vt_accesskit INTERFACE bcrypt ntdll propsys runtimeobject
         uiautomationcore userenv ws2_32 oleaut32 ole32 user32)
+      if(MSVC)
+        # The MSVC linker cannot be told to prefer one of two copies of
+        # rust_eh_personality (see above), so it is told to accept both and
+        # keep the first, wgpu-native's. Only programs that link AccessKit
+        # get this (docs/deviations.md, L-01).
+        target_link_options(vt_accesskit INTERFACE /FORCE:MULTIPLE /IGNORE:4006,4088)
+      endif()
     elseif(APPLE)
       target_link_libraries(vt_accesskit INTERFACE "-framework AppKit" "-framework Foundation"
         "-framework CoreFoundation" objc c++)
