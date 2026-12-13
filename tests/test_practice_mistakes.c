@@ -55,7 +55,7 @@ int main(void) {
   vt_lesson_rec before;
   const vt_keyset *ks;
 
-  VT_CHECK_EQ_INT(vt_fonts_build(&g_fonts, 1.0f), 0);
+  VT_CHECK_EQ_INT(vt_fonts_build_from(&g_fonts, 1.0f, VT_FONTS_BUILTIN), 0);
   g_cv.fonts = &g_fonts;
 #if defined(_WIN32)
   snprintf(dir, sizeof(dir), "%s\\vt-mistakes-%u", getenv("TEMP") ? getenv("TEMP") : ".",

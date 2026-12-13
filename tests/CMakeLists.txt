@@ -153,6 +153,16 @@ if(VT_BUILD_UI)
   target_link_libraries(ui_demo PRIVATE vt_ui_core)
   vt_set_warnings(ui_demo)
 
+  add_executable(test_fonts test_fonts.c)
+  target_link_libraries(test_fonts PRIVATE vt_ui_core)
+  vt_set_warnings(test_fonts)
+  add_test(NAME test_fonts COMMAND test_fonts)
+  if(VT_SANITIZE)
+    # fontconfig keeps its configuration for the process (docs/deviations.md).
+    set_tests_properties(test_fonts PROPERTIES ENVIRONMENT
+      "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan.supp")
+  endif()
+
   add_executable(test_ui_anim test_ui_anim.c)
   target_link_libraries(test_ui_anim PRIVATE vt_ui_core)
   vt_set_warnings(test_ui_anim)

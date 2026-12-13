@@ -311,17 +311,22 @@ void cv_backdrop_end(vt_canvas *c) {
 float cv_text_n(vt_canvas *c, int font, float x, float y, const char *s, size_t n,
                 uint32_t color) {
   const vt_font *f = &c->fonts->f[font];
-  const char *end = s + n;
-  float pen = x, base = y + f->ascent;
-  while (s < end && *s) {
-    uint32_t cp = vt_utf8_next(&s);
-    const vt_glyph *g = vt_font_glyph(f, cp);
-    if (cp != ' ' && g->x1 > g->x0)
-      quad(c, pen + g->x0, base + g->y0, pen + g->x1, base + g->y1, g->u0, g->v0, g->u1, g->v1,
-           0.0f, VT_KIND_GLYPH, color);
-    pen += g->advance;
+  size_t count = 0, i;
+  float width = 0.0f, inv = 1.0f / (64.0f * c->fonts->scale);
+  const vt_shaped *gs = vt_text_shape(c->fonts, font, s, n, &count, &width);
+  /* The baseline sits on a whole device pixel, so glyphs stay sharp. */
+  float sc = c->scale > 0.0f ? c->scale : 1.0f;
+  float bx = roundf(x * sc) / sc, base = roundf((y + f->ascent) * sc) / sc;
+  for (i = 0; i < count; i++) {
+    const vt_glyph *g = vt_font_glyph(c->fonts, font, &gs[i]);
+    float px, py;
+    if (!g) continue;
+    px = bx + roundf((float)gs[i].x * inv * sc) / sc;
+    py = base + roundf((float)gs[i].y * inv * sc) / sc;
+    quad(c, px + g->x0, py + g->y0, px + g->x1, py + g->y1, g->u0, g->v0, g->u1, g->v1, 0.0f,
+         VT_KIND_GLYPH, color);
   }
-  return pen - x;
+  return width;
 }
 
 float cv_text(vt_canvas *c, int font, float x, float y, const char *s, uint32_t color) {

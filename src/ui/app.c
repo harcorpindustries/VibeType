@@ -2873,7 +2873,7 @@ static void speed_words(vt_app *a, float x, float y, float w) {
   vt_ui *u = &a->ui;
   vt_typing *t = &a->tt;
   const vt_font *f = &u->cv->fonts->f[VT_FONT_MONO_LG];
-  float adv = vt_font_glyph(f, 'm')->advance, lh = (f->ascent + f->descent) * 1.55f;
+  float adv = vt_text_width(u->cv->fonts, VT_FONT_MONO_LG, "m"), lh = (f->ascent + f->descent) * 1.55f;
   float th = f->ascent + f->descent, scroll, cx = x, cy = y;
   int cols = (int)(w / adv), col = 0, line = 0, i, cur_line, first;
   uint32_t untyped = VT_RGBA(113, 113, 122, 255); /* zinc-500 */

@@ -97,8 +97,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   g_img = (uint8_t *)malloc((size_t)(LW * SCALE) * (size_t)(LH * SCALE) * 4u);
-  if (!g_img || vt_fonts_build(&g_fonts, SCALE) != 0) return 1;
-  vt_gpu_set_atlas(&g_gpu, g_fonts.atlas, g_fonts.aw, g_fonts.ah);
+  if (!g_img || vt_fonts_build_from(&g_fonts, SCALE, VT_FONTS_BUILTIN) != 0) return 1;
+  vt_gpu_use_fonts(&g_gpu, &g_fonts);
   g_cv.fonts = &g_fonts;
   crc_init();
   vt_mkdirs(out);
