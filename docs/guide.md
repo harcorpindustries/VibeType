@@ -368,13 +368,17 @@ The same bar appears after an import.
 
 ### Import and export
 
-**Export** (top right of the Chords page) saves your own chords as a CSV file in your
-**Downloads** folder (`vibetype-chords.csv`). Pack chords are left out. An earlier export
-is never overwritten: the next one is named `vibetype-chords-2.csv`, and so on. To save
-them as a chord file (`.toml`), search for **Export chords as a chord file** (Cmd/Ctrl+K).
+**Export** (top right of the Chords page, or **Cmd/Ctrl+Shift+E**) saves your own
+chords as a CSV file. Your system's Save dialog asks where, suggesting
+`vibetype-chords.csv`. To save them as a chord file (`.toml`) instead, use
+**Cmd/Ctrl+E** (on macOS, **File > Export Chord File**). Pack chords are left out.
+If your system has no Save dialog (some minimal Linux desktops without a desktop
+portal), the file goes in your **Downloads** folder, and an earlier one is never
+overwritten: the next is named `vibetype-chords-2.csv`, and so on.
 
-**Import** adds chords from a file to yours. Type or paste the file's path, or just
-**drop the file on the VibeType window**, on any page. Where you already use the same
+**Import** (**Cmd/Ctrl+O**) adds chords from a file to yours. Pick the file in your
+system's Open dialog, or just **drop the file on the VibeType window**, on any page.
+Without an Open dialog, VibeType asks you to type or paste the file's path. Where you already use the same
 keys, your chord stays and theirs is skipped. Undo takes the whole import back out.
 
 **Chords that run things wait for your yes.** A chord that starts a program, opens a
@@ -469,6 +473,29 @@ slider. **Esc** closes a panel.
 On Practice and the speed test your typing goes to the test, so **Tab** keeps
 its meaning there. Press **Shift+Tab** to reach the controls, and **Esc** to go
 back to typing.
+
+### Menus and shortcuts
+
+On **macOS** the commands are in the menu bar: **VibeType** (About, Settings),
+**File** (Import, Export), **Edit**, **View** (the pages), **Window** and **Help**.
+On **Windows** and **Linux** they are in the menu at the right of the top bar
+(**F10** opens it).
+
+| Shortcut (Cmd on macOS, Ctrl elsewhere) | Does |
+|---|---|
+| Cmd/Ctrl+1 to 6 | Home, Chords, Practice, Speed test, Stats, Settings |
+| Cmd/Ctrl+, | Settings |
+| Cmd/Ctrl+K | Search pages, actions and chords |
+| Cmd/Ctrl+O | Import chords |
+| Cmd/Ctrl+E, Cmd/Ctrl+Shift+E | Export your chord file, or as CSV |
+| Cmd/Ctrl+Z | Undo a delete or an import |
+| Cmd/Ctrl+A, X, C, V | Select all, cut, copy, paste in a text field |
+| F1 (Cmd+? on macOS) | Help: this guide |
+| Ctrl+? (Help > Keyboard Shortcuts on macOS) | All the shortcuts |
+| Ctrl+Q, Ctrl+W (Linux); Cmd+Q, Cmd+W (macOS) | Close the window |
+
+Text fields take the whole text for select all, cut and copy, and a paste
+becomes one line.
 
 VoiceOver (macOS), Narrator and other Windows screen readers, and Orca (Linux)
 can read every control and press it. (Linux on 64-bit ARM is the exception for

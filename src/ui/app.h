@@ -13,8 +13,7 @@
 #include "vibetype/suggest.h"
 #include "vibetype/typing.h"
 
-enum { VT_SCREEN_HOME, VT_SCREEN_CHORDS, VT_SCREEN_PRACTICE, VT_SCREEN_SPEED,
-       VT_SCREEN_STATS, VT_SCREEN_SETTINGS, VT_SCREEN_COUNT };
+#include "commands.h" /* the pages (VT_SCREEN_*) and commands (VT_CMD_*) */
 
 /* Smallest window the pages are laid out for, in logical pixels. */
 #define VT_UI_MIN_WIDTH 980
@@ -105,6 +104,14 @@ typedef struct vt_app {
   float tab_box[VT_SCREEN_COUNT][2]; /* each tab's label x and width in the top bar */
   float status_box[4];  /* the status light's x, y, w, h in the top bar (opens Check setup) */
   int focus_in_bar;     /* the keyboard is on a control in the top bar */
+  /* menus, shortcuts and dialogs (step 8: platform conventions) */
+  int has_menu_bar;     /* macOS: the system's menu bar has the commands */
+  int native_dialogs;   /* Import and Export use the system's file dialogs */
+  int dialog_req;       /* VT_DIALOG_* waiting for the program to show */
+  unsigned cmd_keys;    /* UI_KEY_* that commands ask for, next frame */
+  int menu_open, menu_by_key;
+  float menu_box[2];    /* the menu button's x, y in the top bar */
+  int shortcuts_open, about_open;
   double anim_time;
   int animating;
   int see_through; /* the window can show the desktop behind it */
@@ -301,6 +308,15 @@ void vt_app_drop(vt_app *a, const char *path);
 /* Saves your chords in export_dir as CSV (csv=1) or a chord file. Returns 0
  * or -1; the path goes in out. */
 int vt_app_export(vt_app *a, int csv, char *out, size_t cap);
+void vt_app_command(vt_app *a, int cmd);
+/* The system's Open and Save dialogs: the window asks for one (a command
+ * set native_dialogs), the program shows it between frames, then reports
+ * back. result: 1 chosen, 0 cancelled, -1 no dialog on this system. */
+enum { VT_DIALOG_NONE, VT_DIALOG_OPEN, VT_DIALOG_SAVE_CSV, VT_DIALOG_SAVE_TOML };
+int vt_app_take_dialog(vt_app *a);
+void vt_app_dialog_done(vt_app *a, int kind, int result, const char *path);
+/* Saves your chords at path, as CSV (csv=1) or a chord file. 0 or -1. */
+int vt_app_export_to(vt_app *a, const char *path, int csv);
 /* Undoes the last delete or import while its Undo is on screen. Returns 0,
  * or -1 (nothing to undo, or the chord file changed since). */
 int vt_app_undo(vt_app *a);

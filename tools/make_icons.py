@@ -30,7 +30,7 @@ FONTTOOLS = "4.69.1"
 ICONS = [
     "home", "keyboard", "target", "bolt", "bar_chart", "tune", "search", "error",
     "warning", "close", "check", "add", "delete", "undo", "upload", "download",
-    "arrow_forward", "arrow_back", "mic", "play_arrow", "refresh", "folder_open", "star",
+    "arrow_forward", "arrow_back", "mic", "play_arrow", "refresh", "folder_open", "star", "menu",
 ]
 
 OUT_FONT = os.path.join(ROOT, "design", "icons", "MaterialSymbolsRounded-VibeType.ttf")

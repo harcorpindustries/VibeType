@@ -28,7 +28,13 @@ enum { UI_KEY_BACKSPACE = 1, UI_KEY_ENTER = 2, UI_KEY_TAB = 4, UI_KEY_ESCAPE = 8
        UI_KEY_LEFT = 16, UI_KEY_RIGHT = 32, UI_KEY_DELETE = 64, UI_KEY_HOME = 128,
        UI_KEY_END = 256, UI_KEY_UP = 512, UI_KEY_DOWN = 1024,
        UI_KEY_PALETTE = 2048 /* Cmd+K / Ctrl+K */, UI_KEY_UNDO = 4096 /* Cmd+Z / Ctrl+Z */,
-       UI_KEY_BACKTAB = 8192 /* Shift+Tab */, UI_KEY_SPACE = 16384 /* on a control */ };
+       UI_KEY_BACKTAB = 8192 /* Shift+Tab */, UI_KEY_SPACE = 16384 /* on a control */,
+       /* editing a text field (Cmd or Ctrl + A, X, C, V) */
+       UI_KEY_SELECT_ALL = 32768, UI_KEY_CUT = 65536, UI_KEY_COPY = 131072,
+       UI_KEY_PASTE = 262144 };
+/* Text a paste brings in, and text cut or copied out (the window hands
+ * these to and from the system clipboard). */
+#define UI_CLIP 1024
 
 /* ---- accessibility ---------------------------------------------------
  * Every control, and every piece of text the window draws through the
@@ -46,7 +52,8 @@ enum {
   UI_ROLE_TAB,      /* a page in the top bar */
   UI_ROLE_SEGMENT,  /* one choice of a segmented control (a radio button) */
   UI_ROLE_TEXT_FIELD,
-  UI_ROLE_LIST_ITEM /* a row that can be picked (palette, lessons) */
+  UI_ROLE_LIST_ITEM, /* a row that can be picked (palette, lessons) */
+  UI_ROLE_MENU_ITEM  /* an item of the window's menu */
 };
 enum {
   UI_NODE_FOCUSABLE = 1, /* in the Tab order */
@@ -115,6 +122,10 @@ typedef struct vt_ui {
   ui_at_request at;    /* a screen reader's request for this frame */
   uint32_t at_click;   /* the control a screen reader pressed (this frame) */
   size_t caret;        /* caret byte offset in the focused field */
+  int sel_all;         /* the focused field's whole text is selected */
+  char clip_in[UI_CLIP];  /* what a paste inserts (set with UI_KEY_PASTE) */
+  char clip_out[UI_CLIP]; /* what a cut or copy put out ... */
+  int clip_ready;         /* ... and that there is something to put out */
   int cursor;          /* UI_CURSOR_* wanted this frame */
   /* animation */
   ui_anim_slot anim[UI_ANIM_SLOTS];

@@ -20,5 +20,5 @@ Portions of this software are copyright © 2026 The FreeType Project
 
 Material Symbols Rounded is copyright 2026 Google LLC. VibeType ships a
 modified copy (`design/icons/MaterialSymbolsRounded-VibeType.ttf`, built
-by `tools/make_icons.py`): cut down to the 23 icons the window uses and
+by `tools/make_icons.py`): cut down to the 24 icons the window uses and
 fixed at weight 400, grade 0 and optical size 24, keeping the fill axis.

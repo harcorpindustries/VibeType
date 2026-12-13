@@ -89,6 +89,9 @@ Every requirement has an ID that never changes or gets reused, a "shall" stateme
 | VT-REQ-UI-011 | The window shall follow the system's reduced-motion setting. | T | test_ui_anim, doc:src/ui/main.c |
 | VT-REQ-UI-012 | The window shall draw text in the system's interface fonts (Harc Design's `system-ui` and `ui-monospace`), shaped with OpenType rules, and use the built-in Noto fonts for characters they lack or when they cannot be found. | T | test_fonts |
 | VT-REQ-UI-013 | Icons shall be Harc Design's Material Symbols Rounded (weight 400, grade 0, optical size 24), outlined when inactive and filled when active, built from a pinned and checksummed source. | T | test_fonts, ci:tokens |
+| VT-REQ-UI-015 | The window shall offer its commands where each system puts them: the macOS menu bar (app, File, Edit, View, Window and Help menus), and a menu in the top bar on Windows and Linux, with each system's shortcuts (Cmd on macOS, Ctrl elsewhere; Ctrl+Alt is left for AltGr typing). | T | test_commands, doc:src/ui/menu_macos.m |
+| VT-REQ-UI-016 | Text fields shall support select all, cut, copy and paste with the system clipboard. | T | test_commands |
+| VT-REQ-UI-017 | Import and Export shall use the system's own Open and Save dialogs (the desktop portal on Linux), and fall back to the window's own panel where there is none. | T | test_commands, doc:src/ui/dialog_linux.c |
 | VT-REQ-UI-014 | The window shall show its pages as Harc Design text tabs in a top bar, the chosen page's tab in the label colour over a 3 px tint underline, and open at 1280 × 840 px. | T | test_ui_render |
 
 ## Installation and operation

@@ -452,11 +452,55 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
   if (u->focus == id && u->caret_owner != id) { /* just reached: the caret goes to the end */
     u->caret_owner = id;
     u->caret = len;
+    u->sel_all = 0;
   }
   if (u->focus != id && u->caret_owner == id) u->caret_owner = 0;
   if (u->focus == id) {
     int i;
+    unsigned k = u->in.keys;
     if (u->caret > len) u->caret = len;
+    /* Select all, cut and copy work on the whole text (the field has no
+     * partial selection); typing, Backspace, Delete or a paste replace it. */
+    if (k & UI_KEY_SELECT_ALL) u->sel_all = len > 0;
+    if ((k & (UI_KEY_COPY | UI_KEY_CUT)) && u->sel_all) {
+      (void)snprintf(u->clip_out, sizeof(u->clip_out), "%s", buf);
+      u->clip_ready = 1;
+      if (k & UI_KEY_CUT) {
+        buf[0] = '\0';
+        len = u->caret = 0;
+        u->sel_all = 0;
+      }
+    }
+    if (u->sel_all && (u->in.ntext > 0 || (k & (UI_KEY_BACKSPACE | UI_KEY_DELETE | UI_KEY_PASTE)))) {
+      buf[0] = '\0';
+      len = u->caret = 0;
+      u->sel_all = 0;
+      k &= ~(unsigned)(UI_KEY_BACKSPACE | UI_KEY_DELETE);
+    }
+    if ((k & UI_KEY_PASTE) && u->clip_in[0]) {
+      /* one line: line breaks and tabs become spaces; cut to fit, never
+       * inside a character */
+      char clean[UI_CLIP];
+      size_t n = 0, j;
+      for (j = 0; u->clip_in[j] && n + 1 < sizeof(clean); j++) {
+        unsigned char ch = (unsigned char)u->clip_in[j];
+        if (ch == '\r') continue;
+        clean[n++] = (char)(ch < 0x20 ? (unsigned char)' ' : ch);
+      }
+      clean[n] = '\0';
+      if (len + n + 1 > cap) n = cap - len - 1;
+      while (n > 0 && ((unsigned char)clean[n] & 0xC0u) == 0x80u) n--;
+      memmove(buf + u->caret + n, buf + u->caret, len - u->caret + 1);
+      memcpy(buf + u->caret, clean, n);
+      u->caret += n;
+      len += n;
+    }
+    if (u->sel_all && (k & (UI_KEY_LEFT | UI_KEY_RIGHT | UI_KEY_HOME | UI_KEY_END))) {
+      /* an arrow ends the selection at its start or end */
+      u->caret = (k & (UI_KEY_LEFT | UI_KEY_HOME)) ? 0 : len;
+      u->sel_all = 0;
+      k &= ~(unsigned)(UI_KEY_LEFT | UI_KEY_RIGHT | UI_KEY_HOME | UI_KEY_END);
+    }
     for (i = 0; i < u->in.ntext; i++) {
       char enc[4];
       size_t n = encode_utf8(u->in.text[i], enc);
@@ -466,20 +510,20 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
       u->caret += n;
       len += n;
     }
-    if ((u->in.keys & UI_KEY_BACKSPACE) && u->caret > 0) {
+    if ((k & UI_KEY_BACKSPACE) && u->caret > 0) {
       size_t p = prev_cp(buf, u->caret);
       memmove(buf + p, buf + u->caret, len - u->caret + 1);
       u->caret = p;
     }
-    if ((u->in.keys & UI_KEY_DELETE) && u->caret < len) {
+    if ((k & UI_KEY_DELETE) && u->caret < len) {
       size_t nx = next_cp(buf, u->caret);
       memmove(buf + u->caret, buf + nx, len - nx + 1);
     }
-    if (u->in.keys & UI_KEY_LEFT) u->caret = prev_cp(buf, u->caret);
-    if (u->in.keys & UI_KEY_RIGHT) u->caret = next_cp(buf, u->caret);
-    if (u->in.keys & UI_KEY_HOME) u->caret = 0;
-    if (u->in.keys & UI_KEY_END) u->caret = strlen(buf);
-    if (u->in.keys & UI_KEY_ENTER) entered = 1;
+    if (k & UI_KEY_LEFT) u->caret = prev_cp(buf, u->caret);
+    if (k & UI_KEY_RIGHT) u->caret = next_cp(buf, u->caret);
+    if (k & UI_KEY_HOME) u->caret = 0;
+    if (k & UI_KEY_END) u->caret = strlen(buf);
+    if (k & UI_KEY_ENTER) entered = 1;
   }
   {
     ui_node *n = ui_node_add(u, id, UI_ROLE_TEXT_FIELD, x, y, w, h, placeholder);
@@ -498,6 +542,9 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
   }
   ty = y + (h - (f->ascent + f->descent)) * 0.5f;
   cv_clip_push(u->cv, x + 8.0f, y, w - 16.0f, h);
+  if (u->focus == id && u->sel_all && buf[0]) /* the selection, behind the text */
+    cv_rect(u->cv, x + 11.0f, ty - 1.0f, vt_text_width(u->cv->fonts, font, buf) + 2.0f,
+            f->ascent + f->descent + 2.0f, HARC_RADIUS_FLOOR, ui_fade(u->th.accent, 0.3f));
   if (buf[0]) cv_text(u->cv, font, x + 12.0f, ty, buf, u->th.text);
   else if (placeholder && u->focus != id)
     cv_text(u->cv, font, x + 12.0f, ty, placeholder, u->th.text_3);

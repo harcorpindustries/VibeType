@@ -46,6 +46,7 @@ AccessKit has no library for Linux on 64-bit ARM, so that build has no screen-re
 - **Enter** or **Space** presses a button or flips a switch.
 - **Left** and **Right** move a slider or a segmented control. **Home** and **End** take a slider to its ends.
 - **Esc** closes a panel, or leaves the controls.
+- Every command also has a menu item and most have a shortcut: the macOS menu bar, or the top bar's menu on Windows and Linux (**F10**, then **Up**, **Down** and **Enter**). See the guide's [Menus and shortcuts](guide.md#menus-and-shortcuts).
 - On **Practice** and the **speed test**, the keyboard types into the test, and Tab keeps its meaning there (a new test, repeat).
   **Shift+Tab** moves to the controls and **Esc** goes back to typing, so the keyboard is never trapped.
 
