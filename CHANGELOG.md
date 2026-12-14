@@ -8,6 +8,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-14
+
 ### Changed
 
 - The window is sized for a desktop. Every element is drawn at a zoom that follows the window's size: the default window shows 13.6 px text and 35 px controls in place of Harc Design's touch sizes (17 px and 44 px), smaller windows draw a little smaller and large ones a little larger. The window can now be made smaller (735 × 480).
@@ -489,7 +491,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 - First release: the chord engine, the service, the command line, the installers and the window.
 
-[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.20.3...HEAD
+[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/harcorpindustries/VibeType/compare/v0.20.3...v0.21.0
 [0.20.3]: https://github.com/harcorpindustries/VibeType/compare/v0.20.2...v0.20.3
 [0.20.2]: https://github.com/harcorpindustries/VibeType/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/harcorpindustries/VibeType/compare/v0.20.0...v0.20.1
