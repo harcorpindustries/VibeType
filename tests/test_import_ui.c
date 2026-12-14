@@ -191,9 +191,9 @@ int main(void) {
   t += 1.0;
   frame(a, t); /* the page has settled */
   /* first row: the list starts below the add form, which starts under
-   * the top bar; x is 37 px from the right edge of the content, which
-   * ends 28 px from the window's */
-  click(a, t, W - 28.0f - 37.0f, VT_UI_PAGE_TOP + VT_UI_FORM_H + 16.0f + 50.0f + 20.0f);
+   * the top bar; the x is 17 px from the right edge of the content (the
+   * page, which has no card, ends 28 px from the window's) */
+  click(a, t, W - 28.0f - 17.0f, VT_UI_PAGE_TOP + VT_UI_FORM_H + 16.0f + 50.0f + 20.0f);
   VT_CHECK_EQ_INT(a->dict.n_entries, 2);
   VT_CHECK(strstr(a->undo_msg, "Removed t+h+e") != NULL);
   VT_CHECK(!same_file(path, orig));
