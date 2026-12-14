@@ -8,6 +8,16 @@ cases. Then find your problem below.
 Run `vibetype start`. If it does not start,
 `vibetype doctor` shows what is missing.
 
+## The window does not open
+
+Chords keep working without the window: it is a separate program.
+
+- **Windows, VibeType 0.20.0 or 0.20.1:** these versions needed a file from
+  Microsoft's Visual C++ runtime that not every PC has (`VCRUNTIME140_1.dll`),
+  so the window could not start. Run `vibetype update`.
+- **macOS, VibeType 0.20.0:** the window opened hidden behind other apps. Quit
+  the hidden copies with `pkill -x vibetype-ui`, then run `vibetype update`.
+
 ## macOS: Chords work in the VibeType window but not in other apps
 
 Run

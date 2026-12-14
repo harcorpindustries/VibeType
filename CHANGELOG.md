@@ -8,6 +8,10 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows the window starts again on PCs without the Visual C++ 2019 or later runtime. In 0.20.0 and 0.20.1 it needed `VCRUNTIME140_1.dll`, which only that runtime installs, so it could not start. CI now checks that every Windows program needs only DLLs that Windows itself has.
+
 ## [0.20.1] - 2026-12-14
 
 ### Changed

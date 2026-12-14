@@ -185,7 +185,11 @@ target_include_directories(vt_harfbuzz SYSTEM PUBLIC ${harfbuzz_SOURCE_DIR}/src)
 set_target_properties(vt_harfbuzz PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON
   CXX_EXTENSIONS OFF INTERPROCEDURAL_OPTIMIZATION OFF)
 if(MSVC)
-  target_compile_options(vt_harfbuzz PRIVATE /W0 /bigobj /utf-8)
+  # /d2FH4-: the older C++ exception handling, in VCRUNTIME140.dll. The
+  # default (FH4) needs VCRUNTIME140_1.dll, which only the Visual C++
+  # 2019+ redistributable installs; without it the window cannot start
+  # (tools/check_pe_imports.py guards this).
+  target_compile_options(vt_harfbuzz PRIVATE /W0 /bigobj /utf-8 /d2FH4-)
 else()
   target_compile_options(vt_harfbuzz PRIVATE -w -fno-exceptions -fno-rtti
     -fno-threadsafe-statics -fvisibility-inlines-hidden)

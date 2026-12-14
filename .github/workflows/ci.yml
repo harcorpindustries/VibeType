@@ -42,6 +42,11 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
+      - name: Windows programs need only DLLs every PC has
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tools/check_pe_imports.py $(find build -name 'vibetype*.exe' -path '*Release*')
+
       - name: Test (end-to-end input)
         env:
           VT_E2E_REQUIRED: ${{ matrix.os == 'windows-latest' && '1' || '' }}

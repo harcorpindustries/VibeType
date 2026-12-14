@@ -42,6 +42,10 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -E e2e
+      - name: Windows programs need only DLLs every PC has
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tools/check_pe_imports.py $(find build -name 'vibetype*.exe' -path '*Release*')
       - name: Signing certificate (macOS)
         if: runner.os == 'macOS'
         env:
