@@ -1283,6 +1283,15 @@ float vt_app_transparency(const vt_app *a) {
   return a->see_through ? a->transparency / 100.0f : 0.0f;
 }
 
+float vt_ui_zoom(float w, float h) {
+  float z = w / VT_UI_ZOOM_REF_W;
+  if (h / VT_UI_ZOOM_REF_H < z) z = h / VT_UI_ZOOM_REF_H;
+  z = floorf(z / VT_UI_ZOOM_STEP + 1e-3f) * VT_UI_ZOOM_STEP;
+  if (!(z >= VT_UI_ZOOM_MIN)) z = VT_UI_ZOOM_MIN; /* also catches NaN */
+  if (z > VT_UI_ZOOM_MAX) z = VT_UI_ZOOM_MAX;
+  return z;
+}
+
 float vt_app_glass_floor(const vt_app *a) {
   /* Glass on a solid window is drawn at full strength; the more
    * transparent the window, the more the desktop behind comes through the

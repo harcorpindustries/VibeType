@@ -17,9 +17,12 @@
 #include "vibetype/platform.h"
 #include "vt_png.h"
 
-#define LW ((float)VT_UI_DEFAULT_WIDTH)
-#define LH ((float)VT_UI_DEFAULT_HEIGHT)
-#define SCALE 2.0f
+/* The default window on a 2x display, at its desktop zoom (vt_ui_zoom):
+ * LW x LH layout pixels, drawn at SCALE device pixels each. */
+#define ZOOM vt_ui_zoom((float)VT_UI_DEFAULT_WIDTH, (float)VT_UI_DEFAULT_HEIGHT)
+#define LW ((float)VT_UI_DEFAULT_WIDTH / ZOOM)
+#define LH ((float)VT_UI_DEFAULT_HEIGHT / ZOOM)
+#define SCALE (2.0f * ZOOM)
 
 static vt_gpu g_gpu;
 static vt_fonts g_fonts;
@@ -34,7 +37,7 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 static void shot(vt_app *a, const char *dir, const char *name, float mx, float my) {
   vt_ui_input in;
   char path[1200];
-  uint32_t w = (uint32_t)(LW * SCALE), h = (uint32_t)(LH * SCALE);
+  uint32_t w = (uint32_t)(LW * SCALE + 0.5f), h = (uint32_t)(LH * SCALE + 0.5f);
   memset(&in, 0, sizeof(in));
   in.mx = mx;
   in.my = my;
@@ -96,7 +99,7 @@ int main(int argc, char **argv) {
     (void)fprintf(stderr, "no GPU: %s\n", err);
     return 1;
   }
-  g_img = (uint8_t *)malloc((size_t)(LW * SCALE) * (size_t)(LH * SCALE) * 4u);
+  g_img = (uint8_t *)malloc((size_t)(LW * SCALE + 0.5f) * (size_t)(LH * SCALE + 0.5f) * 4u);
   if (!g_img || vt_fonts_build_from(&g_fonts, SCALE, VT_FONTS_BUILTIN) != 0) return 1;
   vt_gpu_use_fonts(&g_gpu, &g_fonts);
   g_cv.fonts = &g_fonts;

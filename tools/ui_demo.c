@@ -28,9 +28,12 @@
 #include "vibetype/keys.h"
 #include "vibetype/platform.h"
 
-#define LW ((float)VT_UI_DEFAULT_WIDTH)
-#define LH ((float)VT_UI_DEFAULT_HEIGHT)
-#define SCALE 2.0f
+/* The default window on a 2x display, at its desktop zoom (vt_ui_zoom):
+ * LW x LH layout pixels, drawn at SCALE device pixels each. */
+#define ZOOM vt_ui_zoom((float)VT_UI_DEFAULT_WIDTH, (float)VT_UI_DEFAULT_HEIGHT)
+#define LW ((float)VT_UI_DEFAULT_WIDTH / ZOOM)
+#define LH ((float)VT_UI_DEFAULT_HEIGHT / ZOOM)
+#define SCALE (2.0f * ZOOM)
 #define FPS 15.0
 
 static vt_gpu g_gpu;
@@ -50,7 +53,7 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 /* One frame at the current time, with any text typed since the last one. */
 static void frame_text(vt_app *a, const char *text) {
   vt_ui_input in;
-  uint32_t w = (uint32_t)(LW * SCALE), h = (uint32_t)(LH * SCALE);
+  uint32_t w = (uint32_t)(LW * SCALE + 0.5f), h = (uint32_t)(LH * SCALE + 0.5f);
   vt_gpu_frame f;
   memset(&in, 0, sizeof(in));
   in.mx = g_mx;
@@ -216,7 +219,7 @@ int main(int argc, char **argv) {
       "[[sequence]]\nkeys = \"; g c\"\naction = \"shell\"\ncommand = \"git commit\"\n";
   const char *out = argc > 1 ? argv[1] : "demo-work";
   if (argc > 1 && !strcmp(argv[1], "--size")) {
-    printf("%dx%d\n", (int)(LW * SCALE), (int)(LH * SCALE));
+    printf("%dx%d\n", (int)(LW * SCALE + 0.5f), (int)(LH * SCALE + 0.5f));
     return 0;
   }
   if (argc > 1 && !strcmp(argv[1], "--fps")) {
@@ -235,7 +238,7 @@ int main(int argc, char **argv) {
     (void)fprintf(stderr, "no GPU: %s\n", err);
     return 1;
   }
-  g_img = (uint8_t *)malloc((size_t)(LW * SCALE) * (size_t)(LH * SCALE) * 4u);
+  g_img = (uint8_t *)malloc((size_t)(LW * SCALE + 0.5f) * (size_t)(LH * SCALE + 0.5f) * 4u);
   if (!g_img || vt_fonts_build_from(&g_fonts, SCALE, VT_FONTS_BUILTIN) != 0) return 1;
   vt_gpu_use_fonts(&g_gpu, &g_fonts);
   g_cv.fonts = &g_fonts;

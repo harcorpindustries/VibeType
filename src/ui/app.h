@@ -15,12 +15,34 @@
 
 #include "commands.h" /* the pages (VT_SCREEN_*) and commands (VT_CMD_*) */
 
-/* Smallest window the pages are laid out for, in logical pixels. */
+/* Smallest layout the pages are drawn for, in logical pixels (Harc's
+ * units: 17 px text, 44 px controls). */
 #define VT_UI_MIN_WIDTH 980
 #define VT_UI_MIN_HEIGHT 640
-/* The default window (Harc Design's 17 px text needs the room). */
+/* The default window, in the system's points. */
 #define VT_UI_DEFAULT_WIDTH 1280
 #define VT_UI_DEFAULT_HEIGHT 840
+
+/* Desktop zoom. Harc's sizes are made for touch; on a desktop, every
+ * element is drawn at a zoom that follows the window's size: a window of
+ * VT_UI_ZOOM_REF_W x VT_UI_ZOOM_REF_H points (or larger) draws at
+ * VT_UI_ZOOM_MAX, smaller windows draw smaller, down to VT_UI_ZOOM_MIN.
+ * The default window draws at 0.8: 13.6 px body text and 35 px controls,
+ * which is what desktop systems use (macOS 13 pt, Windows 14 px), and
+ * still above WCAG 2.2's 24 px target minimum. The zoom moves in steps of
+ * VT_UI_ZOOM_STEP so text is not rebuilt on every pixel of a resize. */
+#define VT_UI_ZOOM_REF_W 1600.0f
+#define VT_UI_ZOOM_REF_H 1050.0f
+#define VT_UI_ZOOM_MIN 0.75f
+#define VT_UI_ZOOM_MAX 0.9f
+#define VT_UI_ZOOM_STEP 0.05f
+/* The smallest window, in points: the smallest layout at the smallest zoom. */
+#define VT_UI_MIN_WINDOW_W 735
+#define VT_UI_MIN_WINDOW_H 480
+
+/* The zoom for a window of w x h points. Layout is then w / zoom by
+ * h / zoom logical pixels, drawn at the display scale times the zoom. */
+float vt_ui_zoom(float w, float h);
 /* Harc's top bar, and where the pages start below it. */
 #define VT_UI_BAR_H 64.0f
 #define VT_UI_PAGE_TOP (VT_UI_BAR_H + 8.0f)
