@@ -58,6 +58,24 @@ jobs:
             if ($hits) { "== $($_.FullName)"; $hits | Select-Object -First 3 }
           }
 
+      - name: The window starts and keeps running (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse build -Filter vibetype-ui.exe | Where-Object { $_.FullName -match '\\Release\\' } | Select-Object -First 1
+          $cfg = Join-Path $env:RUNNER_TEMP 'vt-ui-smoke'
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--config', (Join-Path $cfg 'config.toml') `
+                 -RedirectStandardError (Join-Path $cfg 'stderr.txt') -RedirectStandardOutput (Join-Path $cfg 'stdout.txt') -PassThru
+          Start-Sleep -Seconds 20
+          $alive = -not $p.HasExited
+          Get-Content (Join-Path $cfg 'stderr.txt') -ErrorAction SilentlyContinue
+          if ($alive) { Stop-Process -Id $p.Id; "vibetype-ui.exe ran for 20 s"; exit 0 }
+          "vibetype-ui.exe stopped with exit code 0x{0:X8}" -f $p.ExitCode
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error','Windows Error Reporting' } -MaxEvents 5 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'vibetype-ui' } | ForEach-Object { $_.Message }
+          exit 1
+
       - name: Test (end-to-end input)
         env:
           VT_E2E_REQUIRED: ${{ matrix.os == 'windows-latest' && '1' || '' }}
