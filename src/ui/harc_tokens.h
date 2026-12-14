@@ -28,6 +28,8 @@
 #define HARC_MATERIAL_LENS_TINT HARC_RGBA(0x00, 0x00, 0x00, 0x99) /* Darkens what is behind a lens (60% black). */
 #define HARC_MATERIAL_LENS_OVERLAY_TINT HARC_RGBA(0x00, 0x00, 0x00, 0x99) /* Behind menus, sheets, alerts and toasts. */
 #define HARC_MATERIAL_LENS_PAGE_TINT HARC_RGBA(0x00, 0x00, 0x00, 0xD1) /* Behind the whole page when the window is see-through (82% black). */
+#define HARC_MATERIAL_RIM_EDGE HARC_RGBA(0xFF, 0xFF, 0xFF, 0x16)
+#define HARC_MATERIAL_RIM_EDGE_ACTIVE HARC_RGBA(0xFF, 0xFF, 0xFF, 0x73)
 #define HARC_MATERIAL_BLUR_LENS 6.0f
 #define HARC_MATERIAL_BLUR_OVERLAY 12.0f
 #define HARC_MATERIAL_BLUR_PAGE 28.0f

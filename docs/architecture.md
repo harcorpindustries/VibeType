@@ -165,4 +165,4 @@ The chord file is `~/.config/vibetype/chords.toml` on every system (Windows: `%U
 | AD-3 | Keys identified by physical position (HID usages) | Chords work with any keyboard layout |
 | AD-4 | A plain TOML chord file, reloaded when it changes | It can be edited by hand, kept in version control and shared |
 | AD-5 | Always on, with no pause | A tool that is sometimes off is unpredictable. Per-app exceptions cover games and the like |
-| AD-6 | Harc Design for the window, with no rim and no switch border | The Harcorp Industries design system, with VibeType's own rules (see [DESIGN.md](../DESIGN.md#harc-design)) |
+| AD-6 | Harc Design for the window, with rim glass, no switch border and a desktop zoom | The Harcorp Industries design system, with VibeType's own rules (see [DESIGN.md](../DESIGN.md#harc-design)) |

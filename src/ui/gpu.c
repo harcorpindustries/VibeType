@@ -12,7 +12,7 @@
  * glass sees snapshot B (backdrop and page). Each snapshot comes sharp and
  * blurred. */
 static const char k_shader_head[] =
-    "struct U { size: vec2<f32>, pad: vec2<f32>, flags: vec4<f32> };\n"
+    "struct U { size: vec2<f32>, px: vec2<f32>, flags: vec4<f32> };\n"
     "@group(0) @binding(0) var<uniform> u: U;\n"
     "@group(0) @binding(1) var atlas: texture_2d<f32>;\n"
     "@group(0) @binding(2) var samp: sampler;\n"
@@ -54,17 +54,29 @@ static const char k_shader_head[] =
     "  return smin(d, box(p - m.xy, m.zw, r), max(k, 0.5));\n"
     "}\n"
     /* Harc Design's lens (design/tokens.json, material.lens): what lies
-     * beneath, blurred (frost 0 = sharp, 1 = fully blurred), darkened by
-     * the lens tint (60% black), then the lens's own fill (the tint
-     * argument: 10% white, more on hover). No refraction, no edge light
-     * and no rim: VibeType draws no rim on glass. */
+     * beneath, bent at the rim, blurred (frost 0 = sharp, 1 = fully
+     * blurred), darkened by the lens tint (60% black), then the lens's own
+     * fill (the tint argument: 10% white, more on hover). The rim's edge
+     * light is drawn over it (VT_KIND_RIM).
+     *
+     * The bending is Harc's rg-lens filter: a displacement map over the
+     * lens's box that is flat in the middle and ramps over the outer 9% of
+     * each side, moving what is seen by up to 17 px (scale 34) inwards at
+     * the edge, so the background seems to curve round the glass. */
+    "fn rim_bend(t: f32) -> f32 {\n"
+    "  if (t < 0.09) { return mix(0.5, 0.0, t / 0.09); }\n"
+    "  if (t > 0.91) { return mix(0.0, -0.5, (t - 0.91) / 0.09); }\n"
+    "  return 0.0;\n"
+    "}\n"
     "";
 static const char k_shader_glass[] =
     "fn glass(snap: texture_2d<f32>, blur: texture_2d<f32>, pos: vec2<f32>, local: vec2<f32>,\n"
     "         b: vec2<f32>, r: f32, tint: vec4<f32>, frost: f32, d: f32, m: vec4<f32>,\n"
-    "         mk: f32) -> vec4<f32> {\n"
+    "         mk: f32, bends: f32) -> vec4<f32> {\n"
     "  let lens_tint = 0.6;\n" /* material.lens.tint: #00000099 */
-    "  let uv = pos / u.size;\n"
+    "  let box01 = (local + b) / max(2.0 * b, vec2<f32>(1.0, 1.0));\n"
+    "  let bend = vec2<f32>(rim_bend(box01.x), rim_bend(box01.y)) * 34.0 * u.px.x * bends;\n"
+    "  let uv = (pos + bend) / u.size;\n"
     "  let sharp = textureSampleLevel(snap, samp, uv, 0.0);\n"
     "  let soft = textureSampleLevel(blur, samp, uv, 0.0);\n"
     "  let c = mix(sharp, soft, clamp(frost, 0.0, 1.0));\n"
@@ -91,18 +103,34 @@ static const char k_shader_fs[] =
     "    a = pow(clamp(1.0 - len, 0.0, 1.0), 2.0);\n"
     "  } else if (k > 2.5 && k < 3.5) {\n"
     "    let g = glass(snap_a, blur_a, i.pos.xy, i.local, i.half_size, i.params.x, i.color, i.uv.x, d,\n"
-    "                  i.merge, i.uv.y);\n"
+    "                  i.merge, i.uv.y, 1.0);\n"
     "    return vec4<f32>(g.rgb, g.a * shape);\n"
     "  } else if (k > 3.5 && k < 4.5) {\n"
     "    a = shape * clamp(0.5 + d + i.uv.x, 0.0, 1.0);\n"
     "  } else if (k > 4.5 && k < 5.5) {\n"
+    /* floating glass (menus, sheets, toasts): Harc's overlays blur
+     * without bending */
     "    let g = glass(snap_b, blur_b, i.pos.xy, i.local, i.half_size, i.params.x, i.color, i.uv.x, d,\n"
-    "                  i.merge, i.uv.y);\n"
+    "                  i.merge, i.uv.y, 0.0);\n"
     "    return vec4<f32>(g.rgb, g.a * shape);\n"
-    "  } else if (k > 5.5) {\n"
+    "  } else if (k > 5.5 && k < 6.5) {\n"
     /* shadow: the shape's edge, softened over u pixels each way */
     "    let s = max(i.uv.x, 1.0);\n"
     "    a = 1.0 - smoothstep(-s, s, d);\n"
+    "  } else if (k > 6.5) {\n"
+    /* rim glass: Harc's inset 0 0 2px edge (u: the blur), lit by a light
+     * at the top left. The edge facing the light shines (up to 6x the
+     * rim colour), the far edge catches a little of it back (2x), and the
+     * sides keep the plain rim. */
+    "    let s = max(i.uv.x, 1.0);\n"
+    "    let q = abs(i.local) - i.half_size + vec2<f32>(i.params.x, i.params.x);\n"
+    "    var nrm = sign(i.local) * max(q, vec2<f32>(0.0, 0.0));\n"
+    "    if (max(q.x, q.y) <= 0.0) {\n"
+    "      nrm = select(vec2<f32>(0.0, sign(i.local.y)), vec2<f32>(sign(i.local.x), 0.0), q.x > q.y);\n"
+    "    }\n"
+    "    let l = dot(normalize(nrm + vec2<f32>(0.00001, 0.00001)), vec2<f32>(-0.7071, -0.7071));\n"
+    "    let lit = 1.0 + 5.0 * max(l, 0.0) + 1.0 * max(-l, 0.0);\n"
+    "    return vec4<f32>(i.color.rgb, min(i.color.a * lit, 1.0) * shape * smoothstep(-s, s, d));\n"
     "  }\n"
     "  return vec4<f32>(i.color.rgb, i.color.a * a);\n"
     "}\n";
@@ -710,7 +738,8 @@ static void upload(vt_gpu *g, const vt_vertex *verts, uint32_t nverts, uint32_t 
   uint64_t need = (uint64_t)nverts * sizeof(vt_vertex);
   u[0] = (float)w;
   u[1] = (float)h;
-  u[2] = u[3] = 0.0f;
+  u[2] = f->scale > 0.0f ? f->scale : 1.0f;
+  u[3] = 0.0f;
   u[4] = f->transparent ? 1.0f : 0.0f;
   u[5] = f->glass_floor;
   u[6] = u[7] = 0.0f;

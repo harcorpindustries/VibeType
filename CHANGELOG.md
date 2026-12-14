@@ -8,6 +8,12 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+### Changed
+
+- The window is sized for a desktop. Every element is drawn at a zoom that follows the window's size: the default window shows 13.6 px text and 35 px controls in place of Harc Design's touch sizes (17 px and 44 px), smaller windows draw a little smaller and large ones a little larger. The window can now be made smaller (735 × 480).
+- Rim glass is back: every lens, dialog and menu has a soft inner edge light, lit from the top left, and lenses on the page bend the background round their edges. Text fields sharpen their rim while you type, as in Harc Design. Switches still have no border.
+- Home, Chords, Practice, Stats and Settings no longer put each section in a card: sections sit on the page under their headings, lined up with the page's edge.
+
 ## [0.20.3] - 2026-12-14
 
 ### Fixed

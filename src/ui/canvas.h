@@ -57,10 +57,12 @@ void cv_rect(vt_canvas *c, float x, float y, float w, float h, float radius, uin
 /* Rounded border of thickness t. */
 void cv_frame(vt_canvas *c, float x, float y, float w, float h, float radius, float t,
               uint32_t color);
-/* Liquid glass: what lies beneath, seen through a slab of glass whose
- * rounded edge bends it like a lens, lit along the rim. tint: colour mixed
- * in by its alpha (more over bright content, so text stays readable). On
- * the page it shows the backdrop; on the floating layer, everything. */
+/* Harc's rim: a soft light just inside the shape's edge (CSS inset 0 0 2px).
+ * Every lens gets one; switches, segments, sliders, bars and fields too. */
+void cv_rim(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t color);
+/* Harc's lens: what lies beneath, blurred and darkened, bent at the edge
+ * (page lenses only), with its rim. tint: the lens's fill, mixed in by its
+ * alpha. On the page it shows the backdrop; on the floating layer, everything. */
 void cv_glass(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint);
 /* frost: 0 = clear glass, 1 = fully frosted (blurred). */
 void cv_glass_ex(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint,

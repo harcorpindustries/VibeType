@@ -202,6 +202,7 @@ static void system_blur(GLFWwindow *win, int see_through) {
 static vt_app g_app;
 static vt_ui_input g_in;
 static int g_redraw = 1;
+static float g_zoom = 1.0f; /* desktop zoom (vt_ui_zoom): points per logical pixel */
 static GLFWwindow *g_win;
 static int g_in_dialog; /* a file dialog is up: the window takes no input */
 
@@ -382,8 +383,8 @@ static void on_mouse(GLFWwindow *w, int button, int action, int mods) {
 
 static void on_cursor(GLFWwindow *w, double x, double y) {
   (void)w;
-  g_in.mx = (float)x;
-  g_in.my = (float)y;
+  g_in.mx = (float)x / g_zoom; /* the pointer, in layout pixels */
+  g_in.my = (float)y / g_zoom;
   g_redraw = 1;
 }
 
@@ -480,7 +481,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   /* The smallest size every page is laid out for (taller pages scroll). */
-  glfwSetWindowSizeLimits(win, VT_UI_MIN_WIDTH, VT_UI_MIN_HEIGHT, GLFW_DONT_CARE, GLFW_DONT_CARE);
+  glfwSetWindowSizeLimits(win, VT_UI_MIN_WINDOW_W, VT_UI_MIN_WINDOW_H, GLFW_DONT_CARE, GLFW_DONT_CARE);
   if (make_surface(win, &gpu, see, err, sizeof(err)) != 0) {
     (void)fprintf(stderr, "graphics: %s\n", err);
     glfwDestroyWindow(win);
@@ -529,7 +530,7 @@ int main(int argc, char **argv) {
   ibeam = glfwCreateStandardCursor(GLFW_IBEAM_CURSOR);
   while (!glfwWindowShouldClose(win)) {
     int fbw, fbh, ww, wh;
-    float s;
+    float s, z, lw, lh;
     double now = glfwGetTime(), wake = vt_app_next_wakeup(&g_app);
     double timeout = wake - now;
     if (!g_redraw) {
@@ -549,7 +550,17 @@ int main(int argc, char **argv) {
     glfwGetFramebufferSize(win, &fbw, &fbh);
     glfwGetWindowSize(win, &ww, &wh);
     if (fbw <= 0 || fbh <= 0 || ww <= 0 || wh <= 0) continue;
-    s = (float)fbw / (float)ww;
+    /* desktop zoom: the layout is drawn smaller than Harc's touch sizes,
+     * by how big the window is (vt_ui_zoom) */
+    z = vt_ui_zoom((float)ww, (float)wh);
+    if (z != g_zoom) {
+      g_in.mx *= g_zoom / z; /* keep the pointer where it is */
+      g_in.my *= g_zoom / z;
+      g_zoom = z;
+    }
+    lw = (float)ww / z;
+    lh = (float)wh / z;
+    s = (float)fbw / (float)ww * z; /* device pixels per layout pixel */
     if (fabsf(s - scale) > 0.01f) {
       scale = s;
       if (vt_fonts_build(&fonts, scale) == 0) vt_gpu_use_fonts(&gpu, &fonts);
@@ -562,12 +573,12 @@ int main(int argc, char **argv) {
     if (g_app.ui.at.kind == UI_AT_NONE && vt_a11y_poll(a11y, &g_app.ui.at)) g_redraw = 1;
 
     g_in.time = glfwGetTime();
-    cv_begin(&cv, (float)ww, (float)wh, scale);
-    vt_app_frame(&g_app, &cv, &g_in, (float)ww, (float)wh);
+    cv_begin(&cv, lw, lh, scale);
+    vt_app_frame(&g_app, &cv, &g_in, lw, lh);
     if (a11y) {
       int wx, wy;
 #if defined(__APPLE__)
-      const float at_scale = 1.0f; /* macOS works in points */
+      const float at_scale = z; /* macOS works in points */
 #else
       const float at_scale = s; /* UI Automation and AT-SPI work in pixels */
 #endif
@@ -575,7 +586,7 @@ int main(int argc, char **argv) {
       vt_a11y_window_bounds(a11y, wx, wy, fbw, fbh, wx, wy, fbw, fbh);
       vt_a11y_window_focus(a11y, g_app.focused);
       vt_a11y_update(a11y, g_app.ui.nodes, g_app.ui.nnodes, g_app.ui.focus, g_app.title,
-                     at_scale, (float)ww, (float)wh);
+                     at_scale, lw, lh);
     }
     {
       vt_gpu_frame f;
@@ -584,6 +595,7 @@ int main(int argc, char **argv) {
       f.overlay_cmds = cv.overlay_cmds;
       f.transparent = g_app.see_through;
       f.glass_floor = vt_app_glass_floor(&g_app);
+      f.scale = scale;
       f.clear = g_app.see_through ? 0u : g_app.ui.th.bg;
       vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, &f);
     }

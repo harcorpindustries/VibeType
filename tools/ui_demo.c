@@ -28,9 +28,12 @@
 #include "vibetype/keys.h"
 #include "vibetype/platform.h"
 
-#define LW ((float)VT_UI_DEFAULT_WIDTH)
-#define LH ((float)VT_UI_DEFAULT_HEIGHT)
-#define SCALE 2.0f
+/* The default window on a 2x display, at its desktop zoom (vt_ui_zoom):
+ * LW x LH layout pixels, drawn at SCALE device pixels each. */
+#define ZOOM vt_ui_zoom((float)VT_UI_DEFAULT_WIDTH, (float)VT_UI_DEFAULT_HEIGHT)
+#define LW ((float)VT_UI_DEFAULT_WIDTH / ZOOM)
+#define LH ((float)VT_UI_DEFAULT_HEIGHT / ZOOM)
+#define SCALE (2.0f * ZOOM)
 #define FPS 15.0
 
 static vt_gpu g_gpu;
@@ -50,7 +53,7 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 /* One frame at the current time, with any text typed since the last one. */
 static void frame_text(vt_app *a, const char *text) {
   vt_ui_input in;
-  uint32_t w = (uint32_t)(LW * SCALE), h = (uint32_t)(LH * SCALE);
+  uint32_t w = (uint32_t)(LW * SCALE + 0.5f), h = (uint32_t)(LH * SCALE + 0.5f);
   vt_gpu_frame f;
   memset(&in, 0, sizeof(in));
   in.mx = g_mx;
@@ -67,6 +70,7 @@ static void frame_text(vt_app *a, const char *text) {
   cv_begin(&g_cv, LW, LH, SCALE);
   vt_app_frame(a, &g_cv, &in, LW, LH);
   memset(&f, 0, sizeof(f));
+  f.scale = SCALE;
   f.backdrop_cmds = g_cv.backdrop_cmds;
   f.overlay_cmds = g_cv.overlay_cmds;
   f.clear = a->ui.th.bg;
@@ -216,7 +220,7 @@ int main(int argc, char **argv) {
       "[[sequence]]\nkeys = \"; g c\"\naction = \"shell\"\ncommand = \"git commit\"\n";
   const char *out = argc > 1 ? argv[1] : "demo-work";
   if (argc > 1 && !strcmp(argv[1], "--size")) {
-    printf("%dx%d\n", (int)(LW * SCALE), (int)(LH * SCALE));
+    printf("%dx%d\n", (int)(LW * SCALE + 0.5f), (int)(LH * SCALE + 0.5f));
     return 0;
   }
   if (argc > 1 && !strcmp(argv[1], "--fps")) {
@@ -235,7 +239,7 @@ int main(int argc, char **argv) {
     (void)fprintf(stderr, "no GPU: %s\n", err);
     return 1;
   }
-  g_img = (uint8_t *)malloc((size_t)(LW * SCALE) * (size_t)(LH * SCALE) * 4u);
+  g_img = (uint8_t *)malloc((size_t)(LW * SCALE + 0.5f) * (size_t)(LH * SCALE + 0.5f) * 4u);
   if (!g_img || vt_fonts_build_from(&g_fonts, SCALE, VT_FONTS_BUILTIN) != 0) return 1;
   vt_gpu_use_fonts(&g_gpu, &g_fonts);
   g_cv.fonts = &g_fonts;
@@ -272,7 +276,7 @@ int main(int argc, char **argv) {
   type_into(a, a->f_keys, sizeof(a->f_keys), "c+l+;", 9.0);
   hold(a, 0.2);
   type_into(a, a->f_output, sizeof(a->f_output), "Can I call you back later?", 22.0);
-  g_mx = LW - 28.0f - 20.0f - 50.0f; /* the Add button: 100 px wide, ending 20 px inside the card */
+  g_mx = LW - 28.0f - 50.0f; /* the Add button: 100 px wide, ending at the page edge */
   g_my = VT_UI_PAGE_TOP + 56.0f + 22.0f; /* the middle of the 44 px row */
   hold(a, 0.5);
   g_click = 1;
