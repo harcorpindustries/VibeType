@@ -8,6 +8,10 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows the window stays open. In 0.20.2 it closed at once: the screen-reader support was attached after the window was shown, which Windows' accessibility layer does not allow. CI now starts the window on Windows and checks that it keeps running.
+
 ## [0.20.2] - 2026-12-14
 
 ### Fixed
