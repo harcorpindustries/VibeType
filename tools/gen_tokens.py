@@ -301,7 +301,7 @@ def header(tokens):
                 lines.append(f"#define {name}_{i}_COLOR HARC_RGBA(0x{r:02X}, 0x{g:02X}, 0x{b:02X}, 0x{a:02X})")
                 for k in ("offsetX", "offsetY", "blur", "spread"):
                     lines.append(f"#define {name}_{i}_{k.upper()} {fnum(layer[k]['value'])}")
-        # fontFamily: the window uses the system's interface font (step 4)
+        # fontFamily: the window embeds Inter (sans) and uses the system's monospace font
     lines += ["", "#endif", ""]
     return "\n".join(lines)
 

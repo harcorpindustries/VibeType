@@ -17,6 +17,8 @@ extern const unsigned char vt_font_sans_semi[];
 extern const size_t vt_font_sans_semi_size;
 extern const unsigned char vt_font_mono[];
 extern const size_t vt_font_mono_size;
+extern const unsigned char vt_font_inter[];
+extern const size_t vt_font_inter_size;
 extern const unsigned char vt_font_icons[];
 extern const size_t vt_font_icons_size;
 
@@ -450,7 +452,9 @@ int vt_fonts_build(vt_fonts *fs, float scale) {
 }
 
 int vt_fonts_build_from(vt_fonts *fs, float scale, int source) {
-  hb_blob_t *sys[3] = {NULL, NULL, NULL}, *builtin[5] = {NULL, NULL, NULL, NULL, NULL};
+  /* The main face for each style (sans, semibold, mono), then the
+   * built-in Noto fallbacks and the icons. */
+  hb_blob_t *sys[3] = {NULL, NULL, NULL}, *builtin[5] = {NULL, NULL, NULL, NULL, NULL}, *inter;
   int sys_index[3] = {0, 0, 0}, i, id = 0, rc = 0;
   vt_fonts_free(fs);
   fs->scale = scale < 1.0f ? 1.0f : scale;
@@ -477,13 +481,20 @@ int vt_fonts_build_from(vt_fonts *fs, float scale, int source) {
   atlas_reset(fs);
   builtin[3] = builtin_blob(3);
   builtin[4] = hb_blob_reference(builtin[3]);
+  /* Text is set in Inter, built in, at every weight (one variable font);
+   * monospace is the system's, or Noto Sans Mono. */
+  inter = hb_blob_create((const char *)vt_font_inter, (unsigned)vt_font_inter_size,
+                         HB_MEMORY_MODE_READONLY, NULL, NULL);
   for (i = 0; i < 3; i++) {
     builtin[i] = builtin_blob(i);
     (void)snprintf(fs->family[i], sizeof(fs->family[i]), "%s",
-                   i == 2 ? "Noto Sans Mono" : i == 1 ? "Noto Sans SemiBold" : "Noto Sans");
-    if (source == VT_FONTS_SYSTEM)
+                   i == 2 ? "Noto Sans Mono" : "Inter");
+    if (i == 2 && source == VT_FONTS_SYSTEM)
       sys[i] = system_blob(i, &sys_index[i], fs->family[i], sizeof(fs->family[i]));
+    else if (i < 2)
+      sys[i] = hb_blob_reference(inter);
   }
+  hb_blob_destroy(inter);
   for (i = 0; i < VT_FONT_COUNT && rc == 0; i++) {
     vt_font *f = &fs->f[i];
     int st = style_of(i);

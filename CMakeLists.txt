@@ -165,8 +165,8 @@ if(VT_BUILD_UI)
     src/ui/gpu.c src/ui/font.c src/ui/sysfont.c src/ui/canvas.c src/ui/ui.c src/ui/app.c
     src/ui/a11y.c
     src/ui/conflict_gpu.c
-    ${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_sans_semi.c ${VT_UI_GEN}/font_mono.c
-    ${VT_UI_GEN}/font_icons.c)
+    ${VT_UI_GEN}/font_inter.c ${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_sans_semi.c
+    ${VT_UI_GEN}/font_mono.c ${VT_UI_GEN}/font_icons.c)
   target_include_directories(vt_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
   target_link_libraries(vt_ui_core PUBLIC vt_service vt_wgpu vt_freetype vt_harfbuzz)
   if(VT_HAVE_ACCESSKIT)
@@ -181,7 +181,7 @@ if(VT_BUILD_UI)
   endif()
   vt_set_warnings(vt_ui_core)
   # Generated font arrays are data, not code worth warning about.
-  set_source_files_properties(${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_sans_semi.c
+  set_source_files_properties(${VT_UI_GEN}/font_inter.c ${VT_UI_GEN}/font_sans.c ${VT_UI_GEN}/font_sans_semi.c
     ${VT_UI_GEN}/font_mono.c ${VT_UI_GEN}/font_icons.c
     PROPERTIES COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>")
 

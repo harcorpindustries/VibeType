@@ -197,8 +197,9 @@ if(UNIX)
   target_link_libraries(vt_harfbuzz PUBLIC Threads::Threads)
 endif()
 
-# The built-in fonts (Noto), embedded as C arrays: used where the system's
-# fonts cannot be found or lack a character, and for reproducible images.
+# The built-in fonts, embedded as C arrays. Inter is the window's text
+# font; Noto fills in characters Inter lacks, and the monospace font where
+# the system has none.
 set(VT_UI_GEN ${CMAKE_BINARY_DIR}/ui_gen)
 file(MAKE_DIRECTORY ${VT_UI_GEN})
 set(_noto_commit 7a35fe3411ec512a8a0ed9f9e7ace74a24ea3444)
@@ -215,6 +216,11 @@ function(vt_download url dest sha)
   endif()
 endfunction()
 
+# Inter 4.1 (variable: weight and optical size), at the v4.1 tag's commit;
+# the same file as in the release's Inter-4.1.zip.
+set(_inter_commit e3a3d4c57d5ecc01453a575621882a384c1995a3)
+vt_download(https://raw.githubusercontent.com/rsms/inter/${_inter_commit}/docs/font-files/InterVariable.ttf
+  ${VT_UI_GEN}/InterVariable.ttf 4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf)
 vt_download(${_noto_base}/NotoSans/hinted/ttf/NotoSans-Regular.ttf
   ${VT_UI_GEN}/NotoSans-Regular.ttf 478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823)
 vt_download(${_noto_base}/NotoSans/hinted/ttf/NotoSans-SemiBold.ttf
@@ -234,6 +240,7 @@ function(vt_embed_file input name output)
       "#include <stddef.h>\nconst unsigned char ${name}[] = {\n${bytes}0x00};\nconst size_t ${name}_size = ${size};\n")
   endif()
 endfunction()
+vt_embed_file(${VT_UI_GEN}/InterVariable.ttf vt_font_inter ${VT_UI_GEN}/font_inter.c)
 vt_embed_file(${VT_UI_GEN}/NotoSans-Regular.ttf vt_font_sans ${VT_UI_GEN}/font_sans.c)
 vt_embed_file(${VT_UI_GEN}/NotoSans-SemiBold.ttf vt_font_sans_semi ${VT_UI_GEN}/font_sans_semi.c)
 vt_embed_file(${VT_UI_GEN}/NotoSansMono-Regular.ttf vt_font_mono ${VT_UI_GEN}/font_mono.c)

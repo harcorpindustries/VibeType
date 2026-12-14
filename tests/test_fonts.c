@@ -27,6 +27,12 @@ int main(void) {
   VT_CHECK(g_fs.f[VT_FONT_TITLE].size == HARC_TYPE_TITLE1_SIZE);
   VT_CHECK(g_fs.f[VT_FONT_BUTTON].size == HARC_TYPE_HEADLINE_SIZE);
   VT_CHECK(g_fs.f[VT_FONT_BODY].track < 0 && g_fs.f[VT_FONT_MONO].track == 0);
+  /* Text is set in Inter, with Noto behind it for missing characters; the
+   * one variable font gives each style its weight (semibold sets wider). */
+  VT_CHECK(strcmp(g_fs.family[0], "Inter") == 0 && strcmp(g_fs.family[1], "Inter") == 0);
+  VT_CHECK_EQ_INT(g_fs.f[VT_FONT_BODY].nfaces, 2);
+  VT_CHECK(vt_text_width(&g_fs, VT_FONT_BUTTON, "VibeType chords") >
+           vt_text_width(&g_fs, VT_FONT_BODY, "VibeType chords"));
 
   /* Widths: nothing is 0; text is the sum of its parts, less kerning. */
   VT_CHECK(vt_text_width(&g_fs, VT_FONT_BODY, "") == 0.0f);

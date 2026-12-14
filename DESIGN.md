@@ -78,7 +78,7 @@ Values are from Harc Design as published on 2026-12-13.
 | Colour, action | Tint (primary) `#ffffff`, with black text on it. One filled button per screen |
 | Colour, status | Red `#ff453a` (destructive fill `#d70015`). Green `#30d158`. Orange `#ff9f0a`. Blue `#0a84ff`. Used for status only, never as decoration |
 | Lens (glass) | Fill: white at 10% (14% strong, 20% pressed). Tint: black at 60%. Blur: 2 px (6 px fallback). Shadow `0 14px 34px -10px` black at 70%, plus `0 2px 6px` black at 30%. Overlays: black at 60% tint, 12 px blur. Full page: black at 82% tint, 28 px blur |
-| Type | The system font: San Francisco on macOS, Segoe UI Variable on Windows, the desktop's interface font on Linux. Noto Sans is the fallback. Sizes and line heights: large title 34/41, title 1 28/34, title 2 22/28, title 3 20/25, headline 17/22 semibold, body 17/22, callout 16/21, subhead 15/20, footnote 13/18, caption 12/16 (all in px). Letter spacing −0.022 em |
+| Type | Inter 4.1, built in, on every system (one variable font: the weight and optical size are set for each style). Monospace text uses the system's monospace font. Noto Sans fills in characters Inter lacks. Sizes and line heights: large title 34/41, title 1 28/34, title 2 22/28, title 3 20/25, headline 17/22 semibold, body 17/22, callout 16/21, subhead 15/20, footnote 13/18, caption 12/16 (all in px). Letter spacing −0.022 em |
 | Spacing | A 4 pt grid: 4, 8, 12, 16, 20, 24, 32, 40 px. 16 px between containers; 32 to 64 px between sections |
 | Targets | 44 px; 52 px large; 34 px small, with at least 44 px of effective area around it; at least 8 px between targets |
 | Radius | 2, 4, 6, 8, 10, 12 px, never rounder. Buttons 8, 10 or 12 px (small, regular, large). Containers 12 px. Fully round only for switches and sliders. A nested corner uses the parent's radius minus the inset |
@@ -143,7 +143,7 @@ The move to Harc Design and the standards in the registry is delivered in nine s
 3. Design tokens: Harc Design tokens in the W3C format, a generated C header, and a CI check against typed-in values.
 4. Renderer and text, in two parts:
    - 4a: the lens without a rim, the flat canvas, Harc's lens shadow and focus ring, spring motion, and the system's reduced-motion setting on all three systems.
-   - 4b: the system's interface fonts, shaped by HarfBuzz and drawn by FreeType, with the built-in Noto fonts as the fallback.
+   - 4b: the system's interface fonts, shaped by HarfBuzz and drawn by FreeType, with the built-in Noto fonts as the fallback. (Since 0.20.1 the text font is Inter, built in.)
 5. Components: every control above, and the Material Symbols icons.
 6. Screens: every page rebuilt on the components, with the text rewritten to Harc Design's writing rules.
 7. Accessibility: AccessKit and the accessibility test suite.
