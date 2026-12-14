@@ -8,6 +8,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-14
+
 ### Changed
 
 - Text is set in Inter on every system, built into VibeType, in place of the system's interface font. Inter is one variable font, so every Harc weight is exact, and its optical size follows the text size. Monospace text keeps the system's monospace font.
@@ -469,7 +471,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 - First release: the chord engine, the service, the command line, the installers and the window.
 
-[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/harcorpindustries/VibeType/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/harcorpindustries/VibeType/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/harcorpindustries/VibeType/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/harcorpindustries/VibeType/compare/v0.18.0...v0.19.0
