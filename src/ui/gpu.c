@@ -118,9 +118,19 @@ static const char k_shader_fs[] =
     "    let s = max(i.uv.x, 1.0);\n"
     "    a = 1.0 - smoothstep(-s, s, d);\n"
     "  } else if (k > 6.5) {\n"
-    /* rim: CSS inset 0 0 2px, light at the edge fading inwards */
+    /* rim glass: Harc's inset 0 0 2px edge (u: the blur), lit by a light
+     * at the top left. The edge facing the light shines (up to 6x the
+     * rim colour), the far edge catches a little of it back (2x), and the
+     * sides keep the plain rim. */
     "    let s = max(i.uv.x, 1.0);\n"
-    "    a = shape * smoothstep(-s, s, d);\n"
+    "    let q = abs(i.local) - i.half_size + vec2<f32>(i.params.x, i.params.x);\n"
+    "    var nrm = sign(i.local) * max(q, vec2<f32>(0.0, 0.0));\n"
+    "    if (max(q.x, q.y) <= 0.0) {\n"
+    "      nrm = select(vec2<f32>(0.0, sign(i.local.y)), vec2<f32>(sign(i.local.x), 0.0), q.x > q.y);\n"
+    "    }\n"
+    "    let l = dot(normalize(nrm + vec2<f32>(0.00001, 0.00001)), vec2<f32>(-0.7071, -0.7071));\n"
+    "    let lit = 1.0 + 5.0 * max(l, 0.0) + 1.0 * max(-l, 0.0);\n"
+    "    return vec4<f32>(i.color.rgb, min(i.color.a * lit, 1.0) * shape * smoothstep(-s, s, d));\n"
     "  }\n"
     "  return vec4<f32>(i.color.rgb, i.color.a * a);\n"
     "}\n";

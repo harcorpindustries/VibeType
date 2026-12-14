@@ -64,7 +64,7 @@ Its tokens are the only source of colour, type (size, weight and letter spacing)
 These rules were set for VibeType by Harcorp Industries. Where they differ from the Harc Design site, these win.
 
 1. **Switches have no border.** Harc Design draws a 2 px inner edge on the switch track. VibeType's switch track is a flat fill with no edge at all.
-2. **Rim glass, with no border around it.** Every lens has Harc Design's rim: a soft inner edge light (`material.rim.edge`, an inset 2 px blur) and, on lenses on the page, the background bending round the edge (Harc's `rg-lens` displacement, 34 px over the outer 9% of each side). Floating lenses (menus, sheets, alerts, toasts) blur without bending, as in Harc Design. Nothing draws a border round the glass.
+2. **Rim glass, with no border around it.** Every lens has Harc Design's rim: a soft inner edge light (`material.rim.edge`, an inset 2 px blur), lit from the top left so the edges facing the light shine (up to six times the rim colour) and the far edges catch a little of it, and, on lenses on the page, the background bending round the edge (Harc's `rg-lens` displacement, 34 px over the outer 9% of each side). Floating lenses (menus, sheets, alerts, toasts) blur without bending, as in Harc Design. Nothing draws a border round the glass.
 3. **Desktop size.** Harc Design's sizes are made for touch. VibeType draws every element at a zoom that follows the window: 0.8 for the default window (13.6 px body text, 35 px controls), from 0.75 for small windows up to 0.9 for large ones (`vt_ui_zoom`). Targets stay above WCAG 2.2's 24 px minimum.
 4. **Settings are not in cards.** Settings sections sit on the page, each under its heading, with space between them.
 
