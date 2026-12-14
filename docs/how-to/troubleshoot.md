@@ -15,6 +15,8 @@ Chords keep working without the window: it is a separate program.
 - **Windows, VibeType 0.20.0 or 0.20.1:** these versions needed a file from
   Microsoft's Visual C++ runtime that not every PC has (`VCRUNTIME140_1.dll`),
   so the window could not start. Run `vibetype update`.
+- **Windows, VibeType 0.20.2:** the window closed as soon as it opened. Run
+  `vibetype update`.
 - **macOS, VibeType 0.20.0:** the window opened hidden behind other apps. Quit
   the hidden copies with `pkill -x vibetype-ui`, then run `vibetype update`.
 

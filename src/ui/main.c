@@ -468,6 +468,11 @@ int main(int argc, char **argv) {
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
   glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
   if (see) glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
+#if defined(_WIN32)
+  /* Hidden until the screen-reader adapter is attached: on Windows it must
+   * subclass the window before it is first shown, or AccessKit aborts. */
+  glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+#endif
   win = glfwCreateWindow(VT_UI_DEFAULT_WIDTH, VT_UI_DEFAULT_HEIGHT, "VibeType", NULL, NULL);
   if (!win) {
     (void)fprintf(stderr, "cannot create a window\n");
@@ -506,6 +511,9 @@ int main(int argc, char **argv) {
   a11y = vt_a11y_new((void *)glfwGetCocoaWindow(win), glfwPostEmptyEvent);
 #else
   a11y = vt_a11y_new(NULL, glfwPostEmptyEvent);
+#endif
+#if defined(_WIN32)
+  glfwShowWindow(win);
 #endif
 
   {
