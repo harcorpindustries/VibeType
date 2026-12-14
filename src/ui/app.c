@@ -1788,7 +1788,11 @@ static void undo_bar(vt_app *a, float w, float h) {
 
 /* ---- screens ------------------------------------------------------------ */
 
-static void screen_chords(vt_app *a, float x, float y, float w, float h) {
+static void screen_chords(vt_app *a, float page_x, float y, float page_w, float h) {
+  /* No cards on this page: sections sit on the page under their headings.
+   * The layout keeps the old cards' 20 px inset, widened so it lines up
+   * with the page's edge. */
+  const float x = page_x - 20.0f, w = page_w + 40.0f;
   vt_ui *u = &a->ui;
   char sub[1200], tmp[256];
   float fy, ly, row = 40.0f, list_h, content_h, form_open, form_h;
@@ -1806,7 +1810,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
     form_open = ui_anim(u, ui_id("form_kb", 0), 0, show ? 1.0f : 0.0f, 14.0f);
   }
   form_h = VT_UI_FORM_H + 136.0f * form_open; /* room for a 5-row keyboard of 22 px keys */
-  card(a, x, fy, w, form_h);
+  section(a, x, fy, w, form_h);
   label(a, VT_FONT_HEAD, x + 20.0f, fy + 14.0f, "Add a chord", u->th.text);
   if (a->dict_error[0])
     (void)snprintf(sub, sizeof(sub), "Chord file error: %s", a->dict_error);
@@ -1949,7 +1953,7 @@ static void screen_chords(vt_app *a, float x, float y, float w, float h) {
   /* list */
   ly = fy + form_h + 16.0f;
   list_h = h - (ly - y);
-  card(a, x, ly, w, list_h);
+  section(a, x, ly, w, list_h);
   /* Text-heavy: a little darker the more the window shows through. */
   if (vt_app_transparency(a) > 0.0f)
     cv_rect(u->cv, x, ly, w, list_h, VT_R, ui_fade(HARC_COLOR_ON_TINT, 0.08f * vt_app_transparency(a)));
@@ -2374,7 +2378,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
   int results;
 
   if (a->n_items == 0) {
-    card(a, x, y, w, 170.0f);
+    section(a, x, y, w, 170.0f);
     label(a, VT_FONT_HEAD, x + 24.0f, y + 26.0f, "Nothing to practice yet", u->th.text);
     label(a, VT_FONT_BODY, x + 24.0f, y + 60.0f,
           "Start with 100 common English words, introduced five at a time, or add your own "
@@ -2391,7 +2395,7 @@ static void screen_practice(vt_app *a, float x, float y, float w, float h) {
     a->next_target_at = 0.0;
     next_prompt(a);
   }
-  card(a, x, y, w, h);
+  section(a, x, y, w, h);
   label(a, VT_FONT_SMALL, x + 24.0f, y + h - 26.0f,
         "Press the highlighted keys together. Your chords are off while you practise here.",
         u->th.text_dim);
@@ -3276,12 +3280,16 @@ static void suggestion_row(vt_app *a, int i, float x, float y, float w) {
 }
 
 static void tile(vt_app *a, float x, float y, float w, const char *value, const char *what) {
-  card(a, x, y, w, 84.0f);
+  section(a, x, y, w, 84.0f); /* Stats has no cards */
   label(a, VT_FONT_TITLE, x + 20.0f, y + 12.0f, value, a->ui.th.text);
   label(a, VT_FONT_SMALL, x + 20.0f, y + 54.0f, what, a->ui.th.text_dim);
 }
 
-static float screen_stats(vt_app *a, float x, float y, float w, float h) {
+static float screen_stats(vt_app *a, float page_x, float y, float page_w, float h) {
+  /* No cards on this page: sections sit on the page under their headings.
+   * The layout keeps the old cards' 20 px inset, widened so it lines up
+   * with the page's edge. */
+  const float x = page_x - 20.0f, w = page_w + 40.0f;
   vt_ui *u = &a->ui;
   char tmp[256];
   float cy = y, tw = (w - 3.0f * 16.0f) / 4.0f;
@@ -3291,7 +3299,7 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
   size_t k;
 
   if (!a->dict.settings.stats_enabled) {
-    card(a, x, cy, w, 190.0f);
+    section(a, x, cy, w, 190.0f);
     label(a, VT_FONT_HEAD, x + 24.0f, cy + 24.0f, "Statistics are off", u->th.text);
     {
       char l1[256], l2[256];
@@ -3326,7 +3334,7 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
   {
     float sh = 60.0f + (a->n_sugg ? 42.0f * (float)a->n_sugg : 34.0f);
     size_t si;
-    card(a, x, cy, w, sh);
+    section(a, x, cy, w, sh);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 14.0f, "Suggested chords", u->th.text);
     label(a, VT_FONT_SMALL, after_heading(a, x + 20.0f, "Suggested chords"), cy + 20.0f,
           "Common words you type often that have no chord yet.", u->th.text_dim);
@@ -3345,7 +3353,7 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
     size_t first = a->stats.n_days > 14 ? a->stats.n_days - 14 : 0;
     if (ch < 190.0f) ch = 190.0f; /* taller on big windows */
     if (ch > 320.0f) ch = 320.0f;
-    card(a, x, cy, cw, ch);
+    section(a, x, cy, cw, ch);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 14.0f, "Chords per day", u->th.text);
     for (k = first; k < a->stats.n_days; k++)
       if (a->stats.days[k].chords > max_day) max_day = a->stats.days[k].chords;
@@ -3362,7 +3370,7 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
       label(a, VT_FONT_BODY, x + 20.0f, cy + 90.0f, "No chords yet today.", u->th.text_dim);
 
     /* most used chords */
-    card(a, x + cw + 16.0f, cy, w - cw - 16.0f, ch);
+    section(a, x + cw + 16.0f, cy, w - cw - 16.0f, ch);
     label(a, VT_FONT_HEAD, x + cw + 36.0f, cy + 14.0f, "Most used", u->th.text);
     for (k = 0; k < a->stats.n_chords && k < 5; k++) {
       float ry = cy + 52.0f + (float)k * 26.0f;
@@ -3388,10 +3396,10 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
     if (unit < 22.0f) unit = 22.0f;
     kw = ui_keyboard_width(unit);
     ch = 5.0f * unit + 64.0f;
-    card(a, x, cy, lw, ch);
+    section(a, x, cy, lw, ch);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 14.0f, "Key heatmap", u->th.text);
     ui_keyboard_heat(u, x + (lw - kw) * 0.5f, cy + 48.0f, unit, a->stats.key_counts);
-    card(a, sx, cy, sw, ch);
+    section(a, sx, cy, sw, ch);
     label(a, VT_FONT_HEAD, sx + 20.0f, cy + 14.0f, "Speed tests", u->th.text);
     if (a->n_speeds == 0) {
       label(a, VT_FONT_BODY, sx + 20.0f, cy + 60.0f, "Finish a speed test to see it here.",
@@ -3414,9 +3422,9 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
     cy += ch + 16.0f;
   }
 
-  if (ui_button(u, ui_id("stats_off", 0), x, cy, 150.0f, 34.0f, "Turn off", 0))
+  if (ui_button(u, ui_id("stats_off", 0), page_x, cy, 150.0f, 34.0f, "Turn off", 0))
     set_bool_setting(a, "stats", 0);
-  if (ui_button(u, ui_id("stats_del", 0), x + 160.0f, cy, 180.0f, 34.0f, "Delete statistics",
+  if (ui_button(u, ui_id("stats_del", 0), page_x + 160.0f, cy, 180.0f, 34.0f, "Delete statistics",
                 0)) {
     char *r = vt_ipc_request(a->socket_path, "stats-reset", 1000);
     if (!r) (void)remove(a->stats_path);
@@ -3426,8 +3434,8 @@ static float screen_stats(vt_app *a, float x, float y, float w, float h) {
     flash(a, 1, "Statistics deleted");
   }
   if (a->flash[0] && a->now < a->flash_until)
-    label(a, VT_FONT_BODY, x + 360.0f, cy + 8.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
-  label(a, VT_FONT_SMALL, x, cy + 50.0f,
+    label(a, VT_FONT_BODY, page_x + 360.0f, cy + 8.0f, a->flash, a->flash_ok ? u->th.good : u->th.bad);
+  label(a, VT_FONT_SMALL, page_x, cy + 50.0f,
         "Only counts are kept: never what you type or in which order, and words only from "
         "the built-in list of common ones. Stored in your config folder.",
         u->th.text_dim);
@@ -3736,7 +3744,11 @@ static void setup_panel(vt_app *a, float w, float h) {
 }
 
 /* The first page: what to do next and how you are doing, as tiles. */
-static float screen_home(vt_app *a, float x, float y, float w, float h) {
+static float screen_home(vt_app *a, float page_x, float y, float page_w, float h) {
+  /* No cards on this page: sections sit on the page under their headings.
+   * The layout keeps the old cards' 20 px inset, widened so it lines up
+   * with the page's edge. */
+  const float x = page_x - 20.0f, w = page_w + 40.0f;
   vt_ui *u = &a->ui;
   char tmp[256];
   float cy = y, half = (w - 16.0f) * 0.5f;
@@ -3756,7 +3768,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
     done[0] = running && a->setup_verified;
     done[1] = have;
     done[2] = practised;
-    card(a, x, cy, w, 60.0f + 3.0f * 46.0f);
+    section(a, x, cy, w, 60.0f + 3.0f * 46.0f);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Get started", u->th.text);
     label(a, VT_FONT_SMALL, after_heading(a, x + 20.0f, "Get started"), cy + 22.0f,
           "Three steps, then you are chording.", u->th.text_dim);
@@ -3789,7 +3801,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
   /* a chord worth making: the suggestion that would save the most */
   if (a->dict.settings.stats_enabled && a->n_sugg > 0 && a->sugg[0].saved >= 50) {
     const vt_suggestion *sg = &a->sugg[0];
-    card(a, x, cy, w, 58.0f);
+    section(a, x, cy, w, 58.0f);
     (void)snprintf(tmp, sizeof(tmp), "You typed \"%s\" %llu times. Chorded as %s, that is %llu key presses saved.",
              sg->word, (unsigned long long)sg->count, sg->spec, (unsigned long long)sg->saved);
     cv_clip_push(u->cv, x + 20.0f, cy, w - 290.0f, 58.0f);
@@ -3808,7 +3820,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
   /* Next lesson | today and streak */
   {
     float lh = 200.0f;
-    card(a, x, cy, half, lh);
+    section(a, x, cy, half, lh);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Next lesson", u->th.text);
     if (a->n_items > 0) {
       int lesson = vt_app_next_lesson(a), lessons = vt_app_lesson_count(a), fam = 0, k;
@@ -3842,7 +3854,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
     }
     {
       float rx = x + half + 16.0f, th2 = (lh - 16.0f) * 0.5f;
-      card(a, rx, cy, half, th2);
+      section(a, rx, cy, half, th2);
       if (a->dict.settings.stats_enabled) {
         vt_stats_day *today = NULL;
         char date[16];
@@ -3864,7 +3876,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
                       "Turn on", 0))
           set_bool_setting(a, "stats", 1);
       }
-      card(a, rx, cy + th2 + 16.0f, half, th2);
+      section(a, rx, cy + th2 + 16.0f, half, th2);
       {
         int st = a->dict.settings.stats_enabled ? chord_streak(a) : 0, d;
         float sy = cy + th2 + 16.0f;
@@ -3893,7 +3905,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
   {
     float sh = 190.0f, rx = x + half + 16.0f;
     size_t k;
-    card(a, x, cy, half, sh);
+    section(a, x, cy, half, sh);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Speed", u->th.text);
     if (a->n_speeds > 0) {
       double best = 0.0, top = 1.0;
@@ -3921,7 +3933,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
       a->screen = VT_SCREEN_SPEED;
       tt_new(a, 0);
     }
-    card(a, rx, cy, half, sh);
+    section(a, rx, cy, half, sh);
     label(a, VT_FONT_HEAD, rx + 20.0f, cy + 16.0f,
           a->stats.n_chords ? "Most used" : "Your chords", u->th.text);
     {
@@ -3957,7 +3969,7 @@ static float screen_home(vt_app *a, float x, float y, float w, float h) {
     }
     cy += sh + 16.0f;
   }
-  label(a, VT_FONT_SMALL, x, cy, "Search anything:  " VT_PALETTE_KEYS, u->th.text_dim);
+  label(a, VT_FONT_SMALL, page_x, cy, "Search anything:  " VT_PALETTE_KEYS, u->th.text_dim);
   return cy + 24.0f;
 }
 

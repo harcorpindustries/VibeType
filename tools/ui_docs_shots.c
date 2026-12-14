@@ -139,7 +139,7 @@ int main(int argc, char **argv) {
   /* 2. adding a chord */
   (void)snprintf(a->f_keys, sizeof(a->f_keys), "c+l+;");
   (void)snprintf(a->f_output, sizeof(a->f_output), "Can I call you back later?");
-  shot(a, out, "add-chord", LW - 28.0f - 112.0f, VT_UI_PAGE_TOP + 161.0f);
+  shot(a, out, "add-chord", LW - 28.0f - 92.0f, VT_UI_PAGE_TOP + 161.0f);
   a->f_keys[0] = a->f_output[0] = '\0';
 
   /* 2b. importing chords from a file */
