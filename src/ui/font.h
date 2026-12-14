@@ -1,8 +1,8 @@
 #ifndef VT_UI_FONT_H
 #define VT_UI_FONT_H
 
-/* Text: the system's interface font (or Noto Sans, built in, when the
- * system's cannot be found), shaped by HarfBuzz and drawn by FreeType into
+/* Text: Inter (built in, one variable font for every weight) and the
+ * system's monospace font, shaped by HarfBuzz and drawn by FreeType into
  * a glyph atlas that fills as new glyphs are needed. Characters the main
  * font lacks come from the built-in Noto fonts. */
 
@@ -26,8 +26,8 @@ enum {
 
 /* Where fonts come from. */
 enum {
-  VT_FONTS_SYSTEM = 0, /* the system's interface fonts, Noto where missing */
-  VT_FONTS_BUILTIN     /* the built-in Noto fonts only (tests, reproducible images) */
+  VT_FONTS_SYSTEM = 0, /* Inter and the system's monospace font, Noto where missing */
+  VT_FONTS_BUILTIN     /* built-in fonts only: Inter and Noto (tests, reproducible images) */
 };
 
 #define VT_FONT_FACES 2 /* per size: the main face, then the built-in fallback */

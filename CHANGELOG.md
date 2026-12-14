@@ -8,6 +8,10 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+### Changed
+
+- Text is set in Inter on every system, built into VibeType, in place of the system's interface font. Inter is one variable font, so every Harc weight is exact, and its optical size follows the text size. Monospace text keeps the system's monospace font.
+
 ### Fixed
 
 - On macOS the window opens in front again, with its Dock icon and menu bar. In 0.20.0 it opened hidden behind other apps, and opening it again started another hidden copy.

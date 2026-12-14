@@ -66,6 +66,8 @@ def main():
                  "the HarfBuzz URL")
     hb_sha = one(r"harfbuzz-[^\n]*\.tar\.xz\n\s*URL_HASH SHA256=([0-9a-f]{64})", ui,
                  "the HarfBuzz checksum")
+    inter = one(r"set\(_inter_commit\s+([0-9a-f]{40})\)", ui, "the Inter commit")
+    inter_sha = one(r"InterVariable\.ttf\s+([0-9a-f]{64})\)", ui, "the Inter checksum")
     noto = one(r"set\(_noto_commit\s+([0-9a-f]{40})\)", ui, "the Noto commit")
     icons = read("tools/make_icons.py")
     ms = one(r'COMMIT = "([0-9a-f]{40})"', icons, "the Material Symbols commit")
@@ -90,6 +92,9 @@ def main():
         component("miniaudio", ma, "Unlicense OR MIT-0",
                   f"https://github.com/mackron/miniaudio/releases/tag/{ma}", ma_sha,
                   f"pkg:github/mackron/miniaudio@{ma}"),
+        component("inter", "4.1", "OFL-1.1",
+                  f"https://raw.githubusercontent.com/rsms/inter/{inter}/docs/font-files/InterVariable.ttf",
+                  inter_sha, "pkg:github/rsms/inter@v4.1"),
         component("noto-fonts", noto, "OFL-1.1",
                   f"https://github.com/notofonts/notofonts.github.io/tree/{noto}",
                   purl=f"pkg:github/notofonts/notofonts.github.io@{noto}"),

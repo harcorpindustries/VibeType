@@ -198,7 +198,7 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 Requires CMake 3.20+ and a C11 compiler. The UI downloads wgpu-native, GLFW, FreeType,
-HarfBuzz and the Noto fonts at configure time (pinned by SHA-256), and needs a C++11
+HarfBuzz and the Inter and Noto fonts at configure time (pinned by SHA-256), and needs a C++11
 compiler for HarfBuzz; on Linux it also needs the X11
 and Wayland development packages (see `.github/scripts/linux-deps.sh`).
 Configure with `-DVT_BUILD_UI=OFF` to build only the engine, service and CLI.
