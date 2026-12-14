@@ -8,6 +8,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-14
+
 ### Added
 
 - A new user guide in four parts: a **Getting started** tutorial, how-to guides, reference pages and explanation (how chords work, privacy and security). `docs/guide.md` is its index, and lists where each section of the old guide went.
@@ -459,7 +461,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 - First release: the chord engine, the service, the command line, the installers and the window.
 
-[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/harcorpindustries/VibeType/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/harcorpindustries/VibeType/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/harcorpindustries/VibeType/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/harcorpindustries/VibeType/compare/v0.17.0...v0.18.0
