@@ -47,6 +47,17 @@ jobs:
         shell: bash
         run: python tools/check_pe_imports.py $(find build -name 'vibetype*.exe' -path '*Release*')
 
+      - name: Which library refers to the newer C++ runtime
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem -Recurse -Filter dumpbin.exe "$vs\VC\Tools\MSVC" | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          Get-ChildItem -Recurse build -Include *.lib,*.obj | ForEach-Object {
+            $hits = & $dumpbin.FullName /symbols $_.FullName 2>$null | Select-String '__CxxFrameHandler4|__GSHandlerCheck_EH4'
+            if ($hits) { "== $($_.FullName)"; $hits | Select-Object -First 3 }
+          }
+
       - name: Test (end-to-end input)
         env:
           VT_E2E_REQUIRED: ${{ matrix.os == 'windows-latest' && '1' || '' }}
