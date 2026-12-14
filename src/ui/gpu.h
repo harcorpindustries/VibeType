@@ -20,6 +20,7 @@
 #define VT_KIND_RING 4.0f
 #define VT_KIND_GLASS2 5.0f /* glass on the floating layer */
 #define VT_KIND_SHADOW 6.0f /* soft shadow: u is the blur (pixels) */
+#define VT_KIND_RIM 7.0f    /* Harc's rim: an inset edge glow, u is its blur (pixels) */
 
 typedef struct vt_vertex {
   float x, y;        /* framebuffer pixels */
@@ -46,6 +47,7 @@ typedef struct vt_gpu_frame {
   uint32_t clear;         /* RGBA8 */
   int transparent;        /* the window is see-through */
   float glass_floor;      /* see-through: how strongly glass shows over the desktop (0..1) */
+  float scale;            /* device pixels per layout pixel (0: 1) */
 } vt_gpu_frame;
 
 typedef struct vt_gpu {

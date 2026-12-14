@@ -47,6 +47,7 @@ static void shot(vt_app *a, const char *dir, const char *name, float mx, float m
   vt_app_frame(a, &g_cv, &in, LW, LH);
   vt_gpu_frame f;
   memset(&f, 0, sizeof(f));
+  f.scale = SCALE;
   f.backdrop_cmds = g_cv.backdrop_cmds;
   f.overlay_cmds = g_cv.overlay_cmds;
   f.clear = a->ui.th.bg;

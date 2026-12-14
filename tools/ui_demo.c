@@ -70,6 +70,7 @@ static void frame_text(vt_app *a, const char *text) {
   cv_begin(&g_cv, LW, LH, SCALE);
   vt_app_frame(a, &g_cv, &in, LW, LH);
   memset(&f, 0, sizeof(f));
+  f.scale = SCALE;
   f.backdrop_cmds = g_cv.backdrop_cmds;
   f.overlay_cmds = g_cv.overlay_cmds;
   f.clear = a->ui.th.bg;

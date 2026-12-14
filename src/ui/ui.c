@@ -371,10 +371,11 @@ int ui_button(vt_ui *u, uint32_t id, float x, float y, float w, float h, const c
   /* Lens: the material, stronger on hover, strongest while pressed. */
   cv_layer(u->cv, 1);
   ui_lens_shadow(u, bx, by, bw, bh, r, 1.0f);
-  if (u->flat)
+  if (u->flat) {
     cv_rect(u->cv, bx, by, bw, bh, r,
             ui_mix(ui_mix(u->th.glass, u->th.glass_hi, hv), u->th.glass_press, pr));
-  else
+    cv_rim(u->cv, bx, by, bw, bh, r, HARC_MATERIAL_RIM_EDGE);
+  } else
     cv_glass(u->cv, bx, by, bw, bh, r,
              ui_mix(ui_mix(u->th.glass, u->th.glass_hi, hv), u->th.glass_press, pr));
   cv_text_center(u->cv, VT_FONT_BUTTON, x, y, w, h, label, u->th.text);
@@ -536,14 +537,16 @@ int ui_text_field(vt_ui *u, uint32_t id, float x, float y, float w, float h, cha
   }
   if (hover) u->cursor = UI_CURSOR_TEXT;
   {
-    /* Harc's field: a lens fill, stronger while hovered or focused; no
-     * border. The caret shows where typing goes. */
+    /* Harc's field: a lens fill, stronger while hovered or focused, with
+     * its rim; no border and no ring. In use, the rim sharpens
+     * (rim-edge-active) instead. The caret shows where typing goes. */
     float hv = ui_hover_anim(u, id, hover);
     float fo = ui_anim(u, id, 2, u->focus == id ? 1.0f : 0.0f,
                        u->focus == id ? UI_RATE_IN : UI_RATE_OUT);
     float k = hv > fo ? hv : fo;
     cv_rect(u->cv, x, y, w, h, HARC_RADIUS_BTN, ui_mix(u->th.glass, u->th.glass_hi, k));
-    ui_focus_ring(u, x, y, w, h, HARC_RADIUS_BTN, fo); /* a field in use shows the ring too */
+    cv_rim(u->cv, x, y, w, h, HARC_RADIUS_BTN,
+           ui_mix(HARC_MATERIAL_RIM_EDGE, HARC_MATERIAL_RIM_EDGE_ACTIVE, fo));
   }
   ty = y + (h - (f->ascent + f->descent)) * 0.5f;
   cv_clip_push(u->cv, x + 8.0f, y, w - 16.0f, h);
@@ -583,7 +586,7 @@ int ui_toggle(vt_ui *u, uint32_t id, float x, float y, int *value, const char *l
   control_ring(u, id, x, y, w, h, h * 0.5f);
   /* Off: a lens track with a white knob. On: the track fills with the
    * tint and the knob turns to the contrasting colour. The knob widens
-   * while pressed. No border and no rim. */
+   * while pressed. No border (Harcorp's rule: not even Harc's rim edge). */
   k = ui_anim(u, id, 3, *value ? 1.0f : 0.0f, UI_RATE_IN);
   pr = press_anim(u, id);
   tw = HARC_COMPONENT_SWITCH_THUMB +
@@ -658,6 +661,7 @@ int ui_slider(vt_ui *u, uint32_t id, float x, float y, float w, float *value, fl
   if (hover || u->active == id) u->cursor = UI_CURSOR_HAND;
   cv_rect(u->cv, x, cy - track * 0.5f, w, track, track * 0.5f, u->th.glass_hi);
   if (t > 0.0f) cv_rect(u->cv, x, cy - track * 0.5f, w * t, track, track * 0.5f, u->th.accent);
+  cv_rim(u->cv, x, cy - track * 0.5f, w, track, track * 0.5f, HARC_MATERIAL_RIM_EDGE);
   thumb_shadow(u, x + w * t - thumb * 0.5f, cy - thumb * 0.5f, thumb, thumb, thumb * 0.5f);
   cv_rect(u->cv, x + w * t - thumb * 0.5f, cy - thumb * 0.5f, thumb, thumb, thumb * 0.5f,
           HARC_COLOR_LABEL);
@@ -708,6 +712,8 @@ int ui_segmented(vt_ui *u, uint32_t id, float x, float y, float w, float h,
                8.0f, 0.0f, ui_fade(HARC_COLOR_ON_TINT, 0.1f));
   cv_rect(u->cv, tx, y + inset, sw - 2.0f * inset / (float)n, h - 2.0f * inset, inner,
           u->th.glass_hi);
+  cv_rim(u->cv, tx, y + inset, sw - 2.0f * inset / (float)n, h - 2.0f * inset, inner,
+         HARC_MATERIAL_RIM_EDGE);
   for (k = 0; k < n; k++)
     cv_text_center(u->cv, k == *selected ? VT_FONT_BUTTON : VT_FONT_BODY, x + sw * (float)k, y, sw,
                    h, labels[k], u->th.text);

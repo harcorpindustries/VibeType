@@ -595,6 +595,7 @@ int main(int argc, char **argv) {
       f.overlay_cmds = cv.overlay_cmds;
       f.transparent = g_app.see_through;
       f.glass_floor = vt_app_glass_floor(&g_app);
+      f.scale = scale;
       f.clear = g_app.see_through ? 0u : g_app.ui.th.bg;
       vt_gpu_present(&gpu, cv.v, cv.nv, cv.cmds, cv.ncmd, &f);
     }

@@ -5,7 +5,8 @@
  *    bar (macOS) it is not drawn;
  *  - text fields select all, cut, copy and paste, one line at a time;
  *  - Import and Export ask for the system's dialog and act on its answer,
- *    and fall back to the window's own way where there is none. */
+ *    and fall back to the window's own way where there is none;
+ *  - the desktop zoom follows the window's size, in steps, within its limits. */
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -62,6 +63,19 @@ int main(void) {
   const ui_node *n;
   size_t before, len;
   int s;
+
+  /* desktop zoom: the default window draws at 0.8, small windows no
+   * smaller than the minimum, big ones no bigger than the maximum, and the
+   * smallest window still has room for the smallest layout */
+  VT_CHECK(vt_ui_zoom((float)VT_UI_DEFAULT_WIDTH, (float)VT_UI_DEFAULT_HEIGHT) > 0.799f);
+  VT_CHECK(vt_ui_zoom((float)VT_UI_DEFAULT_WIDTH, (float)VT_UI_DEFAULT_HEIGHT) < 0.801f);
+  VT_CHECK(vt_ui_zoom(300.0f, 200.0f) == VT_UI_ZOOM_MIN);
+  VT_CHECK(vt_ui_zoom(5120.0f, 2880.0f) == VT_UI_ZOOM_MAX);
+  VT_CHECK(vt_ui_zoom(1440.0f, 2000.0f) > 0.899f - VT_UI_ZOOM_STEP); /* the narrow side decides */
+  VT_CHECK(vt_ui_zoom(1440.0f, 2000.0f) < 0.901f);
+  VT_CHECK((float)VT_UI_MIN_WINDOW_W / VT_UI_ZOOM_MIN >= (float)VT_UI_MIN_WIDTH - 0.5f);
+  VT_CHECK((float)VT_UI_MIN_WINDOW_H / VT_UI_ZOOM_MIN >= (float)VT_UI_MIN_HEIGHT - 0.5f);
+  VT_CHECK(VT_UI_ZOOM_MIN * (float)HARC_SIZE_TAP_SM >= 24.0f); /* WCAG 2.2 target size */
 
   VT_CHECK_EQ_INT(vt_fonts_build_from(&g_fonts, 1.0f, VT_FONTS_BUILTIN), 0);
   g_cv.fonts = &g_fonts;

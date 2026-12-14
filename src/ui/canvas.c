@@ -1,5 +1,7 @@
 #include "canvas.h"
 
+#include "harc_tokens.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -206,11 +208,19 @@ void cv_frame(vt_canvas *c, float x, float y, float w, float h, float radius, fl
        VT_KIND_RING, color);
 }
 
+void cv_rim(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t color) {
+  /* Harc's rim: box-shadow inset 0 0 2px, a 2 px blur inside the edge */
+  if (w <= 0.0f || h <= 0.0f) return;
+  quad(c, x, y, x + w, y + h, 2.0f * c->scale, 0.0f, 2.0f * c->scale, 0.0f,
+       fit_radius(radius, w, h), VT_KIND_RIM, color);
+}
+
 void cv_glass_ex(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint,
                  float frost) {
   if (w <= 0.0f || h <= 0.0f) return;
   quad(c, x, y, x + w, y + h, frost, 0.0f, frost, 0.0f, fit_radius(radius, w, h),
        c->layer ? VT_KIND_GLASS2 : VT_KIND_GLASS, tint);
+  cv_rim(c, x, y, w, h, radius, HARC_MATERIAL_RIM_EDGE); /* every lens has its rim */
 }
 
 void cv_glass(vt_canvas *c, float x, float y, float w, float h, float radius, uint32_t tint) {
@@ -247,6 +257,8 @@ void cv_glass_merge(vt_canvas *c, float ax, float ay, float aw, float ah, float 
                     float bw, float bh, float radius, uint32_t tint, float frost, float k) {
   melted(c, ax, ay, aw, ah, bx, by, bw, bh, radius, c->layer ? VT_KIND_GLASS2 : VT_KIND_GLASS,
          frost, k, 1.0f, tint);
+  melted(c, ax, ay, aw, ah, bx, by, bw, bh, radius, VT_KIND_RIM, 2.0f * c->scale, k, 1.0f,
+         HARC_MATERIAL_RIM_EDGE);
 }
 
 void cv_shadow(vt_canvas *c, float x, float y, float w, float h, float radius, float blur,

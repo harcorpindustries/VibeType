@@ -1321,9 +1321,19 @@ double vt_app_next_wakeup(const vt_app *a) {
 /* ---- drawing helpers -------------------------------------------------- */
 
 static void card(vt_app *a, float x, float y, float w, float h) {
-  /* a Harc lens: its shadow, then the glass (no rim) */
+  /* a Harc lens: its shadow, then the glass and its rim */
   ui_lens_shadow(&a->ui, x, y, w, h, VT_R, 1.0f);
   cv_glass(a->ui.cv, x, y, w, h, VT_R, a->ui.th.glass);
+}
+
+/* A section with no card: nothing is drawn, space and the heading set it
+ * apart (Harc: space replaces borders and dividers). */
+static void section(vt_app *a, float x, float y, float w, float h) {
+  (void)a;
+  (void)x;
+  (void)y;
+  (void)w;
+  (void)h;
 }
 
 /* A Harc overlay (panel, sheet, toast): one lens over the page, with the
@@ -1335,6 +1345,7 @@ static void overlay(vt_app *a, float w, float h, float x, float y, float pw, flo
   ui_lens_shadow(&a->ui, x, y, pw, ph, VT_R, 1.0f);
   cv_glass(cv, x, y, pw, ph, VT_R, HARC_MATERIAL_LENS_OVERLAY_TINT);
   cv_rect(cv, x, y, pw, ph, VT_R, ui_fade(a->ui.th.panel2, 0.95f));
+  cv_rim(cv, x, y, pw, ph, VT_R, HARC_MATERIAL_RIM_EDGE);
   a->ui.flat = 1; /* what follows is on the panel (overlays come last in a frame) */
 }
 
@@ -3956,8 +3967,13 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   float cy = y;
   uint32_t state_color;
   (void)h;
+  /* Settings sit on the page itself, one section under another with its
+   * heading, not each in a card: the sections' 20 px inset lines up with
+   * the page's edge. */
+  x -= 20.0f;
+  w += 40.0f;
 
-  card(a, x, cy, w, 150.0f);
+  section(a, x, cy, w, 150.0f);
   label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Service", u->th.text);
   state_color = !strcmp(a->state, "running") ? u->th.good
                 : !strcmp(a->state, "waiting") ? u->th.warn
@@ -3985,7 +4001,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     vt_platform_open(a->config_path);
 
   cy += 170.0f;
-  card(a, x, cy, w, 282.0f);
+  section(a, x, cy, w, 282.0f);
   label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Timing and typing", u->th.text);
   (void)snprintf(tmp, sizeof(tmp), "Chord window: %.0f ms (all keys must go down within this)",
            (double)a->set_window);
@@ -4112,7 +4128,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
   cy += 298.0f;
   {
     /* Window transparency: applies while dragging, saved on release. */
-    card(a, x, cy, w, 112.0f);
+    section(a, x, cy, w, 112.0f);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Window", u->th.text);
     if (a->see_through) {
       (void)snprintf(tmp, sizeof(tmp),
@@ -4147,7 +4163,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
                                                               "Thocky"};
     char err[512], v[32];
     float bx = x + 20.0f, bw = 104.0f;
-    card(a, x, cy, w, 196.0f);
+    section(a, x, cy, w, 196.0f);
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Sound", u->th.text);
     label(a, VT_FONT_SMALL, after_heading(a, x + 20.0f, "Sound"), cy + 22.0f,
           "Mechanical keyboard sounds for every key you press, made on the fly. Also in the "
@@ -4205,7 +4221,7 @@ static float screen_settings(vt_app *a, float x, float y, float w, float h) {
     int n = 0;
     float px;
     for (p = vt_builtin_packs; p->name; p++) n++;
-    card(a, x, cy, w, 70.0f + 34.0f * (float)rows_of_two(n));
+    section(a, x, cy, w, 70.0f + 34.0f * (float)rows_of_two(n));
     label(a, VT_FONT_HEAD, x + 20.0f, cy + 16.0f, "Chord packs", u->th.text);
     label(a, VT_FONT_SMALL, after_heading(a, x + 20.0f, "Chord packs"), cy + 22.0f,
           "Built-in chords you can switch on. Your own chords always win.", u->th.text_dim);

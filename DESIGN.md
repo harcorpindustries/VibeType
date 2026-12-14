@@ -64,8 +64,9 @@ Its tokens are the only source of colour, type (size, weight and letter spacing)
 These rules were set for VibeType by Harcorp Industries. Where they differ from the Harc Design site, these win.
 
 1. **Switches have no border.** Harc Design draws a 2 px inner edge on the switch track. VibeType's switch track is a flat fill with no edge at all.
-2. **No rim on glass.** Harc Design's lens has a thin bright inner edge and a bending of the background at the rim. VibeType leaves out both, on every surface, the segmented control and the slider track. Its glass is the fill, the tint, the blur and the shadow, nothing more.
-3. **Focused text fields use the focus ring.** Harc Design marks a focused field with a brighter edge. Rule 2 removes that edge, so a focused field gets a brighter fill and the standard focus ring instead.
+2. **Rim glass, with no border around it.** Every lens has Harc Design's rim: a soft inner edge light (`material.rim.edge`, an inset 2 px blur) and, on lenses on the page, the background bending round the edge (Harc's `rg-lens` displacement, 34 px over the outer 9% of each side). Floating lenses (menus, sheets, alerts, toasts) blur without bending, as in Harc Design. Nothing draws a border round the glass.
+3. **Desktop size.** Harc Design's sizes are made for touch. VibeType draws every element at a zoom that follows the window: 0.8 for the default window (13.6 px body text, 35 px controls), from 0.75 for small windows up to 0.9 for large ones (`vt_ui_zoom`). Targets stay above WCAG 2.2's 24 px minimum.
+4. **Settings are not in cards.** Settings sections sit on the page, each under its heading, with space between them.
 
 ### Tokens
 
@@ -100,9 +101,9 @@ Values are from Harc Design as published on 2026-12-13.
 |---|---|
 | Button | Five styles: filled (white, black text), tinted, lens, plain and flat. Sizes 34, 44 and 52 px. Pressing scales it to 96% |
 | Switch | 51 × 31 px track, fully round. Off: white at 14%. On: the tint. 21 px thumb with a soft shadow, widening to 26 px while pressed. **No border** |
-| Segmented control | A lens with a 3 px inset. The selected segment slides; its corners follow the outer radius minus the inset |
-| Sliders | The big slider is the whole bar as a control, with its icon. The compact slider has a 6 px track and a 28 px thumb. **No rim on the track** |
-| Text field | 44 px tall. On focus: the strong lens fill and the focus ring |
+| Segmented control | A lens with a 3 px inset. The selected segment slides, with Harc's rim; its corners follow the outer radius minus the inset |
+| Sliders | The big slider is the whole bar as a control, with its icon. The compact slider has a 6 px track with Harc's rim, and a 28 px thumb |
+| Text field | 44 px tall, with Harc's rim. On focus: the strong lens fill and the sharper rim (`material.rim.edge-active`), no ring |
 | Tabs | Text tabs. Selected: label colour with a 3 px tint underline that springs in. Others: the tertiary label colour |
 | List row | At least 52 px tall: icon, a label that grows, then a trailing item. Rows sit flat inside one container |
 | Menu, alert, sheet, toast | A single lens container over the page. Focus moves in, stays in, and returns to where it was on close. Escape closes it. A destructive alert focuses the safe action first |
@@ -142,7 +143,7 @@ The move to Harc Design and the standards in the registry is delivered in nine s
 2. Security and supply chain: pinned actions, Scorecard, signed build records, the component list (SBOM), C safety checks with recorded exceptions, coverage.
 3. Design tokens: Harc Design tokens in the W3C format, a generated C header, and a CI check against typed-in values.
 4. Renderer and text, in two parts:
-   - 4a: the lens without a rim, the flat canvas, Harc's lens shadow and focus ring, spring motion, and the system's reduced-motion setting on all three systems.
+   - 4a: the lens, the flat canvas, Harc's lens shadow and focus ring, spring motion, and the system's reduced-motion setting on all three systems.
    - 4b: the system's interface fonts, shaped by HarfBuzz and drawn by FreeType, with the built-in Noto fonts as the fallback. (Since 0.20.1 the text font is Inter, built in.)
 5. Components: every control above, and the Material Symbols icons.
 6. Screens: every page rebuilt on the components, with the text rewritten to Harc Design's writing rules.

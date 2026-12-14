@@ -8,6 +8,12 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+### Changed
+
+- The window is sized for a desktop. Every element is drawn at a zoom that follows the window's size: the default window shows 13.6 px text and 35 px controls in place of Harc Design's touch sizes (17 px and 44 px), smaller windows draw a little smaller and large ones a little larger. The window can now be made smaller (735 × 480).
+- Rim glass is back: every lens has Harc Design's soft inner edge light, and lenses on the page bend the background round their edges. Text fields sharpen their rim while you type, as in Harc Design. Switches still have no border.
+- Settings sections sit on the page under their headings, not each in a card.
+
 ## [0.20.3] - 2026-12-14
 
 ### Fixed
