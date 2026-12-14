@@ -2006,10 +2006,11 @@ static void screen_chords(vt_app *a, float page_x, float y, float page_w, float 
     }
     label(a, VT_FONT_BODY, x + w - 170.0f, ry + 10.0f, e->app ? e->app : "any", u->th.text_dim);
     if (e->pack) {
-      ui_badge(u, x + w - 37.0f - (vt_text_width(u->cv->fonts, VT_FONT_SMALL, "pack") + 16.0f) * 0.5f,
+      /* right-aligned with the page's edge, like the delete button */
+      ui_badge(u, x + w - 20.0f - (vt_text_width(u->cv->fonts, VT_FONT_SMALL, "pack") + 16.0f),
                ry + 9.0f, "pack", ui_fade(u->th.glass, 0.4f + 0.6f * rh),
                ui_fade(u->th.text_dim, 0.4f + 0.6f * rh));
-    } else if (ui_icon_button(u, ui_id("del", (int)i), x + w - 52.0f, ry + 6.0f, 30.0f, 28.0f,
+    } else if (ui_icon_button(u, ui_id("del", (int)i), x + w - 50.0f, ry + 6.0f, 30.0f, 28.0f,
                               VT_ICON_CLOSE, "Delete chord", rh, 1)) {
       char err[512], msg[200];
       char *before = vt_read_file(a->config_path, NULL);
@@ -2370,7 +2371,10 @@ static void lesson_panel(vt_app *a, float w, float h) {
   }
 }
 
-static void screen_practice(vt_app *a, float x, float y, float w, float h) {
+static void screen_practice(vt_app *a, float page_x, float y, float page_w, float h) {
+  /* No card: the practice area keeps its 24 px inset, widened so it lines
+   * up with the page's edge. */
+  const float x = page_x - 24.0f, w = page_w + 48.0f;
   vt_ui *u = &a->ui;
   char tmp[256];
   float cx = x + w * 0.5f, unit, kbw, y0 = y;
@@ -3300,17 +3304,17 @@ static float screen_stats(vt_app *a, float page_x, float y, float page_w, float 
 
   if (!a->dict.settings.stats_enabled) {
     section(a, x, cy, w, 190.0f);
-    label(a, VT_FONT_HEAD, x + 24.0f, cy + 24.0f, "Statistics are off", u->th.text);
+    label(a, VT_FONT_HEAD, x + 20.0f, cy + 24.0f, "Statistics are off", u->th.text);
     {
       char l1[256], l2[256];
       int n = wrap2(a, VT_FONT_BODY,
                     "Turn them on to see keystrokes saved, chords per day, your speed over time, a "
                     "key heatmap and chords suggested for words you type often.",
-                    w - 48.0f, l1, l2, sizeof(l1));
-      label(a, VT_FONT_BODY, x + 24.0f, cy + 60.0f, l1, u->th.text_dim);
-      if (n > 1) label(a, VT_FONT_BODY, x + 24.0f, cy + 84.0f, l2, u->th.text_dim);
+                    w - 40.0f, l1, l2, sizeof(l1));
+      label(a, VT_FONT_BODY, x + 20.0f, cy + 60.0f, l1, u->th.text_dim);
+      if (n > 1) label(a, VT_FONT_BODY, x + 20.0f, cy + 84.0f, l2, u->th.text_dim);
     }
-    if (ui_button(u, ui_id("stats_on", 0), x + 24.0f, cy + 116.0f, 200.0f, HARC_SIZE_TAP,
+    if (ui_button(u, ui_id("stats_on", 0), x + 20.0f, cy + 116.0f, 200.0f, HARC_SIZE_TAP,
                   "Turn on statistics", 1))
       set_bool_setting(a, "stats", 1);
     return cy + 190.0f;
