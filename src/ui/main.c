@@ -43,6 +43,7 @@ static int gpu_conflicts(void *ctx, const vt_corpus *c, const uint64_t *m, uint3
 void *vt_macos_metal_layer(GLFWwindow *window);
 void vt_macos_glass(GLFWwindow *window, int see_through);
 int vt_macos_prefers(int which);
+void vt_macos_app_prepare(void);
 void vt_macos_menu_install(void (*run)(int cmd));
 #endif
 #if defined(_WIN32)
@@ -456,6 +457,9 @@ int main(int argc, char **argv) {
     (void)fprintf(stderr, "cannot open a window (no display?)\n");
     return 1;
   }
+#if defined(__APPLE__)
+  vt_macos_app_prepare(); /* a regular app, so the window can come to the front */
+#endif
   vt_app_init(&g_app, config, sock);
   /* The window is made see-through whenever the system can blur behind
    * it; how much shows (0 = solid) is a live setting. */

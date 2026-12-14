@@ -8,6 +8,10 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS the window opens in front again, with its Dock icon and menu bar. In 0.20.0 it opened hidden behind other apps, and opening it again started another hidden copy.
+
 ## [0.20.0] - 2026-12-14
 
 ### Added
