@@ -6,7 +6,27 @@
 
 #include "commands.h"
 
+void vt_macos_app_prepare(void);
 void vt_macos_menu_install(void (*run)(int cmd));
+
+/* Makes VibeType a regular app: a Dock icon, a menu bar and a window that
+ * can come to the front. GLFW does this only when its own menu bar is on,
+ * which VibeType turns off to build this one; without it an unbundled
+ * program stays a background process whose window opens behind every
+ * other app and cannot be brought forward. Call after glfwInit and before
+ * the window is made, so GLFW can focus it when it is shown. */
+void vt_macos_app_prepare(void) {
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+}
+
+/* Brings VibeType and its window to the front. */
+static void bring_to_front(void) {
+  if (@available(macOS 14.0, *))
+    [NSApp activate];
+  else
+    [NSApp activateIgnoringOtherApps:YES];
+  [NSApp.windows.firstObject makeKeyAndOrderFront:nil];
+}
 
 static void (*g_run)(int cmd);
 
@@ -106,4 +126,5 @@ void vt_macos_menu_install(void (*run)(int command)) {
   NSApp.helpMenu = m;
 
   NSApp.mainMenu = bar;
+  bring_to_front();
 }
