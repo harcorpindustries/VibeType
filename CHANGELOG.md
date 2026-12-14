@@ -8,9 +8,11 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-14
+
 ### Fixed
 
-- On Windows the window starts again on PCs without the Visual C++ 2019 or later runtime. In 0.20.0 and 0.20.1 it needed `VCRUNTIME140_1.dll`, which only that runtime installs, so it could not start. CI now checks that every Windows program needs only DLLs that Windows itself has.
+- On Windows the window starts again on PCs without the Visual C++ 2019 or later runtime. In 0.20.0 and 0.20.1 it needed `VCRUNTIME140_1.dll`, which only that runtime installs, so it could not start. CI now checks that every Windows program needs only Windows' own DLLs and the older `VCRUNTIME140.dll`, which most PCs already have.
 
 ## [0.20.1] - 2026-12-14
 
@@ -475,7 +477,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 - First release: the chord engine, the service, the command line, the installers and the window.
 
-[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.20.2...HEAD
+[0.20.2]: https://github.com/harcorpindustries/VibeType/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/harcorpindustries/VibeType/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/harcorpindustries/VibeType/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/harcorpindustries/VibeType/compare/v0.19.0...v0.19.1
