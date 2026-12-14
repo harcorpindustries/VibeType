@@ -8,6 +8,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 ## [Unreleased]
 
+## [0.20.3] - 2026-12-14
+
 ### Fixed
 
 - On Windows the window stays open. In 0.20.2 it closed at once: the screen-reader support was attached after the window was shown, which Windows' accessibility layer does not allow. CI now starts the window on Windows and checks that it keeps running.
@@ -481,7 +483,8 @@ Each release also has fuller notes in [`release-notes/`](release-notes/).
 
 - First release: the chord engine, the service, the command line, the installers and the window.
 
-[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.20.2...HEAD
+[Unreleased]: https://github.com/harcorpindustries/VibeType/compare/v0.20.3...HEAD
+[0.20.3]: https://github.com/harcorpindustries/VibeType/compare/v0.20.2...v0.20.3
 [0.20.2]: https://github.com/harcorpindustries/VibeType/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/harcorpindustries/VibeType/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/harcorpindustries/VibeType/compare/v0.19.1...v0.20.0
