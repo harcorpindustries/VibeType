@@ -92,7 +92,7 @@ AccessKit has no library for Linux on 64-bit ARM, so that build has no screen-re
 | 2.5.3 Label in name | A | Supports | A control's name starts with its visible label. |
 | 2.5.4 Motion actuation | A | Not applicable | Nothing reacts to device motion. |
 | 2.5.7 Dragging movements | AA | Supports | Sliders also take the arrow keys and a click on the track. |
-| 2.5.8 Target size (minimum) | AA | Supports | At least 24 × 24 px, checked by `test_a11y`. Harc Design's controls are 44 px. |
+| 2.5.8 Target size (minimum) | AA | Supports | At least 24 × 24 px, checked by `test_a11y`. Harc Design's controls are 44 px, drawn at a desktop zoom of 0.75 to 0.9 (33 to 40 px); the smallest, 34 px, stays at least 25 px. |
 | 3.1.1 Language of page | A | Partially supports | The window is in English; the language is not yet exposed to screen readers. |
 | 3.1.2 Language of parts | AA | Not applicable | No parts are in another language. |
 | 3.2.1 On focus | A | Supports | Focus never changes the page or a setting. |

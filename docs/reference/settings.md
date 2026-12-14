@@ -20,7 +20,7 @@ the [chord file](chord-file.md).
   in the bottom-right corner of the screen (on Linux, as a short desktop
   notification). Handy while you learn; off by default. In the chord file:
   `popup = true`.
-- **Window transparency** (the **Window** card): how much of what is behind
+- **Window transparency** (the **Window** section): how much of what is behind
   the window shows through, blurred, from 0 % (solid) to 100 %; 25 % by default.
   A bright window behind VibeType then glows softly through its glass; on macOS 26
   and later the desktop is seen through the system's own Liquid Glass. It changes
