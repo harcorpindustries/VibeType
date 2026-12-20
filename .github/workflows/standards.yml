@@ -38,7 +38,7 @@ jobs:
     name: traceability
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Every requirement is verified
         run: python3 tools/check_trace.py
 
@@ -46,7 +46,7 @@ jobs:
     name: sbom
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The release SBOM can be generated from the build files
         run: |
           python3 tools/sbom.py v0.0.0 > sbom.json
@@ -56,7 +56,7 @@ jobs:
     name: tokens
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Design tokens are valid, meet WCAG contrast, and match the header
         run: python3 tools/gen_tokens.py --check
       - name: No new literal colours in the window's code
@@ -75,7 +75,7 @@ jobs:
     name: docs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Markdown structure (markdownlint)
         run: npx --yes markdownlint-cli2@0.24.2
       - name: House style (Vale)
