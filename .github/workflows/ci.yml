@@ -27,7 +27,7 @@ jobs:
           - { name: macos-arm64,      os: macos-latest,   cc: clang, cxx: clang++ }
           - { name: macos-x86_64,     os: macos-15-intel, cc: clang, cxx: clang++ }
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install UI dependencies (Linux)
         if: runner.os == 'Linux'
@@ -120,14 +120,14 @@ jobs:
 
       - name: Upload key sound samples
         if: always() && matrix.name == 'linux-gcc'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: key-sound-samples
           path: build/key-sounds/*.wav
 
       - name: Upload guide screenshots
         if: matrix.name == 'linux-gcc'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guide-screenshots
           path: |
@@ -137,7 +137,7 @@ jobs:
 
       - name: UI screenshots
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-screenshots-${{ matrix.name }}
           path: build/ui-shots/
@@ -178,7 +178,7 @@ jobs:
     name: linux-e2e
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install UI dependencies
         run: .github/scripts/linux-deps.sh
       - name: Enable uinput
@@ -203,7 +203,7 @@ jobs:
           - { name: macos, os: macos-latest }
           - { name: windows, os: windows-latest }
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install UI dependencies (Linux)
         if: runner.os == 'Linux'
         run: .github/scripts/linux-deps.sh
@@ -332,7 +332,7 @@ jobs:
     name: static-analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install tools and UI dependencies
         run: |
           .github/scripts/linux-deps.sh
@@ -362,7 +362,7 @@ jobs:
           echo "cppcheck findings by rule:"
           sed -n 's/.*\[\(.*\)\]$/\1/p' cppcheck.txt | sort | uniq -c | sort -rn | head -40
           grep -v 'misra-' cppcheck.txt | grep -E ': (warning|error|portability|performance):' || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: static-analysis
@@ -375,7 +375,7 @@ jobs:
     name: coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install UI dependencies
         run: .github/scripts/linux-deps.sh
       - name: Configure
@@ -407,7 +407,7 @@ jobs:
           pct=$("$cov" report $objs -instr-profile=vt.profdata src/core | awk '/^TOTAL/ {gsub("%", "", $10); print $10}')
           echo "vt_core line coverage: $pct%"
           awk -v p="$pct" 'BEGIN { exit !(p >= 85) }' || { echo "::error::vt_core line coverage $pct% is under 85%"; exit 1; }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: |
@@ -419,7 +419,7 @@ jobs:
     name: linux-sanitizers
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install UI dependencies
         run: .github/scripts/linux-deps.sh
       - name: Configure
@@ -438,7 +438,7 @@ jobs:
     name: package-homebrew
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Signing certificate (macOS)
         env:
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
@@ -475,7 +475,7 @@ jobs:
     name: package-aur
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install UI dependencies
         run: .github/scripts/linux-deps.sh
       - name: Build and package
